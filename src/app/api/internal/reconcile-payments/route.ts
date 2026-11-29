@@ -1,8 +1,15 @@
-import { and, asc, eq, isNotNull, lt, lte, or } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { isInternalJobAuthorized } from '@/lib/server/internal-job-auth';
 import { getDigiflazzConfig } from '@/lib/server/integration-settings';
 import type { DigiflazzConfig } from '@/lib/digiflazz';
+import {
+  listStuckOrders,
+  markStuckOrderNotified,
+  resolveNotificationPhone,
+  settleStuckOrder,
+} from '@/lib/server/orders/expire-stuck-orders';
+import { sendWhatsAppTransactionFailed } from '@/lib/server/whatsapp';
 import {
   digiflazzReconciliationCooldownMs,
   listReconciliationCandidates,
@@ -152,6 +159,18 @@ async function runReconciliation() {
         id,
         error instanceof Error ? error.message : 'Unknown reconciliation error',
       );
+      // An exception means the vendor never gave a definite answer. Counting it
+      // is what lets the stuck-order sweep tell "slow" from "abandoned"; the
+      // counter resets as soon as the vendor explicitly answers pending.
+      if (type === 'balance-order') {
+        await getDatabase()
+          .update(transactions)
+          .set({ pendingAttempts: sql`${transactions.pendingAttempts} + 1` })
+          .where(and(
+            eq(transactions.id, id),
+            eq(transactions.status, 'pending'),
+          ));
+      }
       throw error;
     }
   };
@@ -194,6 +213,8 @@ async function runReconciliation() {
     }
   }
 
+  const stuck = await sweepStuckOrders();
+
   return NextResponse.json(
     {
       considered: candidates.length,
@@ -202,7 +223,54 @@ async function runReconciliation() {
       qrisly: candidates.filter(({ type }) => type === 'qrisly').length,
       qrislyDeposits: candidates.filter(({ type }) => type === 'qrisly-deposit').length,
       balanceOrders: candidates.filter(({ type }) => type === 'balance-order').length,
+      stuckOrders: stuck,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );
+}
+
+/**
+ * Closes pending orders the provider never answered for. Runs after the normal
+ * reconciliation batch so an order that just got a real answer is not swept.
+ * Notifications are best effort: a WhatsApp outage must never undo a refund.
+ */
+async function sweepStuckOrders() {
+  const rows = await listStuckOrders();
+  if (rows.length === 0) return { considered: 0, settled: 0, notified: 0 };
+
+  let settled = 0;
+  let notified = 0;
+  for (const row of rows) {
+    try {
+      const result = await settleStuckOrder(row);
+      if (!result) continue;
+      settled += 1;
+      const phone = await resolveNotificationPhone(row.userId, row.customerPhone);
+      if (!phone) continue;
+      try {
+        await sendWhatsAppTransactionFailed(phone, {
+          referenceId: row.referenceId,
+          productName: row.productName,
+          destination: row.destination,
+          amount: row.amount,
+          refundedToBalance: result.action !== 'manual-review',
+        });
+        await markStuckOrderNotified(row.id);
+        notified += 1;
+      } catch (error) {
+        console.error(
+          '[STUCK_ORDER_NOTIFY_FAILED]',
+          row.referenceId,
+          error instanceof Error ? error.message : 'Unknown WhatsApp error',
+        );
+      }
+    } catch (error) {
+      console.error(
+        '[STUCK_ORDER_SETTLE_FAILED]',
+        row.referenceId,
+        error instanceof Error ? error.message : 'Unknown sweep error',
+      );
+    }
+  }
+  return { considered: rows.length, settled, notified };
 }

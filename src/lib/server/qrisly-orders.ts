@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { createDigiflazzTransaction } from '@/lib/digiflazz';
 import { classifyQrislyPayment, isWithinLateSettlementGrace, isValidQrislyAmount } from '@/lib/deposit-validation';
 import { getDatabase } from '@/lib/server/db/client';
@@ -104,7 +104,17 @@ async function submitPaidOrder(
     };
     const [updatedTransaction] = await db
       .update(transactions)
-      .set({ vendorResponse, updatedAt: new Date() })
+      .set({
+        vendorResponse,
+        // A guest has no balance to credit, so only an admin can return the money.
+        // A registered buyer is left for the stuck-order sweep, which credits the
+        // wallet automatically once the provider stays silent.
+        ...(invoice.userId
+          ? {}
+          : { needsManualReview: true, manualReviewAt: new Date() }),
+        pendingAttempts: sql`${transactions.pendingAttempts} + 1`,
+        updatedAt: new Date(),
+      })
       .where(eq(transactions.id, transaction.id))
       .returning();
     const [updatedInvoice] = await db

@@ -8,6 +8,7 @@ import { isSyntheticEmail } from '@/lib/synthetic-email';
 import { usePPOB } from '@/context/PPOBContext';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import SessionList from '@/components/SessionList';
 
 interface CustomerAccountSettingsProps {
   initialName: string;
@@ -396,6 +397,8 @@ export default function CustomerAccountSettings({
           </form>
         </CardContent>
       </Card>
+
+      <SessionList endpoint="/api/user/sessions" />
 
       <Card>
         <CardHeader>

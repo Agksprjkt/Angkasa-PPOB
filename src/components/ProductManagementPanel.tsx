@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, ProductCategory } from '@/types/ppob';
 import { vendorLabelOf } from '@/lib/vendor-registry';
+import { resolveStoredVariant } from '@/lib/product-variant';
 import {
   getStorefrontGroupOptions,
   providerGroupKey,
@@ -49,6 +50,7 @@ import {
 
 export type ProductAdminView = 'all' | 'pricing' | 'active' | 'inactive';
 const newStorefrontGroupOption = '__create_storefront_group__';
+const newVariantOption = '__create_product_variant__';
 
 const categoryLabels: Record<ProductCategory, string> = {
   pulsa: 'Pulsa',
@@ -191,6 +193,7 @@ function ProviderDetailPanel({
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productDraft, setProductDraft] = useState<{
     variant: string;
+    variantMode: 'saved' | 'new';
     vendorLabel: string;
     storefrontGroup: string;
     storefrontGroupMode: 'saved' | 'new';
@@ -284,6 +287,22 @@ function ProviderDetailPanel({
     () => getStorefrontGroupOptions(allProducts, group.category),
     [allProducts, group.category],
   );
+
+  // Types already used by this provider, so an admin picks an existing one
+  // instead of retyping it ("Combo Lite" vs "Combo lite" splits the storefront
+  // filter into two pills). Includes types the storefront derives from the
+  // product name, otherwise a pill visible in the shop would be unselectable
+  // here. Case-insensitive de-duplication keeps the first spelling seen.
+  const variantOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const product of sourceProducts) {
+      const variant = resolveStoredVariant(product);
+      if (!variant) continue;
+      const key = variant.toLocaleLowerCase('id-ID');
+      if (!seen.has(key)) seen.set(key, variant);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b, 'id'));
+  }, [sourceProducts]);
 
   // A TokoVoucher provider can hold 600+ rows; rendering them all made the
   // panel crawl, so the table pages through them.
@@ -438,6 +457,7 @@ function ProviderDetailPanel({
     setEditingProductId(product.id);
     setProductDraft({
       variant: product.variant ?? '',
+      variantMode: 'saved',
       vendorLabel: product.vendorLabel ?? '',
       storefrontGroup: product.storefrontGroup ?? '',
       storefrontGroupMode: 'saved',
@@ -925,18 +945,68 @@ function ProviderDetailPanel({
                               <span className="block text-[10px] text-slate-500">
                                 Tampil sebagai penanda di toko. Kosongkan untuk memakai nama vendor.
                               </span>
-                              <Input
+                              <select
                                 aria-label={`Tipe produk ${product.name}`}
-                                placeholder="Tipe (mis. Combo Lite)"
-                                maxLength={60}
-                                value={productDraft.variant}
-                                onChange={(event) => setProductDraft((current) => current
-                                  ? { ...current, variant: event.target.value }
-                                  : current)}
-                                className="h-8 w-44 text-xs"
-                              />
-                              <span className="block text-[10px] text-slate-500">
-                                Kosongkan agar tipe diambil ulang dari sync vendor.
+                                value={productDraft.variantMode === 'new'
+                                  ? newVariantOption
+                                  : (() => {
+                                    const current = productDraft.variant.trim().toLocaleLowerCase('id-ID');
+                                    const match = variantOptions.find(
+                                      (option) => option.toLocaleLowerCase('id-ID') === current,
+                                    );
+                                    if (match) return `saved:${match}`;
+                                    return productDraft.variant.trim()
+                                      ? `saved:${productDraft.variant.trim()}`
+                                      : '';
+                                  })()}
+                                onChange={(event) => {
+                                  const value = event.currentTarget.value;
+                                  if (value === newVariantOption) {
+                                    setProductDraft((current) => current
+                                      ? { ...current, variantMode: 'new', variant: '' }
+                                      : current);
+                                    return;
+                                  }
+                                  setProductDraft((current) => current
+                                    ? {
+                                        ...current,
+                                        variantMode: 'saved',
+                                        variant: value.startsWith('saved:')
+                                          ? value.slice('saved:'.length)
+                                          : '',
+                                      }
+                                    : current);
+                                }}
+                                className="h-8 w-44 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                              >
+                                <option value="">Ikuti sync vendor</option>
+                                {productDraft.variant.trim() &&
+                                  !variantOptions.some((option) =>
+                                    option.toLocaleLowerCase('id-ID') ===
+                                    productDraft.variant.trim().toLocaleLowerCase('id-ID')) && (
+                                    <option value={`saved:${productDraft.variant.trim()}`}>
+                                      {productDraft.variant.trim()} (tidak terpakai)
+                                    </option>
+                                  )}
+                                {variantOptions.map((label) => (
+                                  <option key={label} value={`saved:${label}`}>{label}</option>
+                                ))}
+                                <option value={newVariantOption}>+ Tipe baru</option>
+                              </select>
+                              {productDraft.variantMode === 'new' && (
+                                <Input
+                                  aria-label={`Tipe baru untuk ${product.name}`}
+                                  placeholder="Tipe baru (mis. Combo Lite)"
+                                  maxLength={60}
+                                  value={productDraft.variant}
+                                  onChange={(event) => setProductDraft((current) => current
+                                    ? { ...current, variant: event.target.value }
+                                    : current)}
+                                  className="h-8 w-44 text-xs"
+                                />
+                              )}
+                              <span className="block max-w-56 text-[10px] text-slate-500">
+                                Pilih tipe yang sudah ada agar tidak terpecah jadi dua. Kosongkan agar tipe diambil ulang dari sync vendor.
                               </span>
                               <select
                                 aria-label={`Kelompok etalase ${product.name}`}

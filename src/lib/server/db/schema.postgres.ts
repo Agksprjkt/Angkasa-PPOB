@@ -435,6 +435,11 @@ export const transactions = pgTable(
         mode?: 'sandbox' | 'production';
       };
     }>(),
+    // Counts reconciliation calls that ended without a definite vendor answer.
+    // Reset to 0 as soon as the vendor explicitly says the order is still
+    // pending, so a slow-but-healthy order is never swept into a refund.
+    pendingAttempts: integer('pendingAttempts').notNull().default(0),
+    pendingNotifiedAt: integer('pendingNotifiedAt', { mode: 'timestamp_ms' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

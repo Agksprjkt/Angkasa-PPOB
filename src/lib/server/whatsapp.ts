@@ -94,3 +94,33 @@ export async function sendWhatsAppRecoveryOtp(
   const message = `Kode reset ${label} ${storeSettings.storeName}: ${code}. Berlaku 5 menit. Abaikan pesan ini bila Anda tidak memintanya.`;
   await sendWhatsAppMessage(phoneNumber, message);
 }
+
+/**
+ * Sent when an order is closed without the provider ever answering. The money
+ * has already been returned by the caller, so this is informational only: a
+ * provider outage must never turn a completed refund into a failed request.
+ */
+export async function sendWhatsAppTransactionFailed(
+  phoneNumber: string,
+  input: {
+    referenceId: string;
+    productName: string;
+    destination: string;
+    amount: number;
+    refundedToBalance: boolean;
+  },
+) {
+  const storeSettings = await getStoreSettings();
+  const amount = `Rp ${input.amount.toLocaleString('id-ID')}`;
+  const refundLine = input.refundedToBalance
+    ? `Dana ${amount} sudah kami kembalikan ke saldo akun Anda.`
+    : `Dana ${amount} akan dikembalikan oleh admin. Balas pesan ini bila belum diterima.`;
+  const message = [
+    `${storeSettings.storeName}: transaksi ${input.referenceId} gagal diproses.`,
+    `Produk: ${input.productName}`,
+    `Nomor tujuan: ${input.destination}`,
+    `Penyedia layanan tidak memberi jawaban pasti, jadi pesanan kami hentikan agar dana tidak tertahan.`,
+    refundLine,
+  ].join('\n');
+  await sendWhatsAppMessage(phoneNumber, message);
+}

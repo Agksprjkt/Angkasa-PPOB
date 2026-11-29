@@ -600,6 +600,45 @@ compare-and-set on `status = 'pending'`, so the webhook and the one-minute
 reconciler cannot both refund the same order. Failed transactions are refunded
 with the idempotency key `refund:<referenceId>`.
 
+### Stuck orders
+
+Some pending orders never get a definitive answer: the provider times out on
+every status check, or the paid order never reached the provider at all. Without
+a deadline those orders stay pending forever and the customer's money is held
+silently.
+
+The one-minute reconciler therefore ends an order once **both** conditions hold:
+
+- `pendingAttempts >= 5` — reconciliation calls that ended without a definite
+  answer. The counter resets to `0` as soon as the provider explicitly reports
+  `pending`, so a slow-but-healthy order is never swept.
+- the order is older than **30 minutes**.
+
+Both conditions are required on purpose. Age alone would close game orders that
+the provider is still delivering, and the customer would be refunded while the
+goods still arrive.
+
+What happens depends on where the money is:
+
+| Order | Owner | Result |
+|---|---|---|
+| `balance` | registered | wallet refund, `failed` |
+| `qrisly` | registered | wallet credit, `failed`, invoice `review` |
+| any | no account (guest) | `failed` + `needsManualReview`, invoice `review` |
+
+Guests are parked rather than credited because there is no wallet to credit; an
+admin returns the money by hand from the review queue. The transaction records
+`vendorResponse.code = 'STUCK_TIMEOUT'` with the attempt count, so the admin panel
+shows why it was closed. The wallet write uses the idempotency key
+`stuck:<referenceId>`, so the sweep, a repeated run, and a later manual
+"Gagal + refund" can never credit the same order twice.
+
+A WhatsApp message is sent to `transactions.customerPhone`, falling back to the
+account's phone number. Delivery is best effort: a provider outage is logged as
+`[STUCK_ORDER_NOTIFY_FAILED]` and never undoes the refund that was already
+committed. `pendingNotifiedAt` records successful sends so a retry does not
+re-notify.
+
 ## Qrisly payment webhook
 
 `POST /api/payment-gateway/callback` lets Qrisly notify the app instead of

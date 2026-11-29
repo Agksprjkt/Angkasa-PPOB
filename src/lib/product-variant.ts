@@ -74,3 +74,19 @@ export function resolveVariant(input: {
 
   return { variant: null, source: 'none' };
 }
+
+// Rows synced before a keyword existed still carry a null variant, so the
+// storefront resolves one on read. A stored value always wins: it may be an
+// admin override (variantSource "manual").
+export function resolveStoredVariant(product: {
+  variant?: string | null;
+  name: string;
+  category: ProductCategory;
+}): string | null {
+  const stored = product.variant?.trim();
+  if (stored) return stored;
+  return resolveVariant({
+    productName: product.name,
+    category: product.category,
+  }).variant;
+}

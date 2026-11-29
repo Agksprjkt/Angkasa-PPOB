@@ -28,6 +28,7 @@ import VoucherManagementPanel from '@/components/VoucherManagementPanel';
 import FlashSalePanel from '@/components/FlashSalePanel';
 import FeaturedProductsPanel from '@/components/FeaturedProductsPanel';
 import LegalDocumentsPanel from '@/components/LegalDocumentsPanel';
+import SessionList from '@/components/SessionList';
 import ProductManagementPanel, {
   type ProductAdminView,
 } from '@/components/ProductManagementPanel';
@@ -583,6 +584,7 @@ export default function AdminPanel() {
 
   // User Balance Edit Modal
   const [editingUserBalance, setEditingUserBalance] = useState<{ id: string; name: string; current: number } | null>(null);
+  const [viewingUserSessions, setViewingUserSessions] = useState<{ id: string; name: string } | null>(null);
   const [balanceAdjustment, setBalanceAdjustment] = useState<number>(50000);
   const [balanceAdjustmentNote, setBalanceAdjustmentNote] = useState('Penyesuaian saldo oleh admin');
 
@@ -1859,6 +1861,14 @@ export default function AdminPanel() {
                       type="button"
                       size="sm"
                       variant="outline"
+                      onClick={() => setViewingUserSessions({ id: u.id, name: u.name })}
+                    >
+                      Sesi
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
                       disabled={u.id === currentUser?.id}
                       onClick={() => void deleteUser(u)}
                       className="border-rose-200 text-rose-700 hover:bg-rose-50"
@@ -1936,6 +1946,14 @@ export default function AdminPanel() {
                             className="text-[10px] h-7"
                           >
                             Ubah Saldo
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setViewingUserSessions({ id: u.id, name: u.name })}
+                            className="text-[10px] h-7"
+                          >
+                            Sesi
                           </Button>
                           <Button
                             size="sm"
@@ -2023,6 +2041,25 @@ export default function AdminPanel() {
                 Konfirmasi Tolak
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: USER ACTIVE SESSIONS */}
+      {viewingUserSessions && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-950/70 backdrop-blur-sm">
+          <div className="w-full max-w-2xl space-y-3">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-white px-4 py-3">
+              <h4 className="text-sm font-bold text-slate-900">Sesi login: {viewingUserSessions.name}</h4>
+              <Button variant="outline" onClick={() => setViewingUserSessions(null)}>
+                Tutup
+              </Button>
+            </div>
+            <SessionList
+              endpoint={`/api/admin/sessions?userId=${encodeURIComponent(viewingUserSessions.id)}`}
+              description="Sesi aktif milik pengguna ini. Mengeluarkan sesi memaksa perangkat itu masuk ulang."
+              allowRevokeOthers={false}
+            />
           </div>
         </div>
       )}

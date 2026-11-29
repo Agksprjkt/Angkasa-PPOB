@@ -18,7 +18,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { gameRequiresServerZone } from '@/lib/order-input-validation';
+import { resolveStoredVariant } from '@/lib/product-variant';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
+import ProviderCard from '@/components/ProviderCard';
 import {
   Smartphone,
   Wifi,
@@ -30,7 +32,6 @@ import {
   Search,
   Sparkles,
   HelpCircle,
-  ChevronRight,
   LayoutGrid,
 } from 'lucide-react';
 
@@ -301,8 +302,9 @@ export default function ProductCatalog({
   );
 
   // Product types ("Combo Lite", "FlexMax", …) come from the Digiflazz price
-  // list or an admin override. Only offered when the provider actually has them.
-  const variantOptions = useMemo(() => {
+  // list, a keyword in the name, or an admin override. Products without a type
+  // stay reachable through "Semua", so one custom type is enough to show the row.
+  const variantFilter = useMemo(() => {
     const operator = activeProvider ?? (
       activeCategory === 'ewallet' ? selectedEwallet
         : activeCategory === 'game' ? selectedGame
@@ -320,11 +322,23 @@ export default function ProductCatalog({
           operator,
         )),
     );
-    return [...new Set(
-      scoped
-        .map((product) => product.variant?.trim())
-        .filter((variant): variant is string => Boolean(variant)),
-    )].sort((a, b) => a.localeCompare(b, 'id'));
+    const byKey = new Map<string, { label: string; count: number }>();
+    let untyped = 0;
+    for (const product of scoped) {
+      const variant = resolveStoredVariant(product);
+      if (!variant) {
+        untyped += 1;
+        continue;
+      }
+      const key = variant.toLowerCase();
+      const entry = byKey.get(key);
+      if (entry) entry.count += 1;
+      else byKey.set(key, { label: variant, count: 1 });
+    }
+    const options = [...byKey.entries()]
+      .map(([key, entry]) => ({ key, ...entry }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'id'));
+    return { options, untyped };
   }, [
     products,
     activeCategory,
@@ -336,10 +350,14 @@ export default function ProductCatalog({
     initialOperator,
   ]);
 
+  // A single type still needs the row when other products in the provider have
+  // no type; otherwise "Semua" and that one pill would say the same thing.
+  const showVariantPills = variantFilter.options.length > 1 ||
+    (variantFilter.options.length === 1 && variantFilter.untyped > 0);
+
   // Filtered Products
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      if (p.category !== activeCategory) return false;
+    return products.filter((p) => {      if (p.category !== activeCategory) return false;
       if (p.status !== 'active') return false;
       if (
         view === 'provider' &&
@@ -397,7 +415,8 @@ export default function ProductCatalog({
       }
 
       if (selectedVariant !== 'Semua') {
-        if ((p.variant ?? '').toLowerCase() !== selectedVariant.toLowerCase()) return false;
+        const variant = resolveStoredVariant(p) ?? '';
+        if (variant.toLowerCase() !== selectedVariant.toLowerCase()) return false;
       }
 
       return true;
@@ -544,18 +563,17 @@ export default function ProductCatalog({
           </div>
 
           {catalogPending ? (
-            <div className={`grid grid-cols-2 gap-3 ${
-              activeCategory === 'game'
-                ? 'sm:grid-cols-4 lg:grid-cols-6'
-                : 'sm:grid-cols-3 lg:grid-cols-4'
-            }`}>
-              {Array.from({ length: 8 }).map((_, index) => (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+              {Array.from({ length: 10 }).map((_, index) => (
                 <div
                   key={index}
-                  className="flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white/60 p-3"
+                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/60"
                 >
-                  <Skeleton className="h-10 w-10 rounded-xl" />
-                  <Skeleton className="h-3 w-4/5" />
+                  <Skeleton className="aspect-[4/5] w-full rounded-none" />
+                  <div className="space-y-1.5 p-2.5">
+                    <Skeleton className="h-3 w-4/5" />
+                    <Skeleton className="h-2.5 w-1/2" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -568,61 +586,41 @@ export default function ProductCatalog({
               </p>
             </div>
           ) : (
-            <div className={`grid grid-cols-2 gap-3 ${
-              activeCategory === 'game'
-                ? 'sm:grid-cols-4 lg:grid-cols-6'
-                : 'sm:grid-cols-3 lg:grid-cols-4'
-            }`}>
-              {providerCards.map(({ operator, product, count, vendors }) => {
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+              {providerCards.slice(0, 10).map(({ operator, product, count }) => {
                 const Icon = categoryIcons[activeCategory];
-                const image = product.providerCoverUrl || product.providerIconUrl;
                 return (
-                  <button
+                  <ProviderCard
                     key={`${activeCategory}:${operator}`}
-                    type="button"
+                    name={operator}
+                    count={count}
+                    fromPrice={`Rp ${(role === 'agent'
+                      ? product.sellPriceAgent ?? product.sellPriceUser
+                      : product.sellPriceUser
+                    ).toLocaleString('id-ID')}`}
+                    imageUrl={product.providerCoverUrl || product.providerIconUrl || null}
+                    icon={<Icon className="h-7 w-7" aria-hidden="true" />}
+                    portrait={activeCategory === 'game'}
                     onClick={() => {
                       router.push(
                         `/checkout/${encodeURIComponent(activeCategory)}/${encodeURIComponent(operator)}`,
                       );
                     }}
-                    className="liquid-product-card group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white/60 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                  >
-                    <div className={`product-well relative flex ${
-                      activeCategory === 'game' ? 'aspect-[2/3]' : 'aspect-[1.45/1]'
-                    } items-center justify-center overflow-hidden bg-gradient-to-br from-sky-100 via-sky-50 to-slate-100`}>
-                      {image ? (
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-cover bg-center transition-transform duration-300 group-hover:scale-105"
-                          style={{ backgroundImage: `url("${image}")` }}
-                        />
-                      ) : (
-                        <span className="flex h-14 w-14 items-center justify-center text-sky-700">
-                          <Icon className="h-7 w-7" />
-                        </span>
-                      )}
-                      <span className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-950/45 to-transparent" />
-                      {activeCategory !== 'game' && (
-                        <span className="product-well-badge absolute bottom-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                          {categoryLabels[activeCategory]}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 p-3">
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-slate-900">
-                          {operator}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] text-slate-500">
-                          {count} produk tersedia
-                          {vendors.length > 1 ? ` · ${vendors.length} vendor` : ''}
-                        </span>
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-sky-600" />
-                    </div>
-                  </button>
+                  />
                 );
               })}
+              {providerCards.length > 10 && (
+                <Link
+                  href="/produk"
+                  className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-2 py-6 text-center text-xs font-semibold text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <LayoutGrid className="h-6 w-6 text-blue-600" aria-hidden="true" />
+                  <span>Lihat semua</span>
+                  <span className="text-[11px] font-normal text-slate-500">
+                    {providerCards.length} layanan
+                  </span>
+                </Link>
+              )}
             </div>
           )}
         </CardContent>
@@ -994,42 +992,25 @@ export default function ProductCatalog({
               ))}
             </div>
           )}
-          {view === 'provider' && variantOptions.length > 1 && (
+          {view === 'provider' && showVariantPills && (
             <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {['Semua', ...variantOptions].map((variant) => {
-                const count = variant === 'Semua'
-                  ? products.filter((product) =>
-                      product.status === 'active' &&
-                      product.category === activeCategory &&
-                      (!initialOperator ||
-                        sameProviderName(
-                          resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
-                          initialOperator,
-                        )),
-                    ).length
-                  : products.filter((product) =>
-                      product.status === 'active' &&
-                      product.category === activeCategory &&
-                      (!initialOperator ||
-                        sameProviderName(
-                          resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
-                          initialOperator,
-                        )) &&
-                      (product.variant ?? '').toLowerCase() === variant.toLowerCase(),
-                    ).length;
+              {[
+                { label: 'Semua', count: variantFilter.options.reduce((sum, o) => sum + o.count, 0) + variantFilter.untyped },
+                ...variantFilter.options.map((option) => ({ label: option.label, count: option.count })),
+              ].map(({ label, count }) => {
                 return (
                   <button
-                    key={variant}
+                    key={label}
                     type="button"
-                    onClick={() => setSelectedVariant(variant)}
-                    aria-pressed={selectedVariant === variant}
+                    onClick={() => setSelectedVariant(label)}
+                    aria-pressed={selectedVariant === label}
                     className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      selectedVariant === variant
+                      selectedVariant === label
                         ? 'border-sky-600 bg-sky-600 text-white'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    {variant} ({count})
+                    {label} ({count})
                   </button>
                 );
               })}

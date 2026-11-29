@@ -179,6 +179,19 @@ export async function reconcileBalanceOrder(
     currentManualReviewAt: transaction.transaction.manualReviewAt,
   });
 
+  // The vendor answered "pending", so this order is progressing normally. Clear
+  // the failure counter or a slow-but-healthy order would later be swept into a
+  // refund while the goods are still being delivered.
+  if (status === 'pending') {
+    await db
+      .update(transactions)
+      .set({ pendingAttempts: 0 })
+      .where(and(
+        eq(transactions.id, transactionId),
+        eq(transactions.status, 'pending'),
+      ));
+  }
+
   return true;
 }
 
@@ -259,6 +272,18 @@ async function reconcileTokoVoucherOrder(
     currentNeedsManualReview: transaction.transaction.needsManualReview,
     currentManualReviewAt: transaction.transaction.manualReviewAt,
   });
+
+  // Same reasoning as the Digiflazz path: an explicit "pending" clears the
+  // failure counter so the stuck-order sweep never refunds a healthy order.
+  if (status === 'pending') {
+    await db
+      .update(transactions)
+      .set({ pendingAttempts: 0 })
+      .where(and(
+        eq(transactions.id, transactionId),
+        eq(transactions.status, 'pending'),
+      ));
+  }
 
   return true;
 }

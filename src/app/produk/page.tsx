@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  ChevronRight,
   FileText,
   Gamepad2,
   Smartphone,
@@ -19,6 +18,8 @@ import BottomNav from '@/components/BottomNav';
 import AuthModal from '@/components/AuthModal';
 import DepositModal from '@/components/DepositModal';
 import { Skeleton } from '@/components/ui/skeleton';
+import ProviderCard from '@/components/ProviderCard';
+import { providerGroupKey, resolveProviderName } from '@/lib/provider-alias';
 import { usePPOB } from '@/context/PPOBContext';
 import type { ProductCategory } from '@/types/ppob';
 
@@ -52,7 +53,7 @@ const categoryIcons: Record<ProductCategory, LucideIcon> = {
   tagihan: FileText,
 };
 
-const PAGE_SIZE = 12;
+const BATCH_SIZE = 18;
 
 type Provider = {
   key: string;
@@ -67,57 +68,10 @@ function formatCurrency(amount: number) {
   return `Rp ${amount.toLocaleString('id-ID')}`;
 }
 
-function Pagination({
-  page,
-  totalPages,
-  onChange,
-}: {
-  page: number;
-  totalPages: number;
-  onChange: (page: number) => void;
-}) {
-  if (totalPages <= 1) return null;
-  return (
-    <nav className="flex flex-wrap items-center justify-center gap-1.5" aria-label="Navigasi halaman">
-      <button
-        type="button"
-        onClick={() => onChange(page - 1)}
-        disabled={page <= 1}
-        className="min-h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition enabled:hover:border-blue-200 enabled:hover:text-blue-700 disabled:opacity-40"
-      >
-        Sebelumnya
-      </button>
-      {Array.from({ length: totalPages }, (_, index) => index + 1).map((number) => (
-        <button
-          key={number}
-          type="button"
-          onClick={() => onChange(number)}
-          aria-current={number === page ? 'page' : undefined}
-          className={`min-h-9 min-w-9 rounded-lg border px-2 text-xs font-semibold transition ${
-            number === page
-              ? 'border-blue-600 bg-blue-600 text-white'
-              : 'border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:text-blue-700'
-          }`}
-        >
-          {number}
-        </button>
-      ))}
-      <button
-        type="button"
-        onClick={() => onChange(page + 1)}
-        disabled={page >= totalPages}
-        className="min-h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition enabled:hover:border-blue-200 enabled:hover:text-blue-700 disabled:opacity-40"
-      >
-        Berikutnya
-      </button>
-    </nav>
-  );
-}
-
 export default function AllProductsPage() {
   const router = useRouter();
   const { products, role, catalogPending, isGuest, authPending } = usePPOB();
-  const [pages, setPages] = useState<Record<string, number>>({});
+  const [visible, setVisible] = useState<Record<string, number>>({});
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isDepositOpen, setIsDepositOpen] = useState(false);
 
@@ -126,8 +80,13 @@ export default function AllProductsPage() {
     products
       .filter((product) => product.status === 'active')
       .forEach((product) => {
-        const operator = product.operator.trim();
-        const key = `${product.category}:${operator.toLocaleLowerCase('id-ID')}`;
+        // Same grouping as the homepage so vendor aliases merge into one card.
+        const key = providerGroupKey(
+          product.category,
+          product.operator,
+          product.providerAlias,
+          product.storefrontGroup,
+        );
         const price = role === 'agent'
           ? product.sellPriceAgent ?? product.sellPriceUser
           : product.sellPriceUser;
@@ -135,16 +94,20 @@ export default function AllProductsPage() {
         if (existing) {
           existing.count += 1;
           existing.fromPrice = Math.min(existing.fromPrice, price);
-          existing.iconUrl ??= product.providerIconUrl ?? product.providerCoverUrl ?? null;
+          existing.iconUrl ??= product.providerCoverUrl ?? product.providerIconUrl ?? null;
           return;
         }
         groups.set(key, {
           key,
           category: product.category,
-          operator,
+          operator: resolveProviderName(
+            product.operator,
+            product.providerAlias,
+            product.storefrontGroup,
+          ),
           count: 1,
           fromPrice: price,
-          iconUrl: product.providerIconUrl ?? product.providerCoverUrl ?? null,
+          iconUrl: product.providerCoverUrl ?? product.providerIconUrl ?? null,
         });
       });
 
@@ -199,16 +162,16 @@ export default function AllProductsPage() {
                 {Array.from({ length: 2 }).map((_, sectionIndex) => (
                   <section key={sectionIndex} className="space-y-4">
                     <Skeleton className="h-5 w-32" />
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                      {Array.from({ length: 4 }).map((__, index) => (
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+                      {Array.from({ length: 12 }).map((__, index) => (
                         <div
                           key={index}
-                          className="liquid-surface flex min-h-[7.5rem] flex-col justify-between gap-2 rounded-2xl border border-white/80 bg-white/55 p-3"
+                          className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/60"
                         >
-                          <Skeleton className="h-11 w-11 rounded-xl" />
-                          <div className="space-y-2">
-                            <Skeleton className="h-3.5 w-3/4" />
-                            <Skeleton className="h-3 w-1/2" />
+                          <Skeleton className="aspect-[4/5] w-full rounded-none" />
+                          <div className="space-y-1.5 p-2.5">
+                            <Skeleton className="h-3 w-4/5" />
+                            <Skeleton className="h-2.5 w-1/2" />
                           </div>
                         </div>
                       ))}
@@ -226,16 +189,9 @@ export default function AllProductsPage() {
             ) : (
               sections.map(({ category, label, items }) => {
                 const Icon = categoryIcons[category];
-                const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-                const page = Math.min(Math.max(pages[category] ?? 1, 1), totalPages);
-                const shown = items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-                const changePage = (next: number) => {
-                  const target = Math.min(Math.max(next, 1), totalPages);
-                  setPages((current) => ({ ...current, [category]: target }));
-                  document
-                    .getElementById(`section-${category}`)
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                };
+                const shownCount = Math.min(visible[category] ?? BATCH_SIZE, items.length);
+                const shown = items.slice(0, shownCount);
+                const hasMore = items.length > shownCount;
                 return (
                   <section
                     key={category}
@@ -253,48 +209,38 @@ export default function AllProductsPage() {
                         {label}
                       </h2>
                       <span className="ml-auto text-xs text-slate-500">
-                        {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + shown.length} dari {items.length}
+                        {shown.length} dari {items.length}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
                       {shown.map(({ key, operator, count, fromPrice, iconUrl }) => (
-                        <Link
+                        <ProviderCard
                           key={key}
+                          name={operator}
+                          count={count}
+                          fromPrice={formatCurrency(fromPrice)}
+                          imageUrl={iconUrl}
+                          icon={<Icon className="h-7 w-7" aria-hidden="true" />}
+                          portrait={category === 'game'}
                           href={`/checkout/${encodeURIComponent(category)}/${encodeURIComponent(operator)}`}
-                          className="liquid-surface group flex min-h-[7.5rem] flex-col justify-between gap-2 rounded-2xl border border-white/80 bg-white/55 p-3 transition hover:border-blue-200 hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                        >
-                          <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl text-cyan-700">
-                            {iconUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={iconUrl} alt="" className="h-full w-full object-cover" />
-                            ) : (
-                              <Icon className="h-6 w-6" aria-hidden="true" />
-                            )}
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-slate-900">
-                              {operator}
-                            </span>
-                            <span className="mt-0.5 block truncate text-[11px] text-slate-500">
-                              {count} produk
-                            </span>
-                            <span className="mt-1 flex items-center justify-between gap-1">
-                              <span className="text-[11px] font-semibold text-blue-700">
-                                mulai {formatCurrency(fromPrice)}
-                              </span>
-                              <ChevronRight
-                                className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600"
-                                aria-hidden="true"
-                              />
-                            </span>
-                          </span>
-                        </Link>
+                        />
                       ))}
                     </div>
 
-                    {totalPages > 1 && (
-                      <Pagination page={page} totalPages={totalPages} onChange={changePage} />
+                    {hasMore && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisible((current) => ({
+                            ...current,
+                            [category]: shownCount + BATCH_SIZE,
+                          }))
+                        }
+                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:text-blue-700"
+                      >
+                        Tampilkan lainnya ({items.length - shownCount} lagi)
+                      </button>
                     )}
                   </section>
                 );
