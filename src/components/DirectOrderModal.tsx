@@ -6,6 +6,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { ArrowRight, CheckCircle2, CreditCard, Tag, UserRound, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TransactionPinPad, PIN_LENGTH } from '@/components/TransactionPinPad';
+import PaymentResultDialog from '@/components/PaymentResultDialog';
 import { usePPOB } from '@/context/PPOBContext';
 import type { Product } from '@/types/ppob';
 import { validateOrderDestination } from '@/lib/order-input-validation';
@@ -90,6 +91,12 @@ export default function DirectOrderModal({
   const [pinConfigured, setPinConfigured] = useState<boolean | null>(null);
   const [pinStatusUnavailable, setPinStatusUnavailable] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+  const [paymentResult, setPaymentResult] = useState<{
+    tone: 'success' | 'error' | 'pending';
+    title: string;
+    message: string;
+    details?: { label: string; value: string; mono?: boolean }[];
+  } | null>(null);
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState<{
     code: string;
@@ -239,11 +246,7 @@ export default function DirectOrderModal({
         setPinConfigured(result.configured);
         setPinStatusUnavailable(false);
         if (!result.configured) {
-          addToast(
-            'PIN Transaksi Belum Diatur',
-            'Buat PIN 6 digit sebelum melanjutkan pembayaran dengan saldo.',
-            'warning',
-          );
+          setStatusError('Buat PIN 6 digit di pengaturan akun sebelum membayar dengan saldo.');
         }
       })
       .catch((error: unknown) => {
@@ -258,7 +261,7 @@ export default function DirectOrderModal({
       });
 
     return () => controller.abort();
-  }, [addToast, open, requiresTransactionPin]);
+  }, [open, requiresTransactionPin]);
 
   const handleBalancePurchase = async (pin?: string) => {
     if (!product) return;
@@ -284,9 +287,20 @@ export default function DirectOrderModal({
       setDrawerOpen(false);
       storeIdempotencyKey(null);
     } catch (error) {
-      setPinError(
-        error instanceof Error ? requestError(error.message) : 'Transaksi gagal diproses.',
-      );
+      const message = error instanceof Error
+        ? requestError(error.message)
+        : 'Transaksi gagal diproses.';
+      setPinError(message);
+      setPaymentResult({
+        tone: 'error',
+        title: 'Pembayaran gagal',
+        message,
+        details: [
+          { label: 'Produk', value: product.name },
+          { label: 'Tujuan', value: fullDestination, mono: true },
+          { label: 'Nominal', value: `Rp ${payablePrice.toLocaleString('id-ID')}` },
+        ],
+      });
       // Clear the digits so a retry does not need a manual backspace.
       setTransactionPin('');
     } finally {
@@ -809,6 +823,14 @@ export default function DirectOrderModal({
           }}
         />
       )}
+
+      <PaymentResultDialog
+        open={Boolean(paymentResult)}
+        tone={paymentResult?.tone ?? 'error'}
+        title={paymentResult?.title ?? ''}
+        message={paymentResult?.message ?? ''}
+        onClose={() => setPaymentResult(null)}
+      />
     </>
   );
 }

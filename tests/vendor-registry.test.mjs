@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   isOrderableVendor,
+  vendorBadgeOf,
   vendorDisplayName,
   vendorLabelOf,
 } from '../src/lib/vendor-registry.ts';
@@ -29,6 +30,14 @@ test('a blank or missing label falls back to the vendor name', () => {
   assert.equal(vendorLabelOf({ vendor: 'TokoVoucher', vendorLabel: '' }), 'TokoVoucher');
   assert.equal(vendorLabelOf({ vendor: 'TokoVoucher', vendorLabel: '   ' }), 'TokoVoucher');
   assert.equal(vendorLabelOf({ vendor: 'Digiflazz' }), 'Digiflazz');
+});
+
+test('the storefront badge is empty unless an admin labelled the product', () => {
+  assert.equal(vendorBadgeOf({ vendorLabel: 'Server 1' }), 'Server 1');
+  assert.equal(vendorBadgeOf({ vendorLabel: null }), null);
+  assert.equal(vendorBadgeOf({ vendorLabel: '' }), null);
+  assert.equal(vendorBadgeOf({ vendorLabel: '   ' }), null);
+  assert.equal(vendorBadgeOf({}), null);
 });
 
 test('only real providers are orderable', () => {

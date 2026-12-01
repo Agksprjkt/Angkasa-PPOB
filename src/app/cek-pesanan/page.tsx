@@ -30,6 +30,27 @@ interface OrderSummary {
   expiresAt: string | null;
 }
 
+// The grant only exists for a code lookup; it is what lets the invoice page show
+// the SN and receipt without asking the buyer to type the code again.
+const lookupGrantKey = 'payku:order-lookup-grant';
+
+function readStoredLookupGrant() {
+  try {
+    return sessionStorage.getItem(lookupGrantKey);
+  } catch {
+    return null;
+  }
+}
+
+function storeLookupGrant(grant: string | null) {
+  try {
+    if (grant) sessionStorage.setItem(lookupGrantKey, grant);
+    else sessionStorage.removeItem(lookupGrantKey);
+  } catch {
+    // Storage blocked: the invoice page still works for the buyer's own order.
+  }
+}
+
 function orderStatus(order: OrderSummary) {
   if (order.paymentStatus === 'unpaid') return 'Menunggu pembayaran';
   if (order.paymentStatus === 'expired') return 'Kedaluwarsa';
@@ -98,6 +119,7 @@ export default function CheckOrderPage() {
   const [identifier, setIdentifier] = useState('');
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [grant, setGrant] = useState<string | null>(() => readStoredLookupGrant());
   const [hasSearched, setHasSearched] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -117,7 +139,11 @@ export default function CheckOrderPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier }),
       });
-      const result = await response.json() as { orders?: OrderSummary[]; error?: string };
+      const result = await response.json() as {
+        orders?: OrderSummary[];
+        grant?: string | null;
+        error?: string;
+      };
       if (!response.ok) {
         throw new Error(result.error === 'INVALID_LOOKUP_DETAILS'
           ? 'Masukkan nomor WhatsApp atau kode pesanan yang valid.'
@@ -128,6 +154,9 @@ export default function CheckOrderPage() {
               : 'Pencarian pesanan gagal. Coba lagi.');
       }
       setOrders(result.orders ?? []);
+      const nextGrant = result.grant ?? null;
+      storeLookupGrant(nextGrant);
+      setGrant(nextGrant);
       setHasSearched(true);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Pencarian pesanan gagal.');
@@ -210,15 +239,20 @@ export default function CheckOrderPage() {
                         </h2>
                       )}
                       {orders.map((order) => {
-                        const expanded = expandedId === order.id;
                         const status = orderStatus(order);
                         return (
                           <Card key={order.id} className="overflow-hidden rounded-xl">
                             <button
                               type="button"
-                              aria-expanded={expanded}
-                              aria-controls={`order-detail-${order.id}`}
-                              onClick={() => setExpandedId(expanded ? null : order.id)}
+                              onClick={() => {
+                                if (!grant) {
+                                  setExpandedId(expandedId === order.id ? null : order.id);
+                                  return;
+                                }
+                                router.push(`/invoice/${encodeURIComponent(order.id)}`);
+                              }}
+                              aria-expanded={grant ? undefined : expandedId === order.id}
+                              aria-controls={grant ? undefined : `order-detail-${order.id}`}
                               className="w-full p-4 text-left transition hover:bg-slate-50/80 focus-visible:bg-slate-50/80 focus-visible:outline-none"
                             >
                               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -241,14 +275,20 @@ export default function CheckOrderPage() {
                                 </span>
                               </div>
                               <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-blue-700">
-                                {expanded ? 'Sembunyikan detail' : 'Lihat detail'}
+                                {grant
+                                  ? 'Buka detail transaksi'
+                                  : expandedId === order.id
+                                    ? 'Sembunyikan detail'
+                                    : 'Lihat detail'}
                                 <ChevronDown
-                                  className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                                  className={`h-3.5 w-3.5 transition-transform ${
+                                    !grant && expandedId === order.id ? 'rotate-180' : ''
+                                  }`}
                                   aria-hidden="true"
                                 />
                               </span>
                             </button>
-                            {expanded && (
+                            {!grant && expandedId === order.id && (
                               <div
                                 id={`order-detail-${order.id}`}
                                 className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-sm"

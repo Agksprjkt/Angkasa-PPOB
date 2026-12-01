@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { usePPOB } from '@/context/PPOBContext';
 import { CatalogProduct, Product, ProductCategory } from '@/types/ppob';
-import { vendorLabelOf } from '@/lib/vendor-registry';
+import { vendorBadgeOf } from '@/lib/vendor-registry';
 import {
   isProductInProviderGroup,
   providerGroupKey,
@@ -518,7 +518,7 @@ export default function ProductCatalog({
                     onCategoryChange?.(category);
                   }}
                   aria-pressed={isActive}
-                  className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
+                  className={`storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
                     isActive
                       ? categoryStyles[category].active
                       : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -563,14 +563,14 @@ export default function ProductCatalog({
           </div>
 
           {catalogPending ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-5">
               {Array.from({ length: 10 }).map((_, index) => (
                 <div
                   key={index}
                   className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/60"
                 >
-                  <Skeleton className="aspect-[4/5] w-full rounded-none" />
-                  <div className="space-y-1.5 p-2.5">
+                  <Skeleton className="aspect-square w-full rounded-none sm:aspect-[4/5]" />
+                  <div className="space-y-1.5 p-2 sm:p-2.5">
                     <Skeleton className="h-3 w-4/5" />
                     <Skeleton className="h-2.5 w-1/2" />
                   </div>
@@ -586,7 +586,7 @@ export default function ProductCatalog({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-5">
               {providerCards.slice(0, 10).map(({ operator, product, count }) => {
                 const Icon = categoryIcons[activeCategory];
                 return (
@@ -643,7 +643,7 @@ export default function ProductCatalog({
                 setSelectedOperator('All');
                 setSelectedVariant('Semua');
               }}
-              className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
+              className={`storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
                 isActive
                   ? categoryStyles[category].active
                   : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -1117,7 +1117,7 @@ export default function ProductCatalog({
                         zone,
                       );
                     }}
-                    className="liquid-product-card group flex min-h-28 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white/60 p-3 text-left transition-all hover:border-blue-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55 sm:p-3.5"
+                    className="storefront-interactive liquid-product-card group flex min-h-28 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white/60 p-3 text-left transition-all hover:border-blue-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55 sm:p-3.5"
                   >
                     {product.promoBadge?.trim() && (
                       <span
@@ -1152,11 +1152,13 @@ export default function ProductCatalog({
                       <span className="font-sans text-sm font-bold text-slate-900 sm:text-base">
                         Rp {activePrice.toLocaleString('id-ID')}
                       </span>
-                      {/* Two vendors can sell the same nominal, so the source is
-                          shown on the card to tell them apart. */}
-                      <span className="ml-auto inline-flex shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
-                        {vendorLabelOf(product)}
-                      </span>
+                      {/* Two vendors can sell the same nominal, so a labelled
+                          product shows its source; unlabelled ones stay clean. */}
+                      {vendorBadgeOf(product) && (
+                        <span className="ml-auto inline-flex shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+                          {vendorBadgeOf(product)}
+                        </span>
+                      )}
                     </div>
                   </button>
                 );

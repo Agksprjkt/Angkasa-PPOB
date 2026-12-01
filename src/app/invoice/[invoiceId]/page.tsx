@@ -5,8 +5,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toDataURL } from 'qrcode';
-import { ArrowLeft, CheckCircle2, Clock3, CreditCard, Printer, QrCode, RefreshCw, RotateCcw, History, MessageCircleQuestion, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock3, CreditCard, Printer, QrCode, Receipt, RefreshCw, RotateCcw, History, MessageCircleQuestion, XCircle } from 'lucide-react';
 import ReceiptModal from '@/components/ReceiptModal';
+import PaymentResultDialog from '@/components/PaymentResultDialog';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import Header from '@/components/Header';
 import AuthModal from '@/components/AuthModal';
@@ -92,6 +93,13 @@ export default function OrderInvoicePage() {
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [actionError, setActionError] = useState('');
   const successNotified = useRef(false);
+  const failureNotified = useRef(false);
+  const [paymentResult, setPaymentResult] = useState<{
+    tone: 'success' | 'error' | 'pending';
+    title: string;
+    message: string;
+    details?: { label: string; value: string; mono?: boolean }[];
+  } | null>(null);
   const qrSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -109,7 +117,14 @@ export default function OrderInvoicePage() {
 
   const accessHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {};
-    const token = readStoredOrderAccess()?.accessToken;
+    // A lookup grant from Cek Pesanan proves the buyer typed the full order code.
+    let grant: string | null = null;
+    try {
+      grant = sessionStorage.getItem('payku:order-lookup-grant');
+    } catch {
+      grant = null;
+    }
+    const token = readStoredOrderAccess()?.accessToken ?? grant;
     if (token) headers['X-Order-Access-Token'] = token;
     return headers;
   }, []);
@@ -245,12 +260,49 @@ export default function OrderInvoicePage() {
   }, [invoice?.expiresAt, isPending, pollAttempts, pollLimitReached, refreshOrder]);
 
   const orderSucceeded = (invoice?.transactionStatus ?? transaction?.status) === 'success';
+  const orderFailed = (invoice?.transactionStatus ?? transaction?.status) === 'failed';
 
   useEffect(() => {
     if (!orderSucceeded || successNotified.current) return;
     successNotified.current = true;
-    addToast('Pesanan berhasil', 'Pembayaran dan pemrosesan pesanan telah selesai.', 'success');
-  }, [addToast, orderSucceeded]);
+    const rows = [
+      { label: 'Produk', value: invoice?.productName ?? transaction?.productName ?? '-' },
+      { label: 'Tujuan', value: invoice?.destination ?? transaction?.destination ?? '-', mono: true },
+      { label: 'Total', value: formatCurrency(invoice?.payableAmount ?? transaction?.amount ?? 0) },
+    ];
+    if (transaction?.sn?.trim()) {
+      rows.push({ label: 'SN / Token', value: transaction.sn.trim(), mono: true });
+    }
+    setPaymentResult({
+      tone: 'success',
+      title: 'Pembayaran berhasil',
+      message: 'Pembayaran diterima dan pesanan sudah diproses oleh provider.',
+      details: rows,
+    });
+  }, [invoice, orderSucceeded, transaction]);
+
+  useEffect(() => {
+    if (!orderFailed || failureNotified.current) return;
+    failureNotified.current = true;
+    const vendor = transaction?.vendorResponse;
+    setPaymentResult({
+      tone: 'error',
+      title: 'Pesanan gagal',
+      message: vendor?.message?.trim()
+        ? `${vendor.message}${vendor.rc && vendor.rc !== vendor.message ? ` (kode ${vendor.rc})` : ''}`
+        : 'Provider menolak pesanan. Bila saldo belum kembali, hubungi admin dengan kode pesanan di bawah.',
+      details: [
+        { label: 'Produk', value: invoice?.productName ?? transaction?.productName ?? '-' },
+        { label: 'Tujuan', value: invoice?.destination ?? transaction?.destination ?? '-', mono: true },
+        {
+          label: 'Kode pesanan',
+          value: invoice?.invoiceNumber ?? transaction?.referenceId ?? '-',
+          mono: true,
+        },
+        { label: 'Total', value: formatCurrency(invoice?.payableAmount ?? transaction?.amount ?? 0) },
+      ],
+    });
+  }, [invoice, orderFailed, transaction]);
 
   useEffect(() => {
     const qrString = invoice?.qrString;
@@ -284,31 +336,55 @@ export default function OrderInvoicePage() {
       ? `${vendor.message}${vendor.rc && vendor.rc !== vendor.message ? ` (kode ${vendor.rc})` : ''}`
       : null;
     if (status === 'failed') {
-      return { title: 'Pesanan gagal', needsAdmin: true, icon: XCircle, vendorReason };
+      return { title: 'Pesanan gagal', needsAdmin: true, icon: XCircle, vendorReason, tone: 'error' as const };
     }
     if (invoice?.paymentStatus === 'review') {
-      return { title: 'Pembayaran perlu diperiksa', needsAdmin: true, icon: XCircle, vendorReason };
+      return { title: 'Pembayaran perlu diperiksa', needsAdmin: true, icon: XCircle, vendorReason, tone: 'warning' as const };
     }
     if (invoice?.paymentStatus === 'expired') {
-      return { title: 'Pesanan dibatalkan', needsAdmin: false, icon: XCircle, vendorReason: null };
+      return { title: 'Pesanan dibatalkan', needsAdmin: false, icon: XCircle, vendorReason: null, tone: 'neutral' as const };
     }
     if (status === 'success') {
-      return { title: 'Pesanan berhasil', needsAdmin: false, icon: CheckCircle2, vendorReason: null };
+      return { title: 'Pesanan berhasil', needsAdmin: false, icon: CheckCircle2, vendorReason: null, tone: 'success' as const };
     }
     if (invoice?.paymentStatus === 'paid') {
-      return { title: 'Pesanan diproses', needsAdmin: false, icon: Clock3, vendorReason: null };
+      return { title: 'Pesanan diproses', needsAdmin: false, icon: Clock3, vendorReason: null, tone: 'info' as const };
     }
     if (invoice?.qrString) {
-      return { title: 'Menunggu pembayaran', needsAdmin: false, icon: Clock3, vendorReason: null };
+      return { title: 'Menunggu pembayaran', needsAdmin: false, icon: Clock3, vendorReason: null, tone: 'info' as const };
     }
-    return { title: 'Menyiapkan pembayaran', needsAdmin: false, icon: Clock3, vendorReason: null };
+    return { title: 'Menyiapkan pembayaran', needsAdmin: false, icon: Clock3, vendorReason: null, tone: 'neutral' as const };
   }, [invoice, transaction]);
   const StatusIcon = orderStatus.icon;
+  const statusToneClass = orderStatus.tone === 'success'
+    ? 'bg-emerald-50 ring-1 ring-emerald-100'
+    : orderStatus.tone === 'error'
+      ? 'bg-rose-50 ring-1 ring-rose-100'
+      : orderStatus.tone === 'warning'
+        ? 'bg-amber-50 ring-1 ring-amber-100'
+        : 'bg-sky-50 ring-1 ring-sky-100';
+  const statusIconClass = orderStatus.tone === 'success'
+    ? 'bg-emerald-100 text-emerald-700'
+    : orderStatus.tone === 'error'
+      ? 'bg-rose-100 text-rose-600'
+      : orderStatus.tone === 'warning'
+        ? 'bg-amber-100 text-amber-700'
+        : 'bg-sky-100 text-sky-700';
+  const statusHint = orderStatus.tone === 'success'
+    ? 'Pembayaran diterima dan pesanan sudah dikirim ke tujuan.'
+    : orderStatus.tone === 'error'
+      ? 'Pesanan tidak berhasil diproses. Cek respons penyedia di bawah.'
+      : orderStatus.tone === 'warning'
+        ? 'Pembayaran perlu diperiksa admin sebelum pesanan dilanjutkan.'
+        : 'Status akan diperbarui otomatis saat pembayaran diterima.';
   const detailRows = useMemo(() => {
+    const orderCode = invoice?.invoiceNumber ?? transaction?.referenceId ?? '-';
     const rows: { label: string; value: string; mono?: boolean }[] = [
-      { label: 'Kode pesanan', value: invoice?.invoiceNumber ?? transaction?.referenceId ?? '-', mono: true },
+      { label: 'Kode pesanan', value: orderCode, mono: true },
     ];
-    if (transaction?.referenceId) {
+    // A balance order has no invoice, so its referenceId is the order code;
+    // printing it twice would only confuse the buyer.
+    if (transaction?.referenceId && transaction.referenceId !== orderCode) {
       rows.push({ label: 'Ref ID', value: transaction.referenceId, mono: true });
     }
     rows.push(
@@ -322,19 +398,23 @@ export default function OrderInvoicePage() {
       });
     }
     rows.push({ label: 'Total', value: formatCurrency(total) });
-    if (transaction?.sn?.trim()) {
-      rows.push({ label: 'SN/Token', value: transaction.sn.trim(), mono: true });
-    }
     rows.push(
       { label: 'Status pembayaran', value: paymentStatusLabels[invoice?.paymentStatus ?? 'paid'] },
       { label: 'Status pesanan', value: transactionStatusLabels[invoice?.transactionStatus ?? transaction?.status ?? 'pending'] },
     );
     if (orderStatus.vendorReason) {
       rows.push({ label: 'Respons penyedia', value: orderStatus.vendorReason });
+    } else if (transaction?.vendorResponse?.message?.trim()) {
+      // The provider's own wording is the only place a successful order explains
+      // how it was fulfilled, so it is worth a row even when nothing failed.
+      const vendor = transaction.vendorResponse;
+      rows.push({
+        label: 'Respons penyedia',
+        value: `${vendor.message.trim()}${vendor.code && vendor.code !== vendor.message ? ` (kode ${vendor.code})` : ''}`,
+      });
     }
     return rows;
   }, [invoice, orderStatus.vendorReason, total, transaction]);
-
   const adminContact = useMemo(() => {
     const digits = supportPhone.replace(/\D/g, '').replace(/^0/, '62');
     if (!digits) return { href: '/bantuan', external: false };
@@ -355,7 +435,9 @@ export default function OrderInvoicePage() {
         onOpenLegal={() => router.push('/legal')}
         onOpenDeposit={() => setIsDepositOpen(true)}
         mobileBack
-        backFallback="/cek-pesanan"
+        // A finished order sends the buyer back to the shop; anything still open
+        // belongs in Cek Pesanan, where they can retry or track it.
+        backFallback={orderSucceeded ? '/' : '/cek-pesanan'}
       />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-xl">
@@ -364,14 +446,43 @@ export default function OrderInvoicePage() {
           Kembali ke katalog
         </Link>
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 px-5 py-5 sm:px-7">
-            <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">
-              {invoice ? 'Invoice pembayaran' : 'Detail pesanan'}
-            </p>
-            <h1 className="mt-1 text-xl font-bold text-slate-900">
-              {invoice?.invoiceNumber ?? transaction?.referenceId ?? 'Memuat pesanan...'}
-            </h1>
+        <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_24px_60px_-32px_rgba(15,23,42,0.28)]">
+          <div className="relative overflow-hidden bg-gradient-to-br from-sky-600 via-sky-700 to-indigo-700 px-5 py-6 text-white sm:px-7">
+            <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-white/15 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-cyan-300/20 blur-3xl" />
+            <div className="relative flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-100/90">
+                  {invoice ? 'Invoice pembayaran' : 'Detail pesanan'}
+                </p>
+                <h1 className="mt-1 truncate text-xl font-bold tracking-tight">
+                  {invoice?.invoiceNumber ?? transaction?.referenceId ?? 'Memuat pesanan...'}
+                </h1>
+                <p className="mt-1 text-xs text-sky-100/80">
+                  {invoice
+                    ? `Dibuat ${new Date(invoice.createdAt).toLocaleString('id-ID', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}`
+                    : 'Rincian transaksi'}
+                </p>
+              </div>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
+                <Receipt className="h-5 w-5" aria-hidden="true" />
+              </span>
+            </div>
+
+            <div className="relative mt-5 flex items-end justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/20">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-sky-100/80">
+                  Total bayar
+                </p>
+                <p className="truncate text-2xl font-bold tracking-tight">{formatCurrency(total)}</p>
+              </div>
+              <p className="shrink-0 truncate text-right text-xs text-sky-100/90">
+                {invoice?.productName ?? transaction?.productName ?? '-'}
+              </p>
+            </div>
           </div>
 
           <div className="space-y-5 px-5 py-6 sm:px-7">
@@ -383,20 +494,28 @@ export default function OrderInvoicePage() {
               </div>
             ) : (
               <>
-                <div className="rounded-2xl bg-sky-50 p-4" aria-live="polite">
-                  <div className="flex items-center gap-3">
-                    <StatusIcon className="h-5 w-5 shrink-0 text-sky-700" />
-                    <h2 className="font-bold text-slate-900">{orderStatus.title}</h2>
+                <div className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 ${statusToneClass}`} aria-live="polite">
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${statusIconClass}`}>
+                    <StatusIcon className="h-[18px] w-[18px]" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-slate-900">{orderStatus.title}</h2>
+                    <p className="mt-0.5 text-xs text-slate-600">{statusHint}</p>
                   </div>
                 </div>
 
-                <dl className="divide-y divide-slate-100 text-sm">
-                  {detailRows.map((row) => (
-                    <div key={row.label} className="flex justify-between gap-4 py-2.5 first:pt-0">
+                <dl className="overflow-hidden rounded-2xl border border-slate-200/80">
+                  {detailRows.map((row, index) => (
+                    <div
+                      key={row.label}
+                      className={`flex items-start justify-between gap-4 px-4 py-3 text-sm ${
+                        index % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'
+                      }`}
+                    >
                       <dt className="shrink-0 text-slate-500">{row.label}</dt>
                       <dd
                         className={`max-w-[65%] break-all text-right text-slate-900 ${
-                          row.mono ? 'font-mono' : ''
+                          row.mono ? 'font-mono text-[13px]' : ''
                         } ${row.label === 'Total' ? 'font-bold text-sky-700' : 'font-semibold'}`}
                       >
                         {row.value}
@@ -404,6 +523,17 @@ export default function OrderInvoicePage() {
                     </div>
                   ))}
                 </dl>
+
+                {transaction?.sn?.trim() && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                      SN / Token
+                    </p>
+                    <p className="mt-1 break-all font-mono text-sm font-bold text-emerald-900">
+                      {transaction.sn.trim()}
+                    </p>
+                  </div>
+                )}
 
                 {canManagePayment && (
                   <div className="grid gap-2 rounded-2xl border border-slate-200 p-3">
@@ -565,6 +695,25 @@ export default function OrderInvoicePage() {
       )}
       <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />
       <DepositModal open={isDepositOpen} onOpenChange={setIsDepositOpen} />
+      <PaymentResultDialog
+        open={Boolean(paymentResult)}
+        tone={paymentResult?.tone ?? 'success'}
+        title={paymentResult?.title ?? ''}
+        message={paymentResult?.message ?? ''}
+        details={paymentResult?.details}
+        onClose={() => setPaymentResult(null)}
+        primaryAction={{
+          label: 'Lihat rincian pesanan',
+          onClick: () => setPaymentResult(null),
+        }}
+        secondaryAction={{
+          label: 'Pesan lagi',
+          onClick: () => {
+            setPaymentResult(null);
+            router.push('/');
+          },
+        }}
+      />
       <ConfirmationDialog
         open={isCancelOpen}
         onOpenChange={setIsCancelOpen}

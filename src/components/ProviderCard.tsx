@@ -33,7 +33,7 @@ export default function ProviderCard({
   // Plain surface on purpose: `.liquid-product-card` paints a diagonal gradient,
   // and these cards must stay flat.
   const cardClassName = [
-    'group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
+    'storefront-interactive group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
     className,
   ].filter(Boolean).join(' ');
 
@@ -41,7 +41,7 @@ export default function ProviderCard({
     <>
       <span
         className={`flex w-full items-center justify-center overflow-hidden bg-slate-100 text-sky-700 ${
-          portrait ? 'aspect-[2/3]' : 'aspect-[4/5]'
+          portrait ? 'aspect-square sm:aspect-[2/3]' : 'aspect-square sm:aspect-[4/5]'
         }`}
       >
         {imageUrl ? (

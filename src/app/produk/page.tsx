@@ -162,14 +162,14 @@ export default function AllProductsPage() {
                 {Array.from({ length: 2 }).map((_, sectionIndex) => (
                   <section key={sectionIndex} className="space-y-4">
                     <Skeleton className="h-5 w-32" />
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
                       {Array.from({ length: 12 }).map((__, index) => (
                         <div
                           key={index}
                           className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/60"
                         >
-                          <Skeleton className="aspect-[4/5] w-full rounded-none" />
-                          <div className="space-y-1.5 p-2.5">
+                          <Skeleton className="aspect-square w-full rounded-none sm:aspect-[4/5]" />
+                          <div className="space-y-1.5 p-2 sm:p-2.5">
                             <Skeleton className="h-3 w-4/5" />
                             <Skeleton className="h-2.5 w-1/2" />
                           </div>
@@ -213,7 +213,7 @@ export default function AllProductsPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
                       {shown.map(({ key, operator, count, fromPrice, iconUrl }) => (
                         <ProviderCard
                           key={key}

@@ -47,8 +47,34 @@ the request supplies the valid header (`503` when no secret is configured,
 `401` when the header is missing or invalid). Requests without external browser
 origin signals, including provider webhooks, continue through their existing
 route-specific authentication. This secret does not replace user sessions or
-webhook signatures. The current PPOB-Frontend rewrite does not add the header,
-so its API calls will fail until its server-side proxy is updated.
+webhook signatures. PPOB-Frontend adds the header in its own server-side proxy
+(`src/proxy.ts`), so browser code never sees it.
+
+### Logout fails with `INVALID_ORIGIN`
+
+`authClient.signOut()` is a `POST` that carries the session cookie, so Better
+Auth runs its origin check and compares the request `Origin` header against
+`trustedOrigins`. Signing in can still work without this entry, because a
+request with no cookie skips the check — which is why only logout fails.
+
+Register the external frontend origin before the first logout:
+
+1. **Dashboard** — Admin > Pengaturan > Integrasi Frontend, add the frontend
+   origin (for example `https://ppob-frontend.example.com`) one per line under
+   Trusted frontend origins, then save. The auth instance picks it up without a
+   restart.
+2. **Environment** — or set `BETTER_AUTH_TRUSTED_ORIGINS` on the backend host,
+   comma-separated, for example
+   `BETTER_AUTH_TRUSTED_ORIGINS=https://app.example.com,https://ppob-frontend.example.com`.
+   A non-empty environment value overrides and locks the dashboard field, so
+   keep every origin there once it is used.
+
+Origins are bare `scheme://host[:port]` values with no path, no trailing slash,
+and no wildcard. `http://localhost:3001` is the usual local PPOB-Frontend value.
+A mismatch between `http`/`https` or a missing `www` counts as a different
+origin and is rejected the same way. If the origin is correct and logout still
+fails, check the backend log for `Invalid origin: <value>`; it prints the value
+it compared against the current trusted list.
 
 ## Admin > Pengaturan > Sistem
 

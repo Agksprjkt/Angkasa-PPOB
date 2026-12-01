@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { desc, eq, lt, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import {
@@ -8,11 +9,19 @@ import {
 import { getDatabase } from '@/lib/server/db/client';
 import { sqlTimestamp } from '@/lib/server/rate-limit';
 import { consumeRedisRateLimit } from '@/lib/server/redis';
-import { invoices, orderLookupRateLimits, transactions } from '@/lib/server/db/schema';
+import {
+  invoices,
+  orderLookupGrants,
+  orderLookupRateLimits,
+  transactions,
+} from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
 
 const rateWindowMs = 10 * 60_000;
+// A buyer checking a receipt needs the page to stay open across a refresh, but
+// the grant must not outlive the reason it was issued.
+const grantTtlMs = 24 * 60 * 60_000;
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, {
@@ -238,9 +247,28 @@ export async function POST(request: NextRequest) {
   const orders = await findOrders(identifier);
   if (orders.length === 0) return json({ error: 'ORDERS_NOT_FOUND' }, 404);
 
-  // No verification step, so the public result stays read-only: destination is
-  // masked and no access token is issued. Opening an invoice still needs the
-  // buyer's own token, an owner session, or an existing lookup grant.
+  // Searching by the full order code is the only proof of ownership the public
+  // lookup can accept: that code is shown only to the buyer. A phone number is
+  // shared with everyone who has ever received a transfer, so it stays masked
+  // and issues no access.
+  const grantToken = identifier.kind === 'code' ? randomUUID() : null;
+  if (grantToken) {
+    await db
+      .delete(orderLookupGrants)
+      .where(lt(orderLookupGrants.expiresAt, now));
+    const [target] = orders;
+    const expiresAt = new Date(now.getTime() + grantTtlMs);
+    await db
+      .insert(orderLookupGrants)
+      .values({
+        tokenHash: hashOrderLookupValue('grant', grantToken),
+        invoiceId: target.invoiceId ?? null,
+        transactionId: target.invoiceId ? null : target.transactionId ?? null,
+        expiresAt,
+      })
+      .onConflictDoNothing();
+  }
+
   const safeOrders = orders.map((order) => ({
     id: order.id,
     invoiceNumber: order.invoiceNumber,
@@ -252,5 +280,5 @@ export async function POST(request: NextRequest) {
     createdAt: order.createdAt,
     expiresAt: order.expiresAt,
   }));
-  return json({ orders: safeOrders });
+  return json({ orders: safeOrders, grant: grantToken });
 }

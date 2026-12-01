@@ -19,6 +19,10 @@ import {
   settleFlashSaleReservation,
 } from '@/lib/server/flash-sales';
 import { expireVoucherForInvoice, settleVoucherUsage } from '@/lib/server/vouchers';
+import {
+  sendWhatsAppTransactionFailed,
+  sendWhatsAppTransactionSuccess,
+} from '@/lib/server/whatsapp';
 
 // QRIS can settle shortly after our local expiry. Keep polling the provider
 // through this grace window so a late-but-real payment is never marked expired.
@@ -89,6 +93,37 @@ async function submitPaidOrder(
       .where(eq(invoices.id, invoice.id))
       .returning();
     if (!updatedInvoice) throw new Error('ORDER_INVOICE_SAVE_FAILED');
+
+    // A guest has no dashboard history, so the paid outcome is sent to them once
+    // the provider settles. Best effort: WhatsApp must never fail a paid order.
+    if (!updatedInvoice.userId && status !== 'pending') {
+      try {
+        if (status === 'success') {
+          await sendWhatsAppTransactionSuccess(updatedInvoice.customerPhone, {
+            referenceId: updatedTransaction.referenceId,
+            productName: updatedTransaction.productName,
+            destination: updatedTransaction.destination,
+            amount: updatedTransaction.amount,
+            sn: updatedTransaction.sn,
+          });
+        } else {
+          await sendWhatsAppTransactionFailed(updatedInvoice.customerPhone, {
+            referenceId: updatedTransaction.referenceId,
+            productName: updatedTransaction.productName,
+            destination: updatedTransaction.destination,
+            amount: updatedTransaction.amount,
+            refundedToBalance: false,
+          });
+        }
+      } catch (notifyError) {
+        console.error(
+          '[GUEST_ORDER_NOTIFY_FAILED]',
+          updatedTransaction.referenceId,
+          notifyError instanceof Error ? notifyError.message : 'Unknown WhatsApp error',
+        );
+      }
+    }
+
     return { invoice: updatedInvoice, transaction: updatedTransaction };
   } catch (error) {
     console.error(

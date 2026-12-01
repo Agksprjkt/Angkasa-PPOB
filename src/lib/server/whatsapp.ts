@@ -100,6 +100,36 @@ export async function sendWhatsAppRecoveryOtp(
  * has already been returned by the caller, so this is informational only: a
  * provider outage must never turn a completed refund into a failed request.
  */
+/**
+ * Sent when a guest order reaches a final success, because a guest has no
+ * dashboard history to open. Best effort: the caller must never fail the order
+ * when WhatsApp is down.
+ */
+export async function sendWhatsAppTransactionSuccess(
+  phoneNumber: string,
+  input: {
+    referenceId: string;
+    productName: string;
+    destination: string;
+    amount: number;
+    sn: string | null;
+  },
+) {
+  const storeSettings = await getStoreSettings();
+  const lines = [
+    `${storeSettings.storeName}: transaksi ${input.referenceId} berhasil.`,
+    `Produk: ${input.productName}`,
+    `Nomor tujuan: ${input.destination}`,
+    `Total: Rp ${input.amount.toLocaleString('id-ID')}`,
+  ];
+  if (input.sn?.trim()) {
+    lines.push(`SN/Token: ${input.sn.trim()}`);
+    lines.push('Simpan SN/Token ini; penjual tidak dapat menampilkannya kembali.');
+  }
+  lines.push('Cek status kapan saja di halaman Cek Pesanan dengan kode pesanan di atas.');
+  await sendWhatsAppMessage(phoneNumber, lines.join('\n'));
+}
+
 export async function sendWhatsAppTransactionFailed(
   phoneNumber: string,
   input: {

@@ -9,6 +9,10 @@ import { settleVoucherForTransaction } from '@/lib/server/vouchers';
 import { mapDigiflazzStatus, type DigiflazzTransactionResponse } from '@/lib/digiflazz-protocol';
 import { recordProductOutcome } from '@/lib/server/product-health';
 import {
+  sendWhatsAppTransactionFailed,
+  sendWhatsAppTransactionSuccess,
+} from '@/lib/server/whatsapp';
+import {
   mapTokoVoucherStatus,
   type TokoVoucherTransaction,
 } from '@/lib/tokovoucher-protocol';
@@ -64,6 +68,22 @@ async function applyProviderTransactionStatus(
   };
 
   let settledProductId: string | null = null;
+  // Held in an object: an assignment inside the transaction callback is not
+  // visible to control-flow analysis of a plain local.
+  const notification: {
+    phone?: string;
+    referenceId: string;
+    productName: string;
+    destination: string;
+    amount: number;
+    sn: string | null;
+  } = {
+    referenceId: '',
+    productName: '',
+    destination: '',
+    amount: 0,
+    sn: null,
+  };
   const applied = await getDatabase().transaction(async (tx) => {
     const [updated] = await tx
       .update(transactions)
@@ -82,15 +102,27 @@ async function applyProviderTransactionStatus(
       .returning({
         id: transactions.id,
         userId: transactions.userId,
+        customerPhone: transactions.customerPhone,
         productId: transactions.productId,
         amount: transactions.amount,
         referenceId: transactions.referenceId,
         productName: transactions.productName,
+        destination: transactions.destination,
         paymentMethod: transactions.paymentMethod,
         invoiceId: transactions.invoiceId,
       });
     if (!updated) return false;
     settledProductId = updated.productId;
+    // Only a guest QRIS order needs the message: a registered buyer already sees
+    // the outcome in the dashboard, and a balance order is visible there too.
+    if (!updated.userId && updated.customerPhone?.trim()) {
+      notification.phone = updated.customerPhone.trim();
+      notification.referenceId = updated.referenceId;
+      notification.productName = updated.productName;
+      notification.destination = updated.destination;
+      notification.amount = updated.amount;
+      notification.sn = status === 'success' ? response.sn ?? null : null;
+    }
 
     await settleFlashSaleForTransaction(
       tx,
@@ -157,6 +189,35 @@ async function applyProviderTransactionStatus(
         ? { ok: true }
         : { ok: false, rc: response.code, message: response.message },
     ).catch(() => undefined);
+
+    // Best effort: a WhatsApp outage must never undo a settled order.
+    if (notification.phone) {
+      try {
+        if (status === 'success') {
+          await sendWhatsAppTransactionSuccess(notification.phone, {
+            referenceId: notification.referenceId,
+            productName: notification.productName,
+            destination: notification.destination,
+            amount: notification.amount,
+            sn: notification.sn,
+          });
+        } else {
+          await sendWhatsAppTransactionFailed(notification.phone, {
+            referenceId: notification.referenceId,
+            productName: notification.productName,
+            destination: notification.destination,
+            amount: notification.amount,
+            refundedToBalance: false,
+          });
+        }
+      } catch (error) {
+        console.error(
+          '[GUEST_ORDER_NOTIFY_FAILED]',
+          notification.referenceId,
+          error instanceof Error ? error.message : 'Unknown WhatsApp error',
+        );
+      }
+    }
   }
   return applied;
 }

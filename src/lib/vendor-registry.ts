@@ -22,6 +22,13 @@ export function vendorLabelOf(product: {
   return label ? label : vendorDisplayName(product.vendor);
 }
 
+// Storefront product cards only mark a product when an admin labelled it: the
+// vendor name is already the default, so printing it adds noise, not meaning.
+export function vendorBadgeOf(product: { vendorLabel?: string | null }) {
+  const label = product.vendorLabel?.trim();
+  return label ? label : null;
+}
+
 // Only these vendors can actually place an order; Manual products are a price
 // reference and must never be sold.
 export function isOrderableVendor(vendor: ProductVendor) {

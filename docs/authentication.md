@@ -59,6 +59,27 @@ also require `ENABLE_REAL_TRANSACTIONS=true`. The app does not fall back to
 simulated success if the provider is unreachable. Add product records from the
 admin workspace after provisioning the initial administrator.
 
+## Trusted origins for a separate frontend
+
+Better Auth rejects any state-changing request whose `Origin` is not in
+`trustedOrigins`. That includes `signOut`, because it is a `POST` carrying the
+session cookie. Sign-in from the same external frontend can still succeed while
+logout returns `INVALID_ORIGIN`: a cookie-less request skips the check, so only
+the cookie-bearing requests are validated.
+
+Add the external frontend origin in one of two places:
+
+- Admin > Pengaturan > Integrasi Frontend, one origin per line, saved to the
+  system configuration and applied without a restart.
+- `BETTER_AUTH_TRUSTED_ORIGINS` on the backend, comma-separated. A non-empty
+  environment value overrides and locks the dashboard field.
+
+Each entry is a bare `scheme://host[:port]` with no path and no wildcard.
+`http` versus `https`, a missing `www`, and a trailing slash all count as a
+different origin. The backend rebuilds the auth instance from this list on
+change, so no deploy is needed; the error `Invalid origin: <value>` in the
+server log prints the value that was compared.
+
 ## WhatsApp providers
 
 Set the selected provider and credentials in the server environment, or leave

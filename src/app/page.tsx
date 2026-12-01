@@ -162,8 +162,16 @@ export default function HomePage() {
                       initialCategory={homeCategory}
                       initialSearch={catalogSearch}
                       onRequireAuth={() => setIsAuthModalOpen(true)}
+                      // Only the category page keeps its tab in the URL; on the
+                      // full home page switching tabs stays in place so the promo
+                      // slider and popular products are not unmounted.
                       onCategoryChange={isCategoryMenu
-                        ? (category) => router.push(`/?category=${encodeURIComponent(category)}`)
+                        ? (category) => {
+                          if (homeCategory === category) return;
+                          const params = new URLSearchParams(searchParams.toString());
+                          params.set('category', category);
+                          router.push(`/?${params.toString()}`);
+                        }
                         : undefined}
                       onSelectProduct={handleSelectProduct}
                     />

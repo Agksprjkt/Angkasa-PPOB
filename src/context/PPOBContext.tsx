@@ -631,22 +631,17 @@ export function PPOBProvider({ children }: { children: React.ReactNode }) {
 
     if (transaction.status === 'success') {
       purchaseKeys.current.delete(requestKey);
-      addToast('Transaksi Berhasil', `${transaction.productName} berhasil diproses.`, 'success');
+      // The invoice page owns the payment outcome now; a toast here would double it.
       return { success: true, transaction };
     }
 
     if (transaction.status === 'failed') {
       purchaseKeys.current.delete(requestKey);
       const error = result.error ?? 'Transaksi gagal dan saldo telah dikembalikan.';
-      addToast('Transaksi Gagal', error, 'error');
       return { success: false, transaction, error };
     }
 
-    addToast(
-      'Transaksi Diproses',
-      'Status dari provider belum final. Saldo ditahan sementara; jangan ulangi pesanan.',
-      'warning',
-    );
+    // Not final yet: the invoice page shows the pending state, so no toast here.
     return {
       success: false,
       transaction,
