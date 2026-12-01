@@ -90,24 +90,32 @@ export default function StorefrontSections() {
   const [offers, setOffers] = useState<FlashSaleOffer[]>([]);
   const [flashSaleError, setFlashSaleError] = useState('');
   const [featured, setFeatured] = useState<Array<{ category: ProductCategory; operator: string }>>([]);
+  const [featuredMode, setFeaturedMode] = useState<'auto' | 'manual' | 'semi'>('semi');
 
   useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/featured-products', { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        const body = await response.json() as { featured?: unknown; error?: string };
+        const body = await response.json() as { featured?: unknown; mode?: unknown; error?: string };
         if (!response.ok || !Array.isArray(body.featured)) {
           throw new Error(body.error ?? 'Produk unggulan gagal dimuat.');
         }
-        return body.featured.filter((row): row is { category: ProductCategory; operator: string } =>
-          typeof row === 'object' &&
-          row !== null &&
-          categoryOrder.includes((row as { category?: unknown }).category as ProductCategory) &&
-          typeof (row as { operator?: unknown }).operator === 'string',
-        );
+        return {
+          mode: (body.mode === 'auto' || body.mode === 'manual' || body.mode === 'semi'
+            ? body.mode
+            : 'semi') as 'auto' | 'manual' | 'semi',
+          rows: body.featured.filter((row): row is { category: ProductCategory; operator: string } =>
+            typeof row === 'object' &&
+            row !== null &&
+            categoryOrder.includes((row as { category?: unknown }).category as ProductCategory) &&
+            typeof (row as { operator?: unknown }).operator === 'string',
+          ),
+        };
       })
-      .then((rows) => {
-        if (!controller.signal.aborted) setFeatured(rows);
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setFeaturedMode(result.mode);
+        setFeatured(result.rows);
       })
       .catch(() => {
         // fallback ke urutan otomatis katalog
@@ -142,25 +150,30 @@ export default function StorefrontSections() {
         });
       });
     const all = [...grouped.values()];
-    if (featured.length) {
-      const picked: FeaturedProvider[] = [];
-      for (const row of featured) {
-        const match = all.find((entry) =>
-          entry.category === row.category &&
-          entry.operator.toLocaleLowerCase('id-ID') === row.operator.toLocaleLowerCase('id-ID'),
-        );
-        if (match && !picked.includes(match)) picked.push(match);
-      }
-      if (picked.length) return picked.slice(0, 6);
-    }
-    return all
+    const ranked = all
       .sort((a, b) =>
         categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category) ||
         b.productCount - a.productCount ||
         a.operator.localeCompare(b.operator, 'id'),
       )
       .slice(0, 6);
-  }, [featured, products, role]);
+    // auto ignores the admin list entirely; manual shows only that list; semi
+    // keeps the admin order and lets the ranking fill the rest.
+    if (featuredMode === 'auto' || featured.length === 0) {
+      return featuredMode === 'manual' ? [] : ranked;
+    }
+    const picked: FeaturedProvider[] = [];
+    for (const row of featured) {
+      const match = all.find((entry) =>
+        entry.category === row.category &&
+        entry.operator.toLocaleLowerCase('id-ID') === row.operator.toLocaleLowerCase('id-ID'),
+      );
+      if (match && !picked.includes(match)) picked.push(match);
+    }
+    if (featuredMode === 'manual') return picked.slice(0, 6);
+    const remaining = ranked.filter((entry) => !picked.includes(entry));
+    return [...picked, ...remaining].slice(0, 6);
+  }, [featured, featuredMode, products, role]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -267,7 +280,9 @@ export default function StorefrontSections() {
           </div>
         ) : (
           <div className="liquid-surface rounded-2xl border border-dashed border-white/80 bg-white/45 p-6 text-center text-sm text-slate-500">
-            Produk populer akan tampil setelah layanan aktif tersedia.
+            {featuredMode === 'manual'
+              ? 'Belum ada layanan yang dipilih admin untuk bagian ini.'
+              : 'Produk populer akan tampil setelah layanan aktif tersedia.'}
           </div>
         )}
       </section>

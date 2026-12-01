@@ -5,6 +5,7 @@ import { isAdministrator } from '@/lib/server/authorization';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
 import { featuredProducts, products } from '@/lib/server/db/schema';
+import { getFeaturedMode, getSystemConfig, saveSystemConfig } from '@/lib/server/system-config';
 import type { ProductCategory } from '@/types/ppob';
 
 export const runtime = 'nodejs';
@@ -41,10 +42,45 @@ export async function GET(request: NextRequest) {
       .select()
       .from(featuredProducts)
       .orderBy(asc(featuredProducts.sortOrder), asc(featuredProducts.createdAt));
-    return NextResponse.json({ featured: rows }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      { featured: rows, mode: getFeaturedMode() },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
     console.error('[ADMIN_FEATURED_GET_FAILED]', error);
     return NextResponse.json({ error: 'FEATURED_UNAVAILABLE' }, { status: 503 });
+  }
+}
+
+// The mode is a system setting, not a row, so it is written through PUT while the
+// rows keep their own POST/PATCH/DELETE verbs.
+export async function PUT(request: NextRequest) {
+  if (!(await isAdministrator(request.headers))) {
+    return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+  }
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 });
+  }
+  if (
+    !isRecord(payload) ||
+    (payload.mode !== 'auto' && payload.mode !== 'manual' && payload.mode !== 'semi')
+  ) {
+    return NextResponse.json({ error: 'INVALID_FEATURED_MODE' }, { status: 400 });
+  }
+  try {
+    const current = getSystemConfig();
+    saveSystemConfig({
+      ...current,
+      storefront: { ...current.storefront, featuredMode: payload.mode },
+    });
+    await invalidateCatalog();
+    return NextResponse.json({ mode: payload.mode });
+  } catch (error) {
+    console.error('[ADMIN_FEATURED_MODE_FAILED]', error);
+    return NextResponse.json({ error: 'FEATURED_MODE_FAILED' }, { status: 503 });
   }
 }
 

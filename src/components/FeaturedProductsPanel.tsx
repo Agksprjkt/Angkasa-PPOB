@@ -24,6 +24,26 @@ type FeaturedRow = {
   enabled: boolean;
 };
 
+type FeaturedMode = 'auto' | 'manual' | 'semi';
+
+const modeOptions: Array<{ id: FeaturedMode; label: string; hint: string }> = [
+  {
+    id: 'auto',
+    label: 'Otomatis',
+    hint: 'Urutan dihitung dari katalog aktif; daftar di bawah tidak dipakai.',
+  },
+  {
+    id: 'manual',
+    label: 'Manual',
+    hint: 'Hanya layanan di daftar bawah yang tampil, sesuai urutan.',
+  },
+  {
+    id: 'semi',
+    label: 'Semi otomatis',
+    hint: 'Daftar bawah tampil lebih dulu, sisanya dilengkapi dari katalog.',
+  },
+];
+
 const categoryLabels: Record<ProductCategory, string> = {
   pulsa: 'Pulsa',
   data: 'Paket Data',
@@ -51,6 +71,8 @@ export default function FeaturedProductsPanel() {
   const [isSaving, setIsSaving] = useState(false);
   const [category, setCategory] = useState<ProductCategory>('game');
   const [operator, setOperator] = useState('');
+  const [mode, setMode] = useState<FeaturedMode>('semi');
+  const [modeSaving, setModeSaving] = useState(false);
 
   const providers = useMemo(() => {
     const map = new Map<string, string>();
@@ -62,16 +84,27 @@ export default function FeaturedProductsPanel() {
 
   const fetchFeatured = useCallback(async () => {
     const response = await fetch('/api/admin/featured-products', { cache: 'no-store' });
-    const body = await response.json() as { featured?: FeaturedRow[]; error?: string };
+    const body = await response.json() as {
+      featured?: FeaturedRow[];
+      mode?: FeaturedMode;
+      error?: string;
+    };
     if (!response.ok || !Array.isArray(body.featured)) {
       throw new Error(body.error ?? 'Produk unggulan gagal dimuat.');
     }
-    return body.featured;
+    return {
+      rows: body.featured,
+      mode: body.mode === 'auto' || body.mode === 'manual' || body.mode === 'semi'
+        ? body.mode
+        : 'semi' as FeaturedMode,
+    };
   }, []);
 
   const load = useCallback(async () => {
     try {
-      setRows(await fetchFeatured());
+      const result = await fetchFeatured();
+      setRows(result.rows);
+      setMode(result.mode);
     } catch (error) {
       addToast(
         'Produk unggulan gagal dimuat',
@@ -87,7 +120,9 @@ export default function FeaturedProductsPanel() {
     let active = true;
     void fetchFeatured()
       .then((result) => {
-        if (active) setRows(result);
+        if (!active) return;
+        setRows(result.rows);
+        setMode(result.mode);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -102,6 +137,32 @@ export default function FeaturedProductsPanel() {
       });
     return () => { active = false; };
   }, [addToast, fetchFeatured]);
+
+  const saveMode = async (next: FeaturedMode) => {
+    if (next === mode || modeSaving) return;
+    setModeSaving(true);
+    try {
+      const response = await fetch('/api/admin/featured-products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: next }),
+      });
+      const body = await response.json() as { mode?: FeaturedMode; error?: string };
+      if (!response.ok || !body.mode) {
+        throw new Error(body.error ?? 'Gagal menyimpan mode.');
+      }
+      setMode(body.mode);
+      addToast('Mode disimpan', `Produk populer memakai mode ${next}.`, 'success');
+    } catch (error) {
+      addToast(
+        'Gagal menyimpan mode',
+        error instanceof Error ? error.message : 'Silakan coba kembali.',
+        'error',
+      );
+    } finally {
+      setModeSaving(false);
+    }
+  };
 
   const add = async () => {
     if (!operator.trim()) {
@@ -198,6 +259,36 @@ export default function FeaturedProductsPanel() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Mode tampil
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {modeOptions.map((option) => {
+                const active = mode === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={modeSaving}
+                    onClick={() => void saveMode(option.id)}
+                    className={`rounded-xl border p-3 text-left transition disabled:opacity-60 ${
+                      active
+                        ? 'border-blue-300 bg-blue-50 text-blue-900'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-blue-200'
+                    }`}
+                  >
+                    <span className="block text-sm font-semibold">{option.label}</span>
+                    <span className="mt-1 block text-[11px] leading-snug text-slate-600">
+                      {option.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div className="space-y-1.5">
               <Label htmlFor="featured-category">Kategori</Label>
@@ -239,7 +330,9 @@ export default function FeaturedProductsPanel() {
             <LoadingState message="Memuat produk unggulan…" />
           ) : rows.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500">
-              Belum ada produk unggulan. Beranda akan memakai urutan otomatis dari katalog.
+              {mode === 'auto'
+                ? 'Mode otomatis aktif: urutan diambil dari katalog, daftar ini tidak dipakai.'
+                : 'Belum ada produk unggulan. Mode semi otomatis akan melengkapi dari katalog; mode manual akan mengosongkan bagian ini.'}
             </p>
           ) : (
             <div className="divide-y divide-slate-100">

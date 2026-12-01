@@ -840,7 +840,7 @@
 }
 
 /* Remap the hardcoded light utilities used across components. */
-.liquid-theme[data-theme="dark"] :is(.bg-white, .bg-slate-50, [class~="bg-white/55"], [class~="bg-white/60"], [class~="bg-white/70"], [class~="bg-white/75"], [class~="bg-white/80"], [class~="bg-white/90"]) {
+.liquid-theme[data-theme="dark"] :is(.bg-white, .bg-slate-50, [class~="bg-white/45"], [class~="bg-white/55"], [class~="bg-white/60"], [class~="bg-white/70"], [class~="bg-white/75"], [class~="bg-white/80"], [class~="bg-white/90"], [class~="bg-white/95"], [class~="bg-white/97"]) {
   background-color: var(--card);
 }
 

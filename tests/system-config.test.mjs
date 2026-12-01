@@ -194,6 +194,17 @@ test('storefront defaults to enabled and can be switched off', () => {
   assert.equal(parseSystemConfig({ storefront: { enabled: 'nonsense' } }).storefront.enabled, true);
 });
 
+test('featured mode accepts the three modes and falls back to semi', () => {
+  assert.equal(defaultSystemConfig.storefront.featuredMode, 'semi');
+  assert.equal(parseSystemConfig({}).storefront.featuredMode, 'semi');
+  assert.equal(parseSystemConfig({ storefront: { featuredMode: 'auto' } }).storefront.featuredMode, 'auto');
+  assert.equal(parseSystemConfig({ storefront: { featuredMode: 'manual' } }).storefront.featuredMode, 'manual');
+  assert.equal(parseSystemConfig({ storefront: { featuredMode: 'semi' } }).storefront.featuredMode, 'semi');
+  // An unknown or missing value must not blank the row on the storefront.
+  assert.equal(parseSystemConfig({ storefront: { featuredMode: 'random' } }).storefront.featuredMode, 'semi');
+  assert.equal(parseSystemConfig({ storefront: { featuredMode: 42 } }).storefront.featuredMode, 'semi');
+});
+
 test('isNeonEndpoint only matches Neon hostnames', () => {
   assert.equal(isNeonEndpoint('postgresql://u:p@ep-x.eu.neon.tech/ppob'), true);
   assert.equal(isNeonEndpoint('postgres://ppob:pw@127.0.0.1:5432/ppob'), false);

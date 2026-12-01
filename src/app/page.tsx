@@ -37,9 +37,10 @@ export default function HomePage() {
     requestedCategory && productCategories.includes(requestedCategory as ProductCategory)
       ? requestedCategory as ProductCategory
       : 'pulsa';
-  const isCategoryMenu = Boolean(
-    requestedCategory && productCategories.includes(requestedCategory as ProductCategory),
-  );
+  // The chosen category lives in the URL so the device back gesture returns to the
+  // tab the buyer came from. The page itself stays the full home page: the promo
+  // slider and popular products are never hidden.
+  const hasCategoryInUrl = Boolean(requestedCategory);
 
   // Modals state
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -134,7 +135,7 @@ export default function HomePage() {
           }
           showDesktopNavigation
           activeTab="home"
-          mobileBack={isCategoryMenu}
+          mobileBack={hasCategoryInUrl}
           backFallback="/"
           transparentUntilScroll
           pwaInstallPrompt={deferredPrompt}
@@ -142,17 +143,13 @@ export default function HomePage() {
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <div className={`space-y-8 animate-fadeIn ${isCategoryMenu ? 'mx-auto max-w-6xl' : ''}`}>
-              {!isCategoryMenu && (
-                <div className="mx-auto max-w-7xl">
-                  <PromotionSlider />
-                </div>
-              )}
-              {!isCategoryMenu && (
-                <div className="mx-auto max-w-6xl">
-                  <StorefrontSections />
-                </div>
-              )}
+          <div className="mx-auto max-w-6xl space-y-8 animate-fadeIn">
+              <div className="mx-auto max-w-7xl">
+                <PromotionSlider />
+              </div>
+              <div className="mx-auto max-w-6xl">
+                <StorefrontSections />
+              </div>
 
               <div className="grid grid-cols-1 items-start gap-5">
                 <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5">
@@ -162,17 +159,15 @@ export default function HomePage() {
                       initialCategory={homeCategory}
                       initialSearch={catalogSearch}
                       onRequireAuth={() => setIsAuthModalOpen(true)}
-                      // Only the category page keeps its tab in the URL; on the
-                      // full home page switching tabs stays in place so the promo
-                      // slider and popular products are not unmounted.
-                      onCategoryChange={isCategoryMenu
-                        ? (category) => {
-                          if (homeCategory === category) return;
-                          const params = new URLSearchParams(searchParams.toString());
-                          params.set('category', category);
-                          router.push(`/?${params.toString()}`);
-                        }
-                        : undefined}
+                      // The tab goes into the URL so a back gesture returns to the
+                      // same category; the page stays mounted, so the slider and
+                      // popular products are never lost.
+                      onCategoryChange={(category) => {
+                        if (homeCategory === category) return;
+                        const params = new URLSearchParams(searchParams.toString());
+                        params.set('category', category);
+                        router.push(`/?${params.toString()}`, { scroll: false });
+                      }}
                       onSelectProduct={handleSelectProduct}
                     />
                   </section>

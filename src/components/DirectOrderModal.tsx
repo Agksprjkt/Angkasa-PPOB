@@ -539,11 +539,6 @@ export default function DirectOrderModal({
                   </dd>
                 </div>
               </dl>
-              {product.category === 'pln' && (
-                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Nomor PLN hanya divalidasi formatnya. Status pelanggan tidak dicek sebelum transaksi; Digiflazz memeriksanya saat pesanan diproses.
-                </p>
-              )}
               {destinationError && (
                 <p role="alert" className="mt-2 text-xs text-rose-700">
                   {requestError(destinationError)}

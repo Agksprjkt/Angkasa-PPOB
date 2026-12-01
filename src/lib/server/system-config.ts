@@ -5,6 +5,7 @@ import {
   parseSystemConfig,
   resolveAuthSettings,
   type DatabaseConfig,
+  type FeaturedMode,
   type SystemConfig,
 } from '@/lib/system-config-core';
 import { readSystemConfig, readSystemConfigWithoutSecrets, writeSystemConfig } from './system-config-store';
@@ -81,6 +82,19 @@ export function getStorefrontEnabled(): boolean {
       error instanceof Error ? error.message : 'Unknown system config error',
     );
     return defaultSystemConfig.storefront.enabled;
+  }
+}
+
+// How the "Produk Populer" row is filled. Same fail-open rule as the switch.
+export function getFeaturedMode(): FeaturedMode {
+  try {
+    return readSystemConfigWithoutSecrets().storefront.featuredMode;
+  } catch (error) {
+    console.error(
+      '[STOREFRONT_CONFIG_READ_FAILED]',
+      error instanceof Error ? error.message : 'Unknown system config error',
+    );
+    return defaultSystemConfig.storefront.featuredMode;
   }
 }
 

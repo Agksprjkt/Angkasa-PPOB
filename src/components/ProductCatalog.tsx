@@ -150,7 +150,6 @@ export default function ProductCatalog({
   const [plnMeterNumber, setPlnMeterNumber] = useState('');
   const [plnValidatedNumber, setPlnValidatedNumber] = useState('');
   const [plnValidationError, setPlnValidationError] = useState('');
-  const [isValidatingPln, setIsValidatingPln] = useState(false);
 
   // Tagihan is unavailable until a real provider inquiry is connected.
   const [selectedBillType, setSelectedBillType] = useState(initialOperator ?? 'All');
@@ -188,7 +187,6 @@ export default function ProductCatalog({
 
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
-      setIsValidatingPln(true);
       setPlnValidatedNumber('');
       setPlnValidationError('');
       void fetch('/api/orders/validate-pln', {
@@ -212,9 +210,6 @@ export default function ProductCatalog({
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === 'AbortError') return;
           setPlnValidationError('Validasi backend tidak tersedia. Coba lagi.');
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setIsValidatingPln(false);
         });
     }, 350);
 
@@ -908,7 +903,6 @@ export default function ProductCatalog({
                     setPlnMeterNumber(e.target.value);
                     setPlnValidatedNumber('');
                     setPlnValidationError('');
-                    setIsValidatingPln(false);
                   }}
                   inputMode="numeric"
                   maxLength={16}
@@ -919,20 +913,6 @@ export default function ProductCatalog({
 
             {plnValidationError && (
               <p role="alert" className="text-xs text-rose-700">{plnValidationError}</p>
-            )}
-            {isValidatingPln && (
-              <p role="status" className="text-xs text-slate-500">
-                Memvalidasi nomor di server...
-              </p>
-            )}
-            {plnValidatedNumber === plnMeterNumber.trim() && plnValidatedNumber && (
-              <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-                <p className="font-semibold">Format nomor valid — produk token PLN tersedia</p>
-                <p>
-                  Server memeriksa format nomor, tetapi tidak mengonfirmasi ID aktif atau nama pelanggan.
-                  Provider memeriksanya saat pesanan diproses.
-                </p>
-              </div>
             )}
           </div>
         )}

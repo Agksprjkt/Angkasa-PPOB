@@ -55,8 +55,15 @@ export type StorageConfig = {
 
 // When disabled, the built-in storefront is closed and only the admin dashboard
 // stays reachable. The API keeps serving external frontends.
+// `featuredMode` decides how the "Produk Populer" row is filled:
+//   auto   — catalog ranking only, the admin list is ignored
+//   manual — the admin list only, no catalog fallback
+//   semi   — the admin list first, then catalog entries fill the rest
+export type FeaturedMode = 'auto' | 'manual' | 'semi';
+
 export type StorefrontConfig = {
   enabled: boolean;
+  featuredMode: FeaturedMode;
 };
 
 export type AuthConfig = {
@@ -136,6 +143,7 @@ export const defaultSystemConfig: SystemConfig = {
   },
   storefront: {
     enabled: true,
+    featuredMode: 'semi',
   },
 };
 
@@ -163,6 +171,10 @@ function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+export function normalizeFeaturedMode(value: unknown): FeaturedMode {
+  return value === 'auto' || value === 'manual' || value === 'semi' ? value : 'semi';
 }
 
 export function parseSystemConfig(raw: unknown): SystemConfig {
@@ -231,6 +243,7 @@ export function parseSystemConfig(raw: unknown): SystemConfig {
     },
     storefront: {
       enabled: bool(storefront.enabled, defaults.storefront.enabled),
+      featuredMode: normalizeFeaturedMode(storefront.featuredMode),
     },
   };
 }

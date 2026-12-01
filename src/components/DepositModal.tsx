@@ -286,7 +286,6 @@ export default function DepositModal({ open, onOpenChange }: {
                         Kedaluwarsa {new Date(activeDeposit.expiresAt).toLocaleString('id-ID')}
                       </p>
                     )}
-                    <p className="mt-2 text-xs text-slate-500">Server memeriksa status berkala. Dialog ini juga memperbarui status tiap 5 detik saat terbuka.</p>
                   </div>
                 )}
                 {activeDeposit.adminNote && <p className="text-sm text-amber-800">{activeDeposit.adminNote}</p>}
