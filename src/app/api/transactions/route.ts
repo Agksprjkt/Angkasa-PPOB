@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { transactions } from '@/lib/server/db/schema';
+import { redactVendorResponse } from '@/lib/vendor-message';
 
 export const runtime = 'nodejs';
 
@@ -40,12 +41,17 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       {
-        // Store margin is internal; only admins may see the profit column.
+        // Store margin is internal; only admins may see the profit column. The raw
+        // provider response is operator-facing too (cost price, provider balance,
+        // customer code), so non-admins get the redacted view.
         transactions: session.user.role === 'admin'
           ? rows
           : rows.map(({ profit, ...transaction }) => {
             void profit;
-            return transaction;
+            return {
+              ...transaction,
+              vendorResponse: redactVendorResponse(transaction.vendorResponse),
+            };
           }),
         page,
         pageSize,

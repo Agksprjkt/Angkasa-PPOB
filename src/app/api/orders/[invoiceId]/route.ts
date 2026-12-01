@@ -6,6 +6,7 @@ import { getDatabase } from '@/lib/server/db/client';
 import { hashOrderLookupValue } from '@/lib/server/order-lookup';
 import { cancelQrislyInvoice, refreshQrislyOrder, renewQrislyInvoice } from '@/lib/server/qrisly-orders';
 import { canManageQrislyOrder } from '@/lib/order-actions';
+import { redactVendorResponse } from '@/lib/vendor-message';
 import { invoices, orderLookupGrants, transactions } from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
@@ -64,10 +65,15 @@ function presentInvoice(invoice: typeof invoices.$inferSelect) {
 }
 
 function presentTransaction(transaction: typeof transactions.$inferSelect) {
-  // Store margin is internal; never expose the profit column to the buyer.
+  // Store margin is internal; never expose the profit column to the buyer. The
+  // provider message is written for an operator and carries cost price, provider
+  // balance and the customer code, so the buyer gets the redacted view.
   const { profit, ...publicTransaction } = transaction;
   void profit;
-  return publicTransaction;
+  return {
+    ...publicTransaction,
+    vendorResponse: redactVendorResponse(transaction.vendorResponse),
+  };
 }
 
 export async function GET(
