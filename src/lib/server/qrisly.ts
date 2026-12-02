@@ -1,13 +1,25 @@
 import 'server-only';
 
 import { isValidQrislyAmount } from '@/lib/deposit-validation';
-import { parseQrislyExpiry, resolveQrislyPayableAmount } from '@/lib/qrisly-protocol';
+import {
+  parseQrislyExpiry,
+  readQrislyQrisId,
+  resolveQrislyPayableAmount,
+} from '@/lib/qrisly-protocol';
 
 export type QrislyConfig = {
   apiKey: string;
   qrisId: string;
   mode: 'sandbox' | 'production';
 };
+
+// The upload endpoint returns a UUID string, while generate-qris documents a
+// numeric id. Sending the wrong shape is rejected, so the stored value keeps its
+// original form and is converted at the call site.
+function qrisIdPayload(qrisId: string): number | string {
+  const trimmed = qrisId.trim();
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed;
+}
 
 function getBaseUrl(mode: QrislyConfig['mode']) {
   return mode === 'sandbox'
@@ -43,8 +55,9 @@ export async function createQrislyPayment(config: QrislyConfig, amount: number) 
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-API-Key': config.apiKey },
       body: JSON.stringify({
-        // Qrisly expects a numeric qris_id; a string is rejected with HTTP 400.
-        qris_id: Number(config.qrisId),
+        // A numeric id must stay numeric and a UUID must stay a string; forcing
+        // Number() on a UUID produced NaN and the provider rejected the request.
+        qris_id: qrisIdPayload(config.qrisId),
         amount,
         output_type: 'string',
         unique_amount: false,
@@ -134,8 +147,20 @@ export async function uploadQrislyMerchantQr(
     },
   );
   const result = dataObject(await readJson(response));
-  if (!response.ok || typeof result?.qris_id !== 'string' || !result.qris_id.trim()) {
-    throw new Error(`Qrisly gagal mengunggah QR merchant (HTTP ${response.status}).`);
+  // Some responses nest the payload once more under `data`; the id is the same.
+  const nested = typeof result?.data === 'object' && result.data !== null
+    ? result.data as Record<string, unknown>
+    : null;
+  const qrisId = readQrislyQrisId(result?.qris_id) ?? readQrislyQrisId(nested?.qris_id);
+  if (!response.ok || !qrisId) {
+    throw new Error(
+      `Qrisly gagal mengunggah QR merchant (HTTP ${response.status})${providerMessage(result)}.`,
+    );
   }
-  return result.qris_id.trim();
+  return qrisId;
+}
+
+function providerMessage(result: Record<string, unknown> | null) {
+  const message = typeof result?.message === 'string' ? result.message.trim() : '';
+  return message ? `: ${message.slice(0, 200)}` : '';
 }

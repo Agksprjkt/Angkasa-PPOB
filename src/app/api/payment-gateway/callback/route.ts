@@ -8,6 +8,7 @@ import { refreshQrislyDeposit } from '@/lib/server/qrisly-deposits';
 import { claimWebhookEvent, markWebhookEventProcessed } from '@/lib/server/webhook-events';
 import { consumeRateLimit, clientAddress } from '@/lib/server/rate-limit';
 import { qrislyWebhookSecretMatches } from '@/lib/qrisly-webhook-auth';
+import { readQrislyCallbackPayload } from '@/lib/qrisly-protocol';
 
 export const runtime = 'nodejs';
 
@@ -33,10 +34,18 @@ export async function POST(request: NextRequest) {
     );
     return noStore({ error: 'QRISLY_WEBHOOK_CONFIG_UNAVAILABLE' }, 503);
   }
-  if (!secret || Buffer.byteLength(secret) < 32) {
-    return noStore({ error: 'QRISLY_WEBHOOK_NOT_CONFIGURED' }, 503);
-  }
-  if (!isAuthorized(request, secret)) {
+  // Qrisly's dashboard registers a URL only, with no shared secret or signature,
+  // so a request without the header is accepted. The payload is never trusted:
+  // status and amount are always re-read from Qrisly with our own API key below.
+  // When a secret is configured AND the caller supplies the header, it must match —
+  // for deployments that put a filtering proxy in front of the endpoint.
+  const suppliedSecret = request.headers.get('x-webhook-secret');
+  if (
+    suppliedSecret !== null &&
+    secret &&
+    Buffer.byteLength(secret) >= 32 &&
+    !isAuthorized(request, secret)
+  ) {
     return noStore({ error: 'UNAUTHORIZED' }, 401);
   }
   if (Number(request.headers.get('content-length') ?? 0) > 4_096) {
@@ -59,19 +68,11 @@ export async function POST(request: NextRequest) {
     return noStore({ error: 'INVALID_WEBHOOK_BODY' }, 400);
   }
   const body = payload as Record<string, unknown>;
-  const historyId = typeof body.history_id === 'string'
-    ? body.history_id.trim()
-    : typeof body.history_id === 'number' && Number.isSafeInteger(body.history_id)
-      ? String(body.history_id)
-      : '';
-  const rawEventId = typeof body.event_id === 'string' ? body.event_id.trim() : '';
-  if (!historyId || historyId.length > 128) {
+  const callback = readQrislyCallbackPayload(body);
+  if (!callback) {
     return noStore({ error: 'INVALID_HISTORY_ID' }, 400);
   }
-  const eventId = (rawEventId || historyId).slice(0, 128);
-  const eventType = typeof body.event_type === 'string'
-    ? body.event_type.trim().slice(0, 64) || 'payment'
-    : 'payment';
+  const { historyId, eventId, eventType } = callback;
 
   const claim = await claimWebhookEvent('qrisly', eventId, eventType);
   if (claim.replayed) {
@@ -117,5 +118,5 @@ export async function POST(request: NextRequest) {
   }
 
   await markWebhookEventProcessed('qrisly', claim.id);
-  return noStore({ received: true });
+  return noStore({ success: true, message: 'Webhook received and processed' });
 }
