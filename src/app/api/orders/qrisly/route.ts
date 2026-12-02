@@ -9,7 +9,7 @@ import { isValidQrislyAmount } from '@/lib/deposit-validation';
 import { normalizePhone } from '@/lib/phone';
 import { invoices, products } from '@/lib/server/db/schema';
 import { createOrderCode } from '@/lib/order-codes';
-import { validateOrderDestination } from '@/lib/order-input-validation';
+import { normalizeOrderDestination, validateOrderDestination } from '@/lib/order-input-validation';
 import { isOrderableVendor, isVendorEnabled } from '@/lib/vendor-registry';
 import {
   createFlashSaleReservation,
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
   const voucherCode = typeof payload.voucherCode === 'string' && payload.voucherCode.trim()
     ? payload.voucherCode.trim().slice(0, 32)
     : undefined;
-  const destination = typeof payload.destination === 'string' ? payload.destination.trim() : '';
+  const destinationInput = typeof payload.destination === 'string' ? payload.destination.trim() : '';
   const customerName = typeof payload.customerName === 'string'
     ? payload.customerName.trim().slice(0, 100)
     : null;
@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
     : typeof payload.customerEmail === 'string'
       ? payload.customerEmail.trim().slice(0, 254).toLowerCase()
       : '';
-  if (!productId || productId.length > 128 || destination.length < 3 || destination.length > 128) {
+  if (!productId || productId.length > 128 || destinationInput.length < 3 || destinationInput.length > 128) {
     return NextResponse.json({ error: 'INVALID_PRODUCT_OR_DESTINATION' }, { status: 400 });
   }
   if (
@@ -241,6 +241,17 @@ export async function POST(request: NextRequest) {
   }
 
   const db = getDatabase();
+  // Normalised once the product is known: a phone destination must reach the
+  // vendor as `08…` no matter how the buyer typed it.
+  const product = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.status, 'active')))
+    .limit(1)
+    .then((rows) => rows[0]);
+  const destination = product
+    ? normalizeOrderDestination(product.category, destinationInput)
+    : destinationInput;
   const idempotencyKey = `qrisly-order:${session?.user.id ?? 'guest'}:${hash(rawIdempotencyKey)}`;
   const existing = await db
     .select()
@@ -258,7 +269,9 @@ export async function POST(request: NextRequest) {
     const sameOrder =
       existing.userId === (session?.user.id ?? null) &&
       existing.productId === productId &&
-      existing.destination === destination &&
+      (product
+        ? normalizeOrderDestination(product.category, existing.destination) === destination
+        : existing.destination === destination) &&
       existing.serverZoneId === serverZoneId &&
       existing.customerPhone === customerPhone &&
       existing.purchaserName === purchaserName &&
@@ -304,12 +317,6 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const product = await db
-    .select()
-    .from(products)
-    .where(and(eq(products.id, productId), eq(products.status, 'active')))
-    .limit(1)
-    .then((rows) => rows[0]);
   if (!product) return NextResponse.json({ error: 'PRODUCT_NOT_FOUND' }, { status: 404 });
   const destinationError = validateOrderDestination(
     product.category,

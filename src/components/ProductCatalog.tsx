@@ -17,7 +17,8 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { gameRequiresServerZone } from '@/lib/order-input-validation';
+import { gameRequiresServerZone, normalizeOrderDestination } from '@/lib/order-input-validation';
+import { detectMobileOperator } from '@/lib/phone';
 import { resolveStoredVariant } from '@/lib/product-variant';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
 import ProviderCard from '@/components/ProviderCard';
@@ -157,29 +158,12 @@ export default function ProductCatalog({
   const [selectedGameProductGroup, setSelectedGameProductGroup] = useState('Semua');
   const [selectedVariant, setSelectedVariant] = useState('Semua');
 
-  // Auto-detect Telco Operator from Phone Prefix
-  const detectedOperatorFromNumber = useMemo(() => {
-    const clean = destinationNumber.replace(/[^0-9]/g, '');
-    if (clean.length < 4) return null;
-    const prefix = clean.substring(0, 4);
-
-    if (['0811', '0812', '0813', '0821', '0822', '0852', '0853', '0823'].includes(prefix)) {
-      return 'Telkomsel';
-    }
-    if (['0814', '0815', '0816', '0855', '0856', '0857', '0858'].includes(prefix)) {
-      return 'Indosat';
-    }
-    if (['0817', '0818', '0819', '0859', '0877', '0878'].includes(prefix)) {
-      return 'XL';
-    }
-    if (['0895', '0896', '0897', '0898', '0899'].includes(prefix)) {
-      return 'Tri';
-    }
-    if (['0881', '0882', '0883', '0884', '0885', '0886', '0887', '0888', '0889'].includes(prefix)) {
-      return 'Smartfren';
-    }
-    return null;
-  }, [destinationNumber]);
+  // Auto-detect Telco Operator from Phone Prefix. The list lives in lib/phone so
+  // the checkout warning and the filter pills agree on one source.
+  const detectedOperatorFromNumber = useMemo(
+    () => detectMobileOperator(destinationNumber),
+    [destinationNumber],
+  );
 
   useEffect(() => {
     const meterNumber = plnMeterNumber.trim();
@@ -235,6 +219,14 @@ export default function ProductCatalog({
   const detectedOperator = availableOperators.find(
     (operator) => operator.toLowerCase() === detectedOperatorFromNumber?.toLowerCase(),
   ) ?? null;
+  // Only warn when the buyer has effectively chosen a provider: an untouched
+  // "All" filter is not a choice, and the mismatch is already visible in the pills.
+  const operatorMismatch = (() => {
+    if (!detectedOperator) return null;
+    const chosen = selectedOperator !== 'All' ? selectedOperator : initialOperator;
+    if (!chosen || sameProviderName(chosen, detectedOperator)) return null;
+    return { detected: detectedOperator, selected: chosen };
+  })();
   const activeProvider = activeCategory === 'pulsa' || activeCategory === 'data' || activeCategory === 'voucher'
     ? selectedOperator !== 'All' ? selectedOperator : detectedOperator
     : null;
@@ -678,7 +670,7 @@ export default function ProductCatalog({
                   placeholder="Contoh: 081234567890"
                   value={destinationNumber}
                   onChange={(e) => setDestinationNumber(e.target.value)}
-                  className="text-base font-medium tracking-wide h-11"
+                  className="text-base font-medium tracking-wide h-11 pr-32"
                 />
                 {detectedOperator && (
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">
@@ -687,6 +679,33 @@ export default function ProductCatalog({
                   </div>
                 )}
               </div>
+              {operatorMismatch && (
+                <div
+                  role="alert"
+                  className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  <span className="min-w-0 flex-1">
+                    Nomor ini terdeteksi <strong>{operatorMismatch.detected}</strong>, bukan{' '}
+                    {operatorMismatch.selected}. Produk {operatorMismatch.selected} bisa gagal.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (view === 'provider') {
+                        router.push(
+                          `/checkout/${encodeURIComponent(activeCategory)}/${encodeURIComponent(operatorMismatch.detected)}`,
+                        );
+                        return;
+                      }
+                      setSelectedOperator(operatorMismatch.detected);
+                      setSelectedVariant('Semua');
+                    }}
+                    className="shrink-0 rounded-md bg-amber-900 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-800"
+                  >
+                    Ganti ke {operatorMismatch.detected}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Operator Filter Pills */}
@@ -1092,7 +1111,7 @@ export default function ProductCatalog({
 
                       onSelectProduct(
                         { ...product, sellPriceAgent: memberPrice },
-                        dest,
+                        normalizeOrderDestination(product.category, dest),
                         cust,
                         zone,
                       );
@@ -1119,7 +1138,10 @@ export default function ProductCatalog({
                           <Icon className="h-5 w-5" aria-hidden="true" />
                         )}
                       </span>
-                      <h4 className="line-clamp-2 min-w-0 text-xs font-medium leading-snug text-slate-900 transition-colors group-hover:text-blue-600 sm:text-sm">
+                      <h4
+                        className="min-w-0 break-words text-xs font-medium leading-snug text-slate-900 transition-colors group-hover:text-blue-600 sm:text-sm"
+                        title={product.name}
+                      >
                         {product.name}
                       </h4>
                     </div>

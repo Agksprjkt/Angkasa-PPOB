@@ -10,7 +10,6 @@ import PaymentResultDialog from '@/components/PaymentResultDialog';
 import { usePPOB } from '@/context/PPOBContext';
 import type { Product } from '@/types/ppob';
 import { validateOrderDestination } from '@/lib/order-input-validation';
-import { vendorLabelOf } from '@/lib/vendor-registry';
 import { voucherErrorMessage, type VoucherErrorCode } from '@/lib/voucher-core';
 
 interface StoredOrderAccess {
@@ -517,12 +516,6 @@ export default function DirectOrderModal({
                 <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Produk</dt>
                   <dd className="text-right font-semibold text-slate-900">{product.name}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Sumber</dt>
-                  <dd className="text-right font-semibold text-slate-900">
-                    {vendorLabelOf(product)}
-                  </dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Tujuan</dt>

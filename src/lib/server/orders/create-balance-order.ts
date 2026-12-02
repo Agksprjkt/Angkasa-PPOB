@@ -20,7 +20,7 @@ import { getDigiflazzConfig, getTokoVoucherConfig, getVendorRuntimeConfig } from
 import { isOrderableVendor, isVendorEnabled } from '@/lib/vendor-registry';
 import { createTokoVoucherTransaction } from '@/lib/tokovoucher';
 import { mapTokoVoucherStatus } from '@/lib/tokovoucher-protocol';
-import { validateOrderDestination } from '@/lib/order-input-validation';
+import { validateOrderDestination, normalizeOrderDestination } from '@/lib/order-input-validation';
 import { recordProductOutcome } from '@/lib/server/product-health';
 import {
   buildDigiflazzCustomerNo,
@@ -117,14 +117,16 @@ export async function createBalanceOrder(
     .where(and(eq(products.id, input.productId), eq(products.status, 'active')))
     .limit(1)
     .then((rows) => rows[0]);
-
   if (!product) {
     return { status: 404, body: { error: 'PRODUCT_NOT_FOUND' } };
   }
+  // A phone destination must reach the vendor as `08…` no matter how the buyer
+  // typed it, so the stored value and the provider value are the same string.
+  const destination = normalizeOrderDestination(product.category, input.destination);
   const destinationError = validateOrderDestination(
     product.category,
     product.operator,
-    input.destination,
+    destination,
     input.serverZoneId,
   );
   if (destinationError) {
@@ -151,7 +153,7 @@ export async function createBalanceOrder(
       !inquiry ||
       inquiry.userId !== input.user.id ||
       inquiry.productId !== product.id ||
-      inquiry.destination !== input.destination.trim()
+      inquiry.destination !== destination
     ) {
       return { status: 404, body: { error: 'BILL_INQUIRY_NOT_FOUND' } };
     }
@@ -261,7 +263,6 @@ export async function createBalanceOrder(
 
   const referenceId = createOrderCode('PAY');
   const transactionId = randomUUID();
-  const destination = input.destination.trim();
   const serverZoneId = input.serverZoneId?.trim() || null;
   const fullDestination = serverZoneId
     ? `${destination} (${serverZoneId})`
@@ -292,7 +293,8 @@ export async function createBalanceOrder(
           ? existing.destination.match(/^(.*) \(([^()]*)\)$/)
           : null;
         const sameDestination =
-          existing.destination === destination && existing.serverZoneId === serverZoneId ||
+          normalizeOrderDestination(existing.category, existing.destination) === destination &&
+          existing.serverZoneId === serverZoneId ||
           Boolean(
             legacyGameDestination &&
             legacyGameDestination[1] === destination &&
@@ -443,7 +445,8 @@ export async function createBalanceOrder(
           ? raced.destination.match(/^(.*) \(([^()]*)\)$/)
           : null;
         const sameDestination =
-          raced.destination === destination && raced.serverZoneId === serverZoneId ||
+          normalizeOrderDestination(raced.category, raced.destination) === destination &&
+          raced.serverZoneId === serverZoneId ||
           Boolean(
             legacyGameDestination &&
             legacyGameDestination[1] === destination &&
@@ -573,6 +576,9 @@ export async function createBalanceOrder(
     let vendorMessage: string;
     let vendorCode: string;
     let vendorSn: string | null;
+    // The provider's own transaction id, when it sends one. Shown to the buyer so a
+    // support conversation can reference the same id the provider uses.
+    let vendorTrxId: string | null = null;
     try {
       // A bill is paid against the quote the provider already issued, so the
       // vendor reference is the inquiry ref, never the order reference.
@@ -631,6 +637,7 @@ export async function createBalanceOrder(
         vendorMessage = response.message;
         vendorCode = response.status;
         vendorSn = response.sn || null;
+        vendorTrxId = response.trxId || null;
       } else {
         const providerResponse: unknown = await createDigiflazzTransaction(
           { username: username ?? '', apiKey: apiKey ?? '', mode: mode === 'production' ? 'production' : 'sandbox' },
@@ -652,6 +659,7 @@ export async function createBalanceOrder(
         vendorMessage = response.message;
         vendorCode = response.rc;
         vendorSn = status === 'success' ? response.sn ?? null : null;
+        vendorTrxId = response.trxId ?? null;
       }
     } catch (error) {
       // Both vendors: an HTTP error or timeout leaves the order pending so the
@@ -664,6 +672,7 @@ export async function createBalanceOrder(
       message: vendorMessage.slice(0, 500),
       rc: vendorCode,
       rawTime: new Date().toISOString(),
+      ...(vendorTrxId ? { trxId: vendorTrxId } : {}),
       reconciliation: createdTransaction.vendorResponse?.reconciliation,
     };
 

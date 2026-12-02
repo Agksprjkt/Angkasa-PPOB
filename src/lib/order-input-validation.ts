@@ -1,4 +1,20 @@
 import type { ProductCategory } from '@/types/ppob';
+import { normalizeMobileNumber } from './phone.ts';
+
+const phoneDestinationCategories = new Set<ProductCategory>([
+  'pulsa',
+  'data',
+  'voucher',
+  'ewallet',
+]);
+
+// Providers only understand the local `08…` form, so a phone destination is
+// rewritten once here instead of in every caller.
+export function normalizeOrderDestination(category: ProductCategory, destination: string) {
+  const trimmed = destination.trim();
+  if (!phoneDestinationCategories.has(category)) return trimmed;
+  return normalizeMobileNumber(trimmed) ?? trimmed;
+}
 
 export function gameRequiresServerZone(operator: string) {
   const normalized = operator.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]/g, '');
