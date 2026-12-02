@@ -61,6 +61,13 @@ export async function POST(request: NextRequest) {
     return noStore({ error: 'UNAUTHORIZED' }, 401);
   }
 
+  const event = request.headers.get('x-digiflazz-event')?.trim().slice(0, 32) || 'update';
+  // Digiflazz sends its ping with an empty body (Content-Length: 0), so it must be
+  // acknowledged before the JSON parse rejects it.
+  if (event === 'ping') {
+    return noStore({ received: true, pong: true });
+  }
+
   let payload: unknown;
   try {
     payload = JSON.parse(rawBody);
@@ -71,10 +78,6 @@ export async function POST(request: NextRequest) {
     return noStore({ error: 'INVALID_WEBHOOK_BODY' }, 400);
   }
 
-  const event = request.headers.get('x-digiflazz-event')?.trim().slice(0, 32) || 'update';
-  if (event === 'ping') {
-    return noStore({ received: true, pong: true });
-  }
   const userAgent = request.headers.get('user-agent') ?? '';
   if (userAgent.includes('Hotel')) {
     return noStore({ received: true, ignored: 'unsupported-product-type' });

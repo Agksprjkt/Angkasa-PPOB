@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { usePPOB } from '@/context/PPOBContext';
+import { digiflazzWebhookSecretMaxLength } from '@/lib/secret-generate';
 import {
   vendorStatus,
   vendorStatusLabel,
@@ -89,11 +90,14 @@ type SettingsSnapshot = {
     postpaidEnabledEditable: boolean;
     webhookSecret: SettingStatus;
     webhookUrl: string;
+    webhookUrlReachable: boolean;
     autoSync: AutoSyncSettings;
   };
   qrisly: {
     apiKey: SettingStatus;
     webhookSecret: SettingStatus;
+    webhookUrl: string;
+    webhookUrlReachable: boolean;
     qrisId: string;
     qrisIdSource: SettingStatus['source'];
     qrisIdEditable: boolean;
@@ -129,6 +133,7 @@ type SettingsSnapshot = {
     postpaidEnabledSource: SettingStatus['source'];
     postpaidEnabledEditable: boolean;
     webhookUrl: string;
+    webhookUrlReachable: boolean;
     autoSync: AutoSyncSettings;
   };
 };
@@ -233,12 +238,14 @@ function WebhookField({
   headerHint,
   copied,
   onCopy,
+  reachable,
 }: {
   id: string;
   url: string;
   headerHint: string;
   copied: boolean;
   onCopy: () => void;
+  reachable?: boolean;
 }) {
   return (
     <div className="space-y-1.5">
@@ -250,6 +257,13 @@ function WebhookField({
         </Button>
       </div>
       <p className="text-xs text-slate-500">{headerHint}</p>
+      {reachable === false && (
+        <p role="status" className="text-xs text-amber-700">
+          URL ini menunjuk ke alamat lokal, jadi server vendor tidak dapat menjangkaunya.
+          Setel URL backend publik (BETTER_AUTH_URL) ke domain HTTPS sebelum mengaktifkan
+          webhook.
+        </p>
+      )}
     </div>
   );
 }
@@ -264,6 +278,8 @@ function SecretField({
   onClearChange,
   onGenerate,
   generating,
+  maxLength,
+  hint,
 }: {
   id: string;
   label: string;
@@ -274,6 +290,8 @@ function SecretField({
   onClearChange: (checked: boolean) => void;
   onGenerate?: () => void;
   generating?: boolean;
+  maxLength?: number;
+  hint?: string;
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -298,7 +316,9 @@ function SecretField({
             status.configured ? 'Tersimpan; isi hanya untuk mengganti' : 'Belum diatur'
           }
           disabled={!status.editable}
+          maxLength={maxLength}
         />
+        {hint && <p className="text-xs text-slate-500">{hint}</p>}
         <div className="flex flex-wrap gap-2">
           {value && (
             <Button
@@ -1040,14 +1060,18 @@ export default function IntegrationSettingsPanel({
         method: 'POST',
         body: form,
       });
-      const body = await response.json();
+      const body = await response.json() as {
+        qrisId?: string;
+        error?: string;
+        message?: string;
+      };
       if (!response.ok || typeof body.qrisId !== 'string') {
-        throw new Error(body.error ?? 'QR merchant gagal diunggah.');
+        throw new Error(body.message ?? body.error ?? 'QR merchant gagal diunggah.');
       }
       setQrislyQrisId(body.qrisId);
       addToast(
         'QR merchant diunggah',
-        'Simpan pengaturan Qrisly untuk menerapkan ID yang baru.',
+        'ID QR sudah terisi. Simpan pengaturan Qrisly untuk menerapkannya.',
         'success',
       );
     } catch (error) {
@@ -1497,6 +1521,7 @@ export default function IntegrationSettingsPanel({
             id="digiflazz-webhook"
             url={snapshot.digiflazz.webhookUrl}
             headerHint="Header: X-Hub-Signature (HMAC-SHA1 dari body)"
+            reachable={snapshot.digiflazz.webhookUrlReachable}
             copied={copiedWebhook === snapshot.digiflazz.webhookUrl}
             onCopy={() => void copyWebhookUrl(snapshot.digiflazz.webhookUrl)}
           />
@@ -1509,6 +1534,8 @@ export default function IntegrationSettingsPanel({
             clear={clearSettings.includes('digiflazzWebhookSecret')}
             onClearChange={(checked) => toggleClear('digiflazzWebhookSecret', checked)}
             generating={generatingSecret === 'digiflazzWebhookSecret'}
+            maxLength={digiflazzWebhookSecretMaxLength}
+            hint={`Maksimal ${digiflazzWebhookSecretMaxLength} karakter (batas panel Digiflazz). Tombol Generate membuat 43 karakter.`}
             onGenerate={async () => {
               const value = await generateSecretFor('digiflazzWebhookSecret');
               if (value) setDigiflazzWebhookSecret(value);
@@ -1676,6 +1703,7 @@ export default function IntegrationSettingsPanel({
             id="tokovoucher-webhook"
             url={snapshot.tokovoucher.webhookUrl}
             headerHint="Header: X-TokoVoucher-Authorization (MD5 member_code:secret:ref_id)"
+            reachable={snapshot.tokovoucher.webhookUrlReachable}
             copied={copiedWebhook === snapshot.tokovoucher.webhookUrl}
             onCopy={() => void copyWebhookUrl(snapshot.tokovoucher.webhookUrl)}
           />
@@ -1932,9 +1960,17 @@ export default function IntegrationSettingsPanel({
             </div>
           </div>
           <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+            <WebhookField
+              id="qrisly-webhook"
+              url={snapshot.qrisly.webhookUrl}
+              headerHint="Tempel URL ini di dashboard RajaOngkir: Webhook > QRISLY > Outbound Webhook."
+              reachable={snapshot.qrisly.webhookUrlReachable}
+              copied={copiedWebhook === snapshot.qrisly.webhookUrl}
+              onCopy={() => void copyWebhookUrl(snapshot.qrisly.webhookUrl)}
+            />
             <SecretField
               id="qrisly-webhook-secret"
-              label="Secret callback webhook Qrisly"
+              label="Secret callback (opsional)"
               status={snapshot.qrisly.webhookSecret}
               value={qrislyWebhookSecret}
               onChange={setQrislyWebhookSecret}
@@ -1947,8 +1983,10 @@ export default function IntegrationSettingsPanel({
               }}
             />
             <p className="text-xs text-slate-500">
-              Minimal 32 byte. Dipakai untuk header <code>x-webhook-secret</code> pada callback;
-              status pembayaran tetap diverifikasi ulang ke Qrisly.
+              Qrisly hanya membutuhkan URL webhook, tanpa secret. Isi kolom ini hanya
+              bila Anda menaruh proxy yang menambahkan header{' '}
+              <code>x-webhook-secret</code>; status pembayaran selalu diverifikasi ulang
+              ke Qrisly.
             </p>
           </div>
           <div className="space-y-3 rounded-lg border border-slate-200 p-4">
@@ -1959,8 +1997,8 @@ export default function IntegrationSettingsPanel({
                 <Input id="qrisly-qr-name" value={qrislyName} onChange={(event) => setQrislyName(event.target.value)} maxLength={100} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="qrisly-qr-file">Gambar QR (JPG/PNG/WebP, maks. 5 MB)</Label>
-                <Input id="qrisly-qr-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setQrislyQrFile(event.target.files?.[0] ?? null)} />
+                <Label htmlFor="qrisly-qr-file">Gambar QR (JPG/PNG, maks. 5 MB)</Label>
+                <Input id="qrisly-qr-file" type="file" accept="image/jpeg,image/png" onChange={(event) => setQrislyQrFile(event.target.files?.[0] ?? null)} />
               </div>
             </div>
             <Button

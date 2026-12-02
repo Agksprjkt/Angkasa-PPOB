@@ -3,11 +3,13 @@ import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 
 import {
+  digiflazzWebhookSecretMaxLength,
   generateSecret,
   isSecretTarget,
   isStoredSecretTarget,
   isStrongSecret,
   secretTargets,
+  webhookSecretProblem,
 } from '../src/lib/secret-generate.ts';
 
 test('a generated secret is URL-safe and long enough', () => {
@@ -43,4 +45,20 @@ test('the auth secret is never stored by the dashboard', () => {
 test('a short value is rejected as weak', () => {
   assert.equal(isStrongSecret('short'), false);
   assert.equal(isStrongSecret('x'.repeat(32)), true);
+});
+
+test('the digiflazz webhook secret is bounded by the member panel limit', () => {
+  assert.equal(digiflazzWebhookSecretMaxLength, 100);
+  assert.equal(webhookSecretProblem('digiflazzWebhookSecret', 'x'.repeat(15)), 'TOO_SHORT');
+  assert.equal(webhookSecretProblem('digiflazzWebhookSecret', 'x'.repeat(16)), null);
+  assert.equal(webhookSecretProblem('digiflazzWebhookSecret', 'x'.repeat(100)), null);
+  assert.equal(webhookSecretProblem('digiflazzWebhookSecret', 'x'.repeat(101)), 'TOO_LONG');
+  // TokoVoucher has no documented upper bound, so only the minimum applies.
+  assert.equal(webhookSecretProblem('tokovoucherWebhookSecret', 'x'.repeat(16)), null);
+  assert.equal(webhookSecretProblem('tokovoucherWebhookSecret', 'x'.repeat(200)), null);
+});
+
+test('a generated secret always fits the digiflazz limit', () => {
+  const secret = generateSecret(randomBytes);
+  assert.equal(webhookSecretProblem('digiflazzWebhookSecret', secret), null);
 });

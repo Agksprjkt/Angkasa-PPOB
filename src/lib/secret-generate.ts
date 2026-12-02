@@ -38,3 +38,20 @@ export function generateSecret(random: (size: number) => Uint8Array): string {
 export function isStrongSecret(value: string) {
   return value.length >= 32;
 }
+
+// The Digiflazz member panel rejects a webhook secret longer than this; the value
+// is stored here, so it is validated before it can never be activated.
+export const digiflazzWebhookSecretMaxLength = 100;
+
+export type WebhookSecretProblem = 'TOO_SHORT' | 'TOO_LONG' | null;
+
+export function webhookSecretProblem(
+  name: 'digiflazzWebhookSecret' | 'tokovoucherWebhookSecret',
+  value: string,
+): WebhookSecretProblem {
+  if (value.length < 16) return 'TOO_SHORT';
+  if (name === 'digiflazzWebhookSecret' && value.length > digiflazzWebhookSecretMaxLength) {
+    return 'TOO_LONG';
+  }
+  return null;
+}

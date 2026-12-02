@@ -13,6 +13,7 @@ import {
   type IntegrationSettingName,
   type IntegrationSettingValues,
 } from '@/lib/server/integration-settings';
+import { webhookSecretProblem } from '@/lib/secret-generate';
 
 export const runtime = 'nodejs';
 
@@ -25,6 +26,17 @@ function resolveWebhookBaseUrl() {
     return new URL(configured ?? 'http://localhost:3000').origin;
   } catch {
     return 'http://localhost:3000';
+  }
+}
+
+// A loopback origin is unreachable from the vendor's servers, so the panel must
+// say so instead of handing out a URL that will never deliver a callback.
+function isPublicWebhookBase(origin: string) {
+  try {
+    const host = new URL(origin).hostname;
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && host !== '0.0.0.0';
+  } catch {
+    return false;
   }
 }
 
@@ -78,6 +90,7 @@ function snapshotResponse(
       postpaidEnabledEditable: sources.digiflazzPostpaidEnabled !== 'environment',
       webhookSecret: status('digiflazzWebhookSecret'),
       webhookUrl: `${webhookBaseUrl}/api/digiflazz/webhook`,
+      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
       autoSync,
     },
     qrisly: {
@@ -92,6 +105,10 @@ function snapshotResponse(
       enabledSource: sources.qrislyEnabled,
       enabledEditable: sources.qrislyEnabled !== 'environment',
       webhookSecret: status('qrislyWebhookSecret'),
+      // Qrisly only registers a URL in its dashboard; there is no secret field
+      // there, so the panel shows the endpoint the admin must paste.
+      webhookUrl: `${webhookBaseUrl}/api/payment-gateway/callback`,
+      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
       activePaymentGateway: values.activePaymentGateway ?? 'qrisly',
       activePaymentGatewaySource: sources.activePaymentGateway,
       activePaymentGatewayEditable: sources.activePaymentGateway !== 'environment',
@@ -119,6 +136,7 @@ function snapshotResponse(
       postpaidEnabledSource: sources.tokovoucherPostpaidEnabled,
       postpaidEnabledEditable: sources.tokovoucherPostpaidEnabled !== 'environment',
       webhookUrl: `${webhookBaseUrl}/api/tokovoucher/webhook`,
+      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
       autoSync: tokoVoucherAutoSync,
     },
   };
@@ -277,11 +295,16 @@ export async function PUT(request: NextRequest) {
     ) {
       return NextResponse.json({ error: 'INVALID_TRANSACTION_FLAG' }, { status: 400 });
     }
-    if (
-      (name === 'digiflazzWebhookSecret' || name === 'tokovoucherWebhookSecret') &&
-      value.length < 16
-    ) {
-      return NextResponse.json({ error: 'WEBHOOK_SECRET_TOO_SHORT' }, { status: 400 });
+    if (name === 'digiflazzWebhookSecret' || name === 'tokovoucherWebhookSecret') {
+      // The Digiflazz member panel refuses a secret longer than 100 characters, so
+      // storing one would leave the webhook permanently unusable.
+      const problem = webhookSecretProblem(name, value);
+      if (problem === 'TOO_SHORT') {
+        return NextResponse.json({ error: 'WEBHOOK_SECRET_TOO_SHORT' }, { status: 400 });
+      }
+      if (problem === 'TOO_LONG') {
+        return NextResponse.json({ error: 'WEBHOOK_SECRET_TOO_LONG' }, { status: 400 });
+      }
     }
     if (
       name === 'qrislyWebhookSecret' &&

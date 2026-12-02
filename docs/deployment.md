@@ -606,13 +606,25 @@ the tooltip for the system case.
 
 `POST /api/digiflazz/webhook` receives realtime prepaid transaction updates.
 Configure it in the Digiflazz member panel under **Atur Koneksi > API >
-Webhook**, using the public URL of this app and a secret of at least 16 bytes
-that you also set as `DIGIFLAZZ_WEBHOOK_SECRET`. Digiflazz signs the raw request
-body with HMAC-SHA1 and sends `X-Hub-Signature: sha1=<hex>`; an unsigned or
-mismatched request gets `401`, and an empty secret makes the endpoint answer
-`503`.
+Webhook**, using the public URL of this app and a secret of at least 16
+characters that you also set as `DIGIFLAZZ_WEBHOOK_SECRET`. Digiflazz signs the
+raw request body with HMAC-SHA1 and sends `X-Hub-Signature: sha1=<hex>`; an
+unsigned or mismatched request gets `401`, and an empty secret makes the
+endpoint answer `503`.
 
-The handler acknowledges `ping` events without touching data. Each
+The member panel refuses a webhook secret longer than **100 characters**, so the
+dashboard enforces the same limit (`WEBHOOK_SECRET_TOO_LONG`). The **Generate**
+button produces 43 characters, which always fits; a value pasted by hand must be
+copied without leading or trailing whitespace and must match the panel exactly.
+Both sides use the same string, so rotating it in one place requires rotating it
+in the other before the next callback arrives.
+
+The webhook URL is built from `BETTER_AUTH_URL`, not from the request. Keep that
+value on the public `https://<domain>`; while it points at `localhost`, the
+dashboard shows a warning because Digiflazz cannot reach a loopback address.
+
+The handler acknowledges `ping` events without touching data, including the
+empty-body ping Digiflazz sends when a webhook is first saved. Each
 `X-Digiflazz-Event` + reference combination is stored in `webhook_events`, so a
 repeated delivery returns `{"replayed":true}` instead of crediting twice. A
 callback for an already-settled transaction, a postpaid/hotel callback, and a
@@ -668,18 +680,22 @@ re-notify.
 ## Qrisly payment webhook
 
 `POST /api/payment-gateway/callback` lets Qrisly notify the app instead of
-waiting for the one-minute reconciler. Configure the provider to send the shared
-secret in the `x-webhook-secret` header and set the same value as
-`QRISLY_WEBHOOK_SECRET` (at least 32 bytes). When the variable is empty the
-endpoint answers `503` and the reconciler stays the only payment trigger.
+waiting for the one-minute reconciler. Qrisly registers **a URL only** in its
+dashboard (Webhook > QRISLY > Outbound Webhook); there is no shared secret or
+signature field, so leave the dashboard secret empty unless you put a filtering
+proxy in front of the endpoint. The panel shows the URL to paste.
 
-The payload is treated as a hint only: the handler looks up the invoice or
-deposit by `history_id`, then re-reads the payment status and amount from Qrisly
-with our own API key. A forged body therefore cannot mark anything paid. Each
-`event_id` is stored in `webhook_events` (unique on provider + event id), so a
-replayed delivery returns `{"replayed":true}` without reprocessing. Failures
-leave the event unprocessed and return `503`, so a provider retry can finish the
-reconciliation.
+The documented payload is `{ "event": "payment.success", "data": {
+"qris_history_id": "...", "status": "paid" } }`; the earlier flat `history_id`
+body is still accepted. The payload is treated as a hint only: the handler looks
+up the invoice or deposit by that id, then re-reads the payment status and amount
+from Qrisly with our own API key. A forged body therefore cannot mark anything
+paid. Each event id (or `historyId:event` when the provider sends none) is stored
+in `webhook_events` (unique on provider + event id), so a replayed delivery
+returns `{"replayed":true}` without reprocessing. Failures leave the event
+unprocessed and return `503`, so a provider retry can finish the reconciliation.
+The endpoint answers `{"success":true}` because that is the body Qrisly documents
+for a successful delivery.
 
 The app is published only on host loopback port 3000. Put a TLS-terminating
 reverse proxy in front of it and expose only HTTPS to users. PostgreSQL and
