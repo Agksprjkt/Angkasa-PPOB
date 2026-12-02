@@ -1228,11 +1228,14 @@ body {
   }
 
   #receipt-print-area,
-  #receipt-print-area * {
+  #receipt-print-area *,
+  #payment-receipt-print-area,
+  #payment-receipt-print-area * {
     visibility: visible;
   }
 
-  #receipt-print-area {
+  #receipt-print-area,
+  #payment-receipt-print-area {
     position: absolute;
     inset: 0 auto auto 0;
     width: 100%;
