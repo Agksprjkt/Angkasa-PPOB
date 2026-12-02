@@ -6,6 +6,9 @@ export type DigiflazzTransactionResponse = {
   message: string;
   rc: string;
   sn?: string;
+  // Digiflazz's own transaction id. Present as `data.trx_id` on some responses and
+  // only inside the message string ("TRXID:…") on others, so both are read.
+  trxId?: string;
 };
 
 // Digiflazz documents `price` as a String but sends numbers in practice, so both
@@ -46,13 +49,27 @@ export function readDigiflazzTransactionResponse(
   ) {
     return null;
   }
+  const trxId = readTrxId(record);
   return {
     refId: record.ref_id,
     status: record.status,
     message: record.message,
     rc: record.rc,
     ...(typeof record.sn === 'string' ? { sn: record.sn } : {}),
+    ...(trxId ? { trxId } : {}),
   };
+}
+
+// The id is a plain string in `trx_id`, but older payloads put it in the message as
+// `TRXID:T261202LQBQ002537.`. Both shapes are the same value to the buyer.
+export function readTrxId(record: Record<string, unknown>) {
+  const direct = record.trx_id;
+  if (typeof direct === 'string' && direct.trim()) return direct.trim().slice(0, 100);
+  if (typeof direct === 'number' && Number.isSafeInteger(direct)) return String(direct);
+  const message = typeof record.message === 'string' ? record.message : '';
+  const match = /\bTRXID\s*:\s*([A-Za-z0-9._-]+)/i.exec(message);
+  // The id is followed by a sentence separator, so a trailing dot is punctuation.
+  return match ? match[1].replace(/[.]+$/, '').slice(0, 100) : null;
 }
 
 // rc "00" is the only definitive success; "Gagal" is definitive failure; anything

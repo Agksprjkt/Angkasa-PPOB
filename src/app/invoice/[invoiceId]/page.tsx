@@ -16,6 +16,12 @@ import { Button } from '@/components/ui/button';
 import { CrystalLoader, LoadingOverlay, LoadingState } from '@/components/ui/crystal-loader';
 import { usePPOB } from '@/context/PPOBContext';
 import { canManageQrislyOrder } from '@/lib/order-actions';
+import {
+  defaultStoreIdentity,
+  downloadReceiptImage,
+  shareReceiptImage,
+  type StoreIdentity,
+} from '@/lib/receipt-image';
 import type { Transaction } from '@/types/ppob';
 
 interface OrderInvoice {
@@ -94,11 +100,16 @@ export default function OrderInvoicePage() {
   const [actionError, setActionError] = useState('');
   const successNotified = useRef(false);
   const failureNotified = useRef(false);
+  const [storeIdentity, setStoreIdentity] = useState<StoreIdentity>(defaultStoreIdentity);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptMessage, setReceiptMessage] = useState('');
   const [paymentResult, setPaymentResult] = useState<{
     tone: 'success' | 'error' | 'pending';
     title: string;
     message: string;
     details?: { label: string; value: string; mono?: boolean }[];
+    highlight?: { label: string; value: string };
+    withReceipt?: boolean;
   } | null>(null);
   const qrSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -106,8 +117,16 @@ export default function OrderInvoicePage() {
     let active = true;
     void fetch('/api/store-settings')
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { supportPhone?: unknown } | null) => {
-        if (active && typeof body?.supportPhone === 'string') setSupportPhone(body.supportPhone.trim());
+      .then((body: Partial<StoreIdentity> | null) => {
+        if (!active) return;
+        if (typeof body?.supportPhone === 'string') setSupportPhone(body.supportPhone.trim());
+        setStoreIdentity({
+          storeName: typeof body?.storeName === 'string' && body.storeName
+            ? body.storeName
+            : defaultStoreIdentity.storeName,
+          supportPhone: typeof body?.supportPhone === 'string' ? body.supportPhone : '',
+          logoUrl: typeof body?.logoUrl === 'string' ? body.logoUrl : null,
+        });
       })
       .catch(() => undefined);
     return () => {
@@ -268,16 +287,24 @@ export default function OrderInvoicePage() {
     const rows = [
       { label: 'Produk', value: invoice?.productName ?? transaction?.productName ?? '-' },
       { label: 'Tujuan', value: invoice?.destination ?? transaction?.destination ?? '-', mono: true },
-      { label: 'Total', value: formatCurrency(invoice?.payableAmount ?? transaction?.amount ?? 0) },
     ];
     if (transaction?.sn?.trim()) {
       rows.push({ label: 'SN / Token', value: transaction.sn.trim(), mono: true });
+    }
+    const vendorTrxId = transaction?.vendorResponse?.trxId?.trim();
+    if (vendorTrxId) {
+      rows.push({ label: 'ID Transaksi', value: vendorTrxId, mono: true });
     }
     setPaymentResult({
       tone: 'success',
       title: 'Pembayaran berhasil',
       message: 'Pembayaran diterima dan pesanan sudah diproses oleh provider.',
+      highlight: {
+        label: 'Total dibayar',
+        value: formatCurrency(invoice?.payableAmount ?? transaction?.amount ?? 0),
+      },
       details: rows,
+      withReceipt: Boolean(transaction),
     });
   }, [invoice, orderSucceeded, transaction]);
 
@@ -404,9 +431,19 @@ export default function OrderInvoicePage() {
     );
     if (orderStatus.vendorReason) {
       rows.push({ label: 'Respons penyedia', value: orderStatus.vendorReason });
-    } else if (transaction?.vendorResponse?.message?.trim()) {
-      // The provider's own wording is the only place a successful order explains
-      // how it was fulfilled, so it is worth a row even when nothing failed.
+    }
+    // The provider's transaction id is the reference its own support desk asks
+    // for, so it is more useful to the buyer than a generic "Transaksi Sukses".
+    const vendorTrxId = transaction?.vendorResponse?.trxId?.trim();
+    if (vendorTrxId) {
+      rows.push({ label: 'ID Transaksi', value: vendorTrxId, mono: true });
+    } else if (
+      !orderStatus.vendorReason &&
+      // A finished order already says "Berhasil" above; repeating the provider's
+      // "Transaksi Sukses (kode 00)" adds noise instead of information.
+      transaction?.status !== 'success' &&
+      transaction?.vendorResponse?.message?.trim()
+    ) {
       const vendor = transaction.vendorResponse;
       rows.push({
         label: 'Respons penyedia',
@@ -424,6 +461,35 @@ export default function OrderInvoicePage() {
     );
     return { href: `https://wa.me/${digits}?text=${text}`, external: true };
   }, [invoice?.invoiceNumber, supportPhone, transaction?.referenceId]);
+
+  const runReceiptAction = useCallback(async (
+    action: (tx: Transaction, store: StoreIdentity) => Promise<string>,
+  ) => {
+    if (!transaction || receiptBusy) return;
+    setReceiptBusy(true);
+    setReceiptMessage('');
+    try {
+      setReceiptMessage(await action(transaction, storeIdentity));
+    } catch (receiptError) {
+      if (receiptError instanceof DOMException && receiptError.name === 'AbortError') return;
+      setReceiptMessage(
+        receiptError instanceof Error ? receiptError.message : 'Struk gagal disiapkan.',
+      );
+    } finally {
+      setReceiptBusy(false);
+    }
+  }, [receiptBusy, storeIdentity, transaction]);
+
+  const receiptActions = paymentResult?.withReceipt && transaction
+    ? {
+      busy: receiptBusy,
+      message: receiptMessage,
+      storeName: storeIdentity.storeName,
+      onPrint: () => window.print(),
+      onShare: () => void runReceiptAction(shareReceiptImage),
+      onSave: () => void runReceiptAction(downloadReceiptImage),
+    }
+    : undefined;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f7f5fb]">
@@ -472,14 +538,16 @@ export default function OrderInvoicePage() {
               </span>
             </div>
 
-            <div className="relative mt-5 flex items-end justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/20">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-sky-100/80">
-                  Total bayar
-                </p>
-                <p className="truncate text-2xl font-bold tracking-tight">{formatCurrency(total)}</p>
-              </div>
-              <p className="shrink-0 truncate text-right text-xs text-sky-100/90">
+            <div className="relative mt-5 rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/20">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-sky-100/80">
+                Total bayar
+              </p>
+              {/* The amount is the reason this page exists, so it gets its own row
+                  and is never truncated; the product name wraps below it. */}
+              <p className="mt-0.5 break-words text-2xl font-bold tracking-tight">
+                {formatCurrency(total)}
+              </p>
+              <p className="mt-1 break-words text-xs text-sky-100/90">
                 {invoice?.productName ?? transaction?.productName ?? '-'}
               </p>
             </div>
@@ -701,7 +769,14 @@ export default function OrderInvoicePage() {
         title={paymentResult?.title ?? ''}
         message={paymentResult?.message ?? ''}
         details={paymentResult?.details}
-        onClose={() => setPaymentResult(null)}
+        highlight={paymentResult?.highlight}
+        receipt={receiptActions}
+        onClose={() => {
+          setPaymentResult(null);
+          // Closing the outcome sheet means "done here"; the invoice stays reachable
+          // through Cek Pesanan.
+          router.push('/');
+        }}
         primaryAction={{
           label: 'Lihat rincian pesanan',
           onClick: () => setPaymentResult(null),

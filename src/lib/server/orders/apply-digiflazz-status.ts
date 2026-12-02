@@ -29,6 +29,7 @@ export async function applyDigiflazzTransactionStatus(
     code: response.rc,
     message: response.message,
     sn: response.sn,
+    trxId: response.trxId,
     vendorLabel: 'Digiflazz',
   });
 }
@@ -43,6 +44,7 @@ export async function applyTokoVoucherTransactionStatus(
     code: response.status,
     message: response.message,
     sn: response.sn,
+    trxId: response.trxId || undefined,
     vendorLabel: 'TokoVoucher',
   });
 }
@@ -54,6 +56,7 @@ async function applyProviderTransactionStatus(
     code: string;
     message: string;
     sn?: string | null;
+    trxId?: string;
     vendorLabel: string;
   },
 ) {
@@ -65,6 +68,7 @@ async function applyProviderTransactionStatus(
     message: response.message.slice(0, 500),
     rc: response.code,
     rawTime: new Date().toISOString(),
+    ...(response.trxId ? { trxId: response.trxId } : {}),
   };
 
   let settledProductId: string | null = null;

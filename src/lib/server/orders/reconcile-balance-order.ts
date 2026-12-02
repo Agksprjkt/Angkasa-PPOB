@@ -124,6 +124,7 @@ export async function reconcileBalanceOrder(
   let responseMessage: string;
   let responseRc: string;
   let responseSn: string | null;
+  let responseTrxId: string | null = null;
   if (isPostpaid) {
     const response = await checkDigiflazzPostpaidStatus(config, {
       skuCode: buyerSkuCode,
@@ -148,6 +149,7 @@ export async function reconcileBalanceOrder(
     responseMessage = response.message;
     responseRc = response.rc;
     responseSn = response.sn ?? null;
+    responseTrxId = response.trxId ?? null;
   }
 
   const status = mapDigiflazzStatus(responseStatus, responseRc);
@@ -162,6 +164,7 @@ export async function reconcileBalanceOrder(
     message: responseMessage.slice(0, 500),
     rc: responseRc,
     rawTime: new Date().toISOString(),
+    ...(responseTrxId ? { trxId: responseTrxId } : {}),
     reconciliation: {
       buyerSkuCode,
       customerNo,
@@ -255,6 +258,7 @@ async function reconcileTokoVoucherOrder(
     message: response.message.slice(0, 500),
     rc: response.status,
     rawTime: new Date().toISOString(),
+    ...(response.trxId ? { trxId: response.trxId } : {}),
     reconciliation: {
       buyerSkuCode: reconciliation?.buyerSkuCode ?? transaction.vendorCode ?? '',
       customerNo: reconciliation?.customerNo ?? transaction.transaction.destination,

@@ -13,6 +13,9 @@ export type RedactedVendorResponse = {
   message: string;
   rc: string;
   rawTime: string;
+  // The provider's own transaction id: it is the buyer's support reference, so it
+  // survives redaction while the bookkeeping fields do not.
+  trxId?: string;
 };
 
 type VendorResponseLike = {
@@ -20,6 +23,7 @@ type VendorResponseLike = {
   message?: string | null;
   rc?: string | null;
   rawTime?: string | null;
+  trxId?: string | null;
 } | null | undefined;
 
 // Fields a buyer may see. Any other key is internal and denied by default.
@@ -111,10 +115,12 @@ export function redactVendorResponse(
   vendorResponse: VendorResponseLike,
 ): RedactedVendorResponse | undefined {
   if (!vendorResponse) return undefined;
+  const trxId = typeof vendorResponse.trxId === 'string' ? vendorResponse.trxId.trim() : '';
   return {
     code: typeof vendorResponse.code === 'string' ? vendorResponse.code : '',
     message: redactVendorMessage(vendorResponse.message),
     rc: typeof vendorResponse.rc === 'string' ? vendorResponse.rc : '',
     rawTime: typeof vendorResponse.rawTime === 'string' ? vendorResponse.rawTime : '',
+    ...(trxId ? { trxId } : {}),
   };
 }

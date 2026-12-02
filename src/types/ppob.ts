@@ -161,6 +161,8 @@ export interface Transaction {
     message: string;
     rc: string;
     rawTime: string;
+    // Provider's own transaction id, shown to the buyer when the provider sends one.
+    trxId?: string;
     retryHistory?: {
       referenceId: string;
       attemptedAt: string;

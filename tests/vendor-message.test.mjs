@@ -59,8 +59,7 @@ test('a long message is truncated with an ellipsis', () => {
   assert.ok(message.endsWith('…'));
 });
 
-test('the buyer view never carries reconciliation or retry history', () => {
-  const redacted = redactVendorResponse({
+test('the buyer view never carries reconciliation or retry history', () => {  const redacted = redactVendorResponse({
     code: 'GAGAL',
     message: realFailure,
     rc: 'GAGAL',
@@ -75,6 +74,22 @@ test('the buyer view never carries reconciliation or retry history', () => {
   });
   assert.deepEqual(Object.keys(redacted ?? {}).sort(), ['code', 'message', 'rawTime', 'rc']);
   assert.doesNotMatch(redacted?.message ?? '', /HRG|SALDO|PLNTOKEN/);
+});
+
+test('the provider transaction id survives redaction so a buyer can quote it', () => {
+  const redacted = redactVendorResponse({
+    code: '00',
+    message: 'Transaksi Sukses',
+    rc: '00',
+    rawTime: '2026-12-02T06:42:39.000Z',
+    trxId: 'T261202LQBQ002537',
+  });
+  assert.equal(redacted?.trxId, 'T261202LQBQ002537');
+  // Nothing is invented when the provider never sent an id.
+  assert.equal(
+    redactVendorResponse({ code: '00', message: 'ok', rc: '00', rawTime: '' })?.trxId,
+    undefined,
+  );
 });
 
 test('a missing response stays undefined so the field can be omitted', () => {

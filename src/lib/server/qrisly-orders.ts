@@ -65,6 +65,7 @@ async function submitPaidOrder(
       message: provider.message.slice(0, 500),
       rc: provider.rc.slice(0, 100),
       rawTime: new Date().toISOString(),
+      ...(provider.trxId ? { trxId: provider.trxId } : {}),
     };
 
     const db = getDatabase();

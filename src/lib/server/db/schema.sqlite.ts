@@ -393,6 +393,7 @@ export const transactions = sqliteTable(
       message: string;
       rc: string;
       rawTime: string;
+      trxId?: string;
       retryHistory?: {
         referenceId: string;
         attemptedAt: string;

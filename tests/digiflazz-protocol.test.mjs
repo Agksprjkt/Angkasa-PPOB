@@ -74,8 +74,47 @@ test('transaction response parsing reads the documented data wrapper', () => {
   );
 });
 
-test('transaction response parsing rejects malformed payloads', () => {
-  assert.equal(readDigiflazzTransactionResponse(null), null);
+test('the provider transaction id is read from trx_id or from the message', () => {
+  assert.equal(
+    readDigiflazzTransactionResponse({
+      data: {
+        ref_id: 'r',
+        status: 'Sukses',
+        message: 'Transaksi Sukses',
+        rc: '00',
+        trx_id: 'T261202LQBQ002537',
+      },
+    })?.trxId,
+    'T261202LQBQ002537',
+  );
+  // Numeric ids are documented as strings but arrive as numbers too.
+  assert.equal(
+    readDigiflazzTransactionResponse({
+      data: { ref_id: 'r', status: 'Sukses', message: 'ok', rc: '00', trx_id: 123456 },
+    })?.trxId,
+    '123456',
+  );
+  // Older payloads only carry the id inside the message string.
+  assert.equal(
+    readDigiflazzTransactionResponse({
+      data: {
+        ref_id: 'r',
+        status: 'Sukses',
+        message: 'TRXID:T261202LQBQ002537. REFID:PAY-1. SUKSES',
+        rc: '00',
+      },
+    })?.trxId,
+    'T261202LQBQ002537',
+  );
+  assert.equal(
+    readDigiflazzTransactionResponse({
+      data: { ref_id: 'r', status: 'Pending', message: 'Transaksi pending', rc: '03' },
+    })?.trxId,
+    undefined,
+  );
+});
+
+test('transaction response parsing rejects malformed payloads', () => {  assert.equal(readDigiflazzTransactionResponse(null), null);
   assert.equal(readDigiflazzTransactionResponse({}), null);
   assert.equal(readDigiflazzTransactionResponse({ data: null }), null);
   assert.equal(
