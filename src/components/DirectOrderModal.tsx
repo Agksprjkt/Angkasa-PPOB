@@ -107,8 +107,12 @@ export default function DirectOrderModal({
   const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
 
-  // Persist the key so a refresh mid-checkout cannot create a duplicate order.
-  const idempotencyStorageKey = product ? `payku:idem:${product.id}` : null;
+  // Persist the key so a refresh mid-checkout cannot create a duplicate order. The
+  // target is part of the key: the same product sent to a different number is a
+  // different order, and reusing the spent key would answer IDEMPOTENCY_KEY_REUSED.
+  const idempotencyStorageKey = product
+    ? `payku:idem:${product.id}:${destination}:${serverZoneId ?? ''}`
+    : null;
   const readStoredIdempotencyKey = useCallback(() => {
     if (!idempotencyStorageKey) return null;
     try {

@@ -22,6 +22,24 @@ const createAuth = (secret: string) => {
       return resolveTrustedOrigins(current.baseUrl, current.trustedOrigins);
     },
     secret,
+    // Explicit rather than inherited: better-auth only enables rate limiting in
+    // production by default, and a staging box must not be brute-forceable.
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      customRules: {
+        '/sign-in/phone-number': { window: 300, max: 10 },
+        '/sign-in/email': { window: 300, max: 10 },
+        '/sign-up/email': { window: 300, max: 5 },
+        '/phone-number/send-otp': { window: 600, max: 3 },
+        '/phone-number/verify': { window: 600, max: 10 },
+        '/phone-number/request-password-reset': { window: 600, max: 3 },
+        '/phone-number/reset-password': { window: 600, max: 5 },
+        '/request-password-reset': { window: 600, max: 3 },
+        '/reset-password': { window: 600, max: 5 },
+      },
+    },
     database: drizzleAdapter(getDatabase(), {
       provider: databaseMode === 'postgres' ? 'pg' : 'sqlite',
       schema: {
