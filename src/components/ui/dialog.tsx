@@ -2,6 +2,64 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+let activeDialogCount = 0;
+let lockedBodyState: {
+  position: string;
+  top: string;
+  left: string;
+  right: string;
+  width: string;
+  overflow: string;
+  paddingRight: string;
+  scrollY: number;
+} | null = null;
+
+function lockPageScroll() {
+  if (activeDialogCount === 0) {
+    const body = document.body;
+    lockedBodyState = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow,
+      paddingRight: body.style.paddingRight,
+      scrollY: window.scrollY,
+    };
+
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    const currentPadding = Number.parseFloat(window.getComputedStyle(body).paddingRight) || 0;
+    body.style.position = "fixed";
+    body.style.top = `-${lockedBodyState.scrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) {
+      body.style.paddingRight = `${currentPadding + scrollbarWidth}px`;
+    }
+  }
+  activeDialogCount += 1;
+}
+
+function unlockPageScroll() {
+  activeDialogCount = Math.max(0, activeDialogCount - 1);
+  if (activeDialogCount !== 0 || !lockedBodyState) return;
+
+  const body = document.body;
+  const { scrollY, ...styles } = lockedBodyState;
+  body.style.position = styles.position;
+  body.style.top = styles.top;
+  body.style.left = styles.left;
+  body.style.right = styles.right;
+  body.style.width = styles.width;
+  body.style.overflow = styles.overflow;
+  body.style.paddingRight = styles.paddingRight;
+  lockedBodyState = null;
+  window.scrollTo(0, scrollY);
+}
+
 interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -17,6 +75,12 @@ const Dialog: React.FC<DialogProps> = ({
   drawer = false,
   children,
 }) => {
+  React.useEffect(() => {
+    if (!open) return;
+    lockPageScroll();
+    return unlockPageScroll;
+  }, [open]);
+
   if (!open) return null;
 
   return (

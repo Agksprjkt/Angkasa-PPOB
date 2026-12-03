@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { gameRequiresServerZone, normalizeOrderDestination } from '@/lib/order-input-validation';
 import { detectMobileOperator } from '@/lib/phone';
 import { resolveStoredVariant } from '@/lib/product-variant';
+import { sortStorefrontProducts } from '@/lib/storefront-product-order';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
 import ProviderCard from '@/components/ProviderCard';
 import {
@@ -344,7 +345,8 @@ export default function ProductCatalog({
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {      if (p.category !== activeCategory) return false;
+    const filtered = products.filter((p) => {
+      if (p.category !== activeCategory) return false;
       if (p.status !== 'active') return false;
       if (
         view === 'provider' &&
@@ -408,8 +410,10 @@ export default function ProductCatalog({
 
       return true;
     });
+    return sortStorefrontProducts(filtered, role === 'agent');
   }, [
     products,
+    role,
     activeCategory,
     detectedOperator,
     selectedOperator,

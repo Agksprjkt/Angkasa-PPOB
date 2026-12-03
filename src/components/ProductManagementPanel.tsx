@@ -11,6 +11,7 @@ import {
   sameProviderName,
 } from '@/lib/provider-alias';
 import { Button } from '@/components/ui/button';
+import { ProviderAssetPicker } from '@/components/ProviderAssetPicker';
 import {
   Card,
   CardContent,
@@ -189,6 +190,7 @@ function ProviderDetailPanel({
   const [settingsError, setSettingsError] = useState<{ key: string; message: string } | null>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [isUploading, setIsUploading] = useState<'icon' | 'cover' | null>(null);
+  const [assetPickerKind, setAssetPickerKind] = useState<'icon' | 'cover' | null>(null);
   const [pendingProductIds, setPendingProductIds] = useState<Set<string>>(() => new Set());
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productDraft, setProductDraft] = useState<{
@@ -422,6 +424,48 @@ function ProviderDetailPanel({
     }
   };
 
+  const selectExistingAsset = async (kind: 'icon' | 'cover', assetUrl: string) => {
+    setIsUploading(kind);
+    try {
+      const response = await fetch('/api/admin/product-providers/assets', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: group.category,
+          operator: selectedSourceOperator,
+          kind,
+          assetUrl,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok || typeof body.assetUrl !== 'string') {
+        throw new Error(body.error ?? 'Gambar tersimpan gagal diterapkan.');
+      }
+      setSettings((current) => ({
+        ...current,
+        [kind === 'icon' ? 'iconUrl' : 'coverUrl']: body.assetUrl,
+      }));
+      try {
+        await refreshProducts();
+      } catch (error) {
+        addToast(
+          'Gambar dipilih, katalog belum diperbarui',
+          error instanceof Error ? error.message : 'Muat ulang dashboard untuk melihat gambar terbaru.',
+          'warning',
+        );
+      }
+      addToast('Gambar diterapkan', 'Gambar tersimpan digunakan kembali untuk provider ini.', 'success');
+    } catch (error) {
+      addToast(
+        'Gambar gagal diterapkan',
+        error instanceof Error ? error.message : 'Silakan coba lagi.',
+        'error',
+      );
+    } finally {
+      setIsUploading(null);
+    }
+  };
+
   const removeAsset = async (kind: 'icon' | 'cover') => {
     if (!window.confirm(`Hapus ${kind === 'icon' ? 'ikon' : 'cover'} provider ini?`)) return;
     setIsUploading(kind);
@@ -641,6 +685,15 @@ function ProviderDetailPanel({
                       }}
                     />
                   </label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isUploading !== null || isLoadingSettings}
+                    onClick={() => setAssetPickerKind(kind)}
+                  >
+                    Pilih gambar tersimpan
+                  </Button>
                   <p className="text-xs text-slate-500">
                     {isUploading === kind ? 'Mengunggah…' : recommendation}
                   </p>
@@ -1327,6 +1380,16 @@ function ProviderDetailPanel({
           </div>
         )}
       </section>
+      <ProviderAssetPicker
+        open={assetPickerKind !== null}
+        onOpenChange={(open) => {
+          if (!open && isUploading === null) setAssetPickerKind(null);
+        }}
+        onSelect={(assetUrl) => {
+          if (assetPickerKind) void selectExistingAsset(assetPickerKind, assetUrl);
+        }}
+        disabled={isUploading !== null}
+      />
     </div>
   );
 }
@@ -1359,6 +1422,7 @@ export default function ProductManagementPanel({
   const { bulkUpdateProductStatus, addToast, refreshProducts } = usePPOB();
   const [groupIconTarget, setGroupIconTarget] = useState<ProviderGroup | null>(null);
   const [isUploadingGroupIcon, setIsUploadingGroupIcon] = useState(false);
+  const [isGroupAssetPickerOpen, setIsGroupAssetPickerOpen] = useState(false);
   const groupIconFileInput = useRef<HTMLInputElement>(null);
 
   // Everything below counts only the selected vendor, so a TokoVoucher filter
@@ -1587,6 +1651,58 @@ export default function ProductManagementPanel({
     } catch (error) {
       addToast(
         'Ikon gagal diunggah',
+        error instanceof Error ? error.message : 'Silakan coba lagi.',
+        'error',
+      );
+    } finally {
+      setIsUploadingGroupIcon(false);
+    }
+  };
+
+  const selectExistingGroupIcon = async (assetUrl: string) => {
+    if (!groupIconTarget) return;
+    const operators = [...new Set(
+      groupIconTarget.allProducts.map((product) => product.operator.trim()).filter(Boolean),
+    )];
+    if (operators.length === 0) {
+      addToast('Ikon gagal diterapkan', 'Grup provider tidak memiliki sumber operator.', 'error');
+      return;
+    }
+
+    setIsUploadingGroupIcon(true);
+    try {
+      const response = await fetch('/api/admin/product-providers/assets', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: groupIconTarget.category,
+          operators,
+          kind: 'icon',
+          assetUrl,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok || typeof body.assetUrl !== 'string') {
+        throw new Error(body.error ?? 'Gambar tersimpan gagal diterapkan.');
+      }
+      setGroupIconTarget(null);
+      try {
+        await refreshProducts();
+      } catch (error) {
+        addToast(
+          'Ikon tersimpan, katalog belum diperbarui',
+          error instanceof Error ? error.message : 'Muat ulang dashboard untuk melihat ikon terbaru.',
+          'warning',
+        );
+      }
+      addToast(
+        'Ikon provider diperbarui',
+        `Ikon diterapkan ke ${operators.length} sumber produk di etalase.`,
+        'success',
+      );
+    } catch (error) {
+      addToast(
+        'Ikon gagal diterapkan',
         error instanceof Error ? error.message : 'Silakan coba lagi.',
         'error',
       );
@@ -2037,9 +2153,23 @@ export default function ProductManagementPanel({
             >
               {isUploadingGroupIcon ? 'Mengunggah…' : 'Ya, pilih ikon'}
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isUploadingGroupIcon}
+              onClick={() => setIsGroupAssetPickerOpen(true)}
+            >
+              Pilih gambar tersimpan
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ProviderAssetPicker
+        open={isGroupAssetPickerOpen}
+        onOpenChange={setIsGroupAssetPickerOpen}
+        onSelect={(assetUrl) => void selectExistingGroupIcon(assetUrl)}
+        disabled={isUploadingGroupIcon}
+      />
     </div>
   );
 }

@@ -5,7 +5,15 @@ import { isAdministrator } from '@/lib/server/authorization';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
 import { productProviderSettings } from '@/lib/server/db/schema';
-import { deleteUploadedImage, saveUploadedImage } from '@/lib/server/uploaded-image';
+import {
+  deleteUploadedImage,
+  saveUploadedImage,
+  uploadedImageExists,
+} from '@/lib/server/uploaded-image';
+import {
+  collectProviderAssetReferences,
+  getProviderAssetFilename,
+} from '@/lib/provider-assets';
 import type { ProductCategory } from '@/types/ppob';
 
 export const runtime = 'nodejs';
@@ -20,21 +28,9 @@ const categories: ProductCategory[] = [
   'game',
 ];
 
-function assetFilename(assetUrl: string) {
-  const prefix = '/api/product-provider-assets/';
-  if (!assetUrl.startsWith(prefix)) return null;
-  const encodedFilename = assetUrl.slice(prefix.length);
-  if (!encodedFilename || encodedFilename.includes('/')) return null;
-  try {
-    return decodeURIComponent(encodedFilename);
-  } catch {
-    return null;
-  }
-}
-
 async function deleteAssetIfUnreferenced(assetUrl: string | null) {
   if (!assetUrl) return;
-  const filename = assetFilename(assetUrl);
+  const filename = getProviderAssetFilename(assetUrl);
   if (!filename) return;
   const settings = await getDatabase()
     .select({
@@ -46,6 +42,53 @@ async function deleteAssetIfUnreferenced(assetUrl: string | null) {
     setting.iconUrl === assetUrl || setting.coverUrl === assetUrl,
   )) return;
   await deleteUploadedImage('product-providers', filename);
+}
+
+function readOperators(body: Record<string, unknown>) {
+  const raw = body.operators;
+  if (raw !== undefined) {
+    if (
+      !Array.isArray(raw) ||
+      raw.length < 1 ||
+      raw.length > 50 ||
+      raw.some((value) =>
+        typeof value !== 'string' || !value.trim() || value.length > 200,
+      )
+    ) return null;
+    return [...new Set(raw.map((value) => (value as string).trim()))];
+  }
+  const operator = body.operator;
+  if (typeof operator !== 'string' || !operator.trim() || operator.length > 200) {
+    return null;
+  }
+  return [operator.trim()];
+}
+
+export async function GET(request: NextRequest) {
+  if (!(await isAdministrator(request.headers))) {
+    return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+  }
+  try {
+    const settings = await getDatabase()
+      .select({
+        iconUrl: productProviderSettings.iconUrl,
+        coverUrl: productProviderSettings.coverUrl,
+      })
+      .from(productProviderSettings);
+    const assets = collectProviderAssetReferences(settings);
+    const existingAssets = await Promise.all(
+      assets.map(async (asset) => {
+        const filename = getProviderAssetFilename(asset.url);
+        return filename && await uploadedImageExists('product-providers', filename)
+          ? asset
+          : null;
+      }),
+    );
+    return NextResponse.json({ assets: existingAssets.filter(Boolean) });
+  } catch (error) {
+    console.error('[ADMIN_PROVIDER_ASSET_LIBRARY_FAILED]', error);
+    return NextResponse.json({ error: 'PROVIDER_ASSET_LIBRARY_FAILED' }, { status: 500 });
+  }
 }
 
 export async function DELETE(request: NextRequest) {
@@ -87,6 +130,89 @@ export async function DELETE(request: NextRequest) {
   } catch (error) {
     console.error('[ADMIN_PROVIDER_ASSET_DELETE_FAILED]', error);
     return NextResponse.json({ error: 'PROVIDER_ASSET_DELETE_FAILED' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  if (!(await isAdministrator(request.headers))) {
+    return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
+  }
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 });
+  }
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return NextResponse.json({ error: 'INVALID_PROVIDER_ASSET' }, { status: 400 });
+  }
+  const body = payload as Record<string, unknown>;
+  const category = body.category;
+  const kind = body.kind;
+  const assetUrl = body.assetUrl;
+  const operators = readOperators(body);
+  if (typeof assetUrl !== 'string') {
+    return NextResponse.json({ error: 'INVALID_PROVIDER_ASSET' }, { status: 400 });
+  }
+  const filename = getProviderAssetFilename(assetUrl);
+  if (
+    typeof category !== 'string' || !categories.includes(category as ProductCategory) ||
+    !operators ||
+    (kind !== 'icon' && kind !== 'cover') ||
+    !filename
+  ) {
+    return NextResponse.json({ error: 'INVALID_PROVIDER_ASSET' }, { status: 400 });
+  }
+  const column = kind === 'icon' ? 'iconUrl' : 'coverUrl';
+  const db = getDatabase();
+  try {
+    if (!(await uploadedImageExists('product-providers', filename))) {
+      return NextResponse.json({ error: 'PROVIDER_ASSET_NOT_FOUND' }, { status: 404 });
+    }
+    const oldSettings = await db
+      .select({
+        iconUrl: productProviderSettings.iconUrl,
+        coverUrl: productProviderSettings.coverUrl,
+      })
+      .from(productProviderSettings)
+      .where(and(
+        eq(productProviderSettings.category, category as ProductCategory),
+        inArray(productProviderSettings.operator, operators),
+      ));
+    const oldAssetUrls = [...new Set(
+      oldSettings.map((setting) => setting[column]).filter(
+        (url): url is string => Boolean(url),
+      ),
+    )];
+    await db.transaction(async (tx) => {
+      for (const operator of operators) {
+        await tx
+          .insert(productProviderSettings)
+          .values({
+            id: randomUUID(),
+            category: category as ProductCategory,
+            operator,
+            description: '',
+            iconUrl: kind === 'icon' ? assetUrl : null,
+            coverUrl: kind === 'cover' ? assetUrl : null,
+          })
+          .onConflictDoUpdate({
+            target: [productProviderSettings.category, productProviderSettings.operator],
+            set: {
+              [column]: assetUrl,
+              updatedAt: new Date(),
+            },
+          });
+      }
+    });
+    await invalidateCatalog();
+    for (const oldAssetUrl of oldAssetUrls) {
+      await deleteAssetIfUnreferenced(oldAssetUrl);
+    }
+    return NextResponse.json({ assetUrl });
+  } catch (error) {
+    console.error('[ADMIN_PROVIDER_ASSET_SELECT_FAILED]', error);
+    return NextResponse.json({ error: 'PROVIDER_ASSET_SELECT_FAILED' }, { status: 500 });
   }
 }
 
