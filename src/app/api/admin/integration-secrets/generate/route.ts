@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { saveIntegrationSettings } from '@/lib/server/integration-settings';
 import {
-  generateSecret,
+  generateSecretFor,
   isSecretTarget,
   isStoredSecretTarget,
 } from '@/lib/secret-generate';
@@ -49,7 +49,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'INVALID_SECRET_TARGET' }, { status: 400 });
   }
 
-  const value = generateSecret(randomBytes);
+  // A webhook secret is hex because the vendor panel refuses base64url's `-`;
+  // the other secrets keep base64url, which is shorter.
+  const value = generateSecretFor(target, randomBytes);
 
   // better-auth reads its secret from the environment and every session depends
   // on it, so the dashboard can only hand the value over for the admin to paste.

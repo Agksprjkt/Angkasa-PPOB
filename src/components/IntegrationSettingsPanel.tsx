@@ -144,6 +144,21 @@ const sourceText = (source: SettingStatus['source']) => {
   return 'Belum diatur';
 };
 
+// The API answers with a code; an admin needs the reason and the fix.
+function integrationErrorText(code?: string) {
+  const messages: Record<string, string> = {
+    WEBHOOK_SECRET_TOO_SHORT: 'Secret webhook minimal 16 karakter.',
+    WEBHOOK_SECRET_TOO_LONG: 'Secret webhook maksimal 100 karakter (batas panel Digiflazz).',
+    WEBHOOK_SECRET_INVALID_CHARACTERS:
+      'Secret webhook hanya boleh huruf dan angka. Panel Digiflazz menolak "-" dan "_", '
+      + 'jadi gunakan tombol Generate yang membuat 64 karakter hex.',
+    SETTING_OVERRIDDEN_BY_ENVIRONMENT:
+      'Nilai ini dikunci oleh environment variable; ubah di .env lalu jalankan ulang container.',
+    INVALID_SETTING_VALUE: 'Nilai pengaturan tidak valid.',
+  };
+  return (code && messages[code]) ?? code ?? 'Pengaturan integrasi tidak dapat disimpan.';
+}
+
 function formatSyncDate(value: string | null) {
   if (!value) return 'Belum pernah';
   const date = new Date(value);
@@ -754,7 +769,7 @@ export default function IntegrationSettingsPanel({
       });
       const body = await response.json();
       if (!response.ok) {
-        throw new Error(body.error ?? 'Pengaturan integrasi tidak dapat disimpan.');
+        throw new Error(integrationErrorText(body.error));
       }
       const updatedSnapshot = body as SettingsSnapshot;
       setSnapshot((current) =>
@@ -1535,7 +1550,7 @@ export default function IntegrationSettingsPanel({
             onClearChange={(checked) => toggleClear('digiflazzWebhookSecret', checked)}
             generating={generatingSecret === 'digiflazzWebhookSecret'}
             maxLength={digiflazzWebhookSecretMaxLength}
-            hint={`Maksimal ${digiflazzWebhookSecretMaxLength} karakter (batas panel Digiflazz). Tombol Generate membuat 43 karakter.`}
+            hint="Huruf dan angka saja, 16–100 karakter. Panel Digiflazz menolak karakter '-' dan '_', jadi pakai tombol Generate (64 karakter hex)."
             onGenerate={async () => {
               const value = await generateSecretFor('digiflazzWebhookSecret');
               if (value) setDigiflazzWebhookSecret(value);

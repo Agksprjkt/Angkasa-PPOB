@@ -8,7 +8,7 @@ import { getDatabase } from './db/client';
 import { databaseMode } from './db/database-mode';
 import { getAuthSettings } from './system-config';
 import { resolveTrustedOrigins } from '@/lib/frontend-integration';
-import { sendWhatsAppOtp } from './whatsapp';
+import { sendWhatsAppOtp, sendWhatsAppRecoveryOtp } from './whatsapp';
 import { DEFAULT_STORE_NAME } from '@/lib/store-branding';
 import { syntheticEmailForPhone } from '@/lib/synthetic-email';
 
@@ -90,6 +90,10 @@ const createAuth = (secret: string) => {
         },
         sendOTP: ({ phoneNumber, code }) =>
           sendWhatsAppOtp(phoneNumber, code),
+        // Without this hook the plugin stores the reset code but never sends it,
+        // so "Lupa kata sandi" waits for a message that never arrives.
+        sendPasswordResetOTP: ({ phoneNumber, code }) =>
+          sendWhatsAppRecoveryOtp('password', phoneNumber, code),
       }),
     ],
   });

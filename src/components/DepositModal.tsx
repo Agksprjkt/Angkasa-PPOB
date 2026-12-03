@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { toDataURL } from 'qrcode';
+import { Download, Share2 } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import type { ManualPaymentMethod } from '@/types/ppob';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/crystal-loader';
 import { Label } from '@/components/ui/label';
 import { normalizePhone } from '@/lib/phone';
+import { downloadQrImage, qrImageFileName, shareQrImage } from '@/lib/qris-image';
 
 type DepositItem = {
   id: string;
@@ -62,6 +64,7 @@ export default function DepositModal({ open, onOpenChange }: {
     if (userId) setActiveDepositState({ userId, deposit });
   }, [userId]);
   const [qrImage, setQrImage] = useState<{ qrString: string; dataUrl: string } | null>(null);
+  const [qrActionMessage, setQrActionMessage] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
   const isLoading = open && !hasLoaded;
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -280,11 +283,68 @@ export default function DepositModal({ open, onOpenChange }: {
                 <p className="text-sm">Rp {activeDeposit.amount.toLocaleString('id-ID')}</p>
                 {activeDeposit.type === 'qrisly' && activeDeposit.qrString && activeDeposit.status === 'pending' && (
                   <div className="text-center">
-                    {qrImage?.qrString === activeDeposit.qrString && <img src={qrImage.dataUrl} alt="QR pembayaran Qrisly" className="mx-auto w-64 max-w-full" />}
+                    {qrImage?.qrString === activeDeposit.qrString && (
+                      <img src={qrImage.dataUrl} alt="QR pembayaran Qrisly" className="mx-auto w-64 max-w-full" />
+                    )}
                     {activeDeposit.expiresAt && (
                       <p className="mt-2 text-xs text-slate-500">
                         Kedaluwarsa {new Date(activeDeposit.expiresAt).toLocaleString('id-ID')}
                       </p>
+                    )}
+                    {qrImage?.qrString === activeDeposit.qrString && (
+                      <>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              try {
+                                setQrActionMessage(downloadQrImage(
+                                  qrImage.dataUrl,
+                                  qrImageFileName('deposit', activeDeposit.id),
+                                ));
+                              } catch (downloadError) {
+                                setQrActionMessage(
+                                  downloadError instanceof Error
+                                    ? downloadError.message
+                                    : 'QRIS gagal diunduh.',
+                                );
+                              }
+                            }}
+                          >
+                            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Unduh QRIS
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              void shareQrImage(
+                                qrImage.dataUrl,
+                                qrImageFileName('deposit', activeDeposit.id),
+                                `QRIS deposit ${activeDeposit.id} sebesar Rp ${activeDeposit.amount.toLocaleString('id-ID')}`,
+                              )
+                                .then(setQrActionMessage)
+                                .catch((shareError: unknown) => {
+                                  if (shareError instanceof DOMException && shareError.name === 'AbortError') return;
+                                  setQrActionMessage(
+                                    shareError instanceof Error
+                                      ? shareError.message
+                                      : 'QRIS gagal dibagikan.',
+                                  );
+                                });
+                            }}
+                          >
+                            <Share2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                            Bagikan
+                          </Button>
+                        </div>
+                        {qrActionMessage && (
+                          <p role="status" className="mt-2 text-xs text-slate-600">
+                            {qrActionMessage}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

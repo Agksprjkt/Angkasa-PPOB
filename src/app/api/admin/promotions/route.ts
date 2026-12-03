@@ -5,6 +5,11 @@ import { isAdministrator } from '@/lib/server/authorization';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
 import { promotionalBanners } from '@/lib/server/db/schema';
+import {
+  allowsEmptyTarget,
+  isPromotionPlacement,
+  promotionPlacementProblem,
+} from '@/lib/promotion-placement';
 
 export const runtime = 'nodejs';
 
@@ -68,6 +73,7 @@ function parseBanner(value: unknown): BannerInput | null {
     'imageUrl',
     'targetPath',
     'buttonLabel',
+    'placement',
     'sortOrder',
     'startsAt',
     'endsAt',
@@ -77,10 +83,18 @@ function parseBanner(value: unknown): BannerInput | null {
 
   const startsAt = parseDate(value.startsAt);
   const endsAt = parseDate(value.endsAt);
+  const placement = value.placement === undefined ? 'slider' : value.placement;
+  if (!isPromotionPlacement(placement)) return null;
   const title = typeof value.title === 'string' ? value.title.trim() : null;
   const description = typeof value.description === 'string' ? value.description.trim() : null;
   const imageUrl = typeof value.imageUrl === 'string' ? value.imageUrl.trim() : null;
   const buttonLabel = typeof value.buttonLabel === 'string' ? value.buttonLabel.trim() : null;
+  // A marquee may be plain text with no destination; every other placement must
+  // have a safe target to click.
+  const targetOk = typeof value.targetPath === 'string' &&
+    (value.targetPath.trim() === ''
+      ? allowsEmptyTarget(placement)
+      : isSafeTarget(value.targetPath));
   if (
     title === null ||
     title.length > 120 ||
@@ -90,14 +104,14 @@ function parseBanner(value: unknown): BannerInput | null {
     !isSafeImageUrl(imageUrl) ||
     buttonLabel === null ||
     buttonLabel.length > 40 ||
-    typeof value.targetPath !== 'string' ||
-    !isSafeTarget(value.targetPath) ||
+    !targetOk ||
     !Number.isSafeInteger(value.sortOrder) ||
     Number(value.sortOrder) < 0 ||
     startsAt === undefined ||
     endsAt === undefined ||
     (startsAt && endsAt && startsAt >= endsAt) ||
-    typeof value.enabled !== 'boolean'
+    typeof value.enabled !== 'boolean' ||
+    promotionPlacementProblem(placement, { title, imageUrl }) !== null
   ) {
     return null;
   }
@@ -108,8 +122,9 @@ function parseBanner(value: unknown): BannerInput | null {
     title,
     description,
     imageUrl,
-    targetPath: value.targetPath,
+    targetPath: (value.targetPath as string).trim(),
     buttonLabel,
+    placement,
     sortOrder: Number(value.sortOrder),
     startsAt,
     endsAt,

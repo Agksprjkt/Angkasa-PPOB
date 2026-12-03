@@ -305,6 +305,14 @@ export async function PUT(request: NextRequest) {
       if (problem === 'TOO_LONG') {
         return NextResponse.json({ error: 'WEBHOOK_SECRET_TOO_LONG' }, { status: 400 });
       }
+      if (problem === 'INVALID_CHARACTERS') {
+        // The member panel hides this behind a length error, so it is rejected
+        // here with the real reason instead of being stored unusably.
+        return NextResponse.json(
+          { error: 'WEBHOOK_SECRET_INVALID_CHARACTERS' },
+          { status: 400 },
+        );
+      }
     }
     if (
       name === 'qrislyWebhookSecret' &&

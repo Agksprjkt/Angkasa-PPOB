@@ -120,6 +120,13 @@
       "when": 1795952846392,
       "tag": "0016_wonderful_dark_phoenix",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796259989473,
+      "tag": "0017_add_promotion_placement",
+      "breakpoints": true
     }
   ]
 }

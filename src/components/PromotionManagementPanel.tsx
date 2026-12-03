@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { PromotionalBanner } from '@/types/ppob';
+import { isPromotionPlacement, type PromotionPlacement } from '@/lib/promotion-placement';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,13 +23,56 @@ type PromotionFormState = {
   enabled: boolean;
 };
 
-function emptyForm(sortOrder = 0): PromotionFormState {
+// Each placement has its own copy and its own required field, so the panel is
+// told once which surface it edits instead of guessing from the rows.
+const placementCopy: Record<PromotionPlacement, {
+  panelTitle: string;
+  panelDescription: string;
+  titleLabel: string;
+  titlePlaceholder: string;
+  addLabel: string;
+  emptyText: string;
+  needsImage: boolean;
+}> = {
+  slider: {
+    panelTitle: 'Slider Promosi',
+    panelDescription: 'Atur materi slider, tautan tombol, urutan, dan jadwal tampil di beranda.',
+    titleLabel: 'Judul (opsional)',
+    titlePlaceholder: 'Kosongkan bila banner hanya gambar',
+    addLabel: 'Tambah banner',
+    emptyText: 'Belum ada banner. Tambahkan banner agar slider beranda dapat dikonfigurasi.',
+    needsImage: false,
+  },
+  marquee: {
+    panelTitle: 'Running Text',
+    panelDescription:
+      'Teks berjalan di paling atas beranda. Isi beberapa baris untuk memutar beberapa pesan bergantian.',
+    titleLabel: 'Teks pengumuman',
+    titlePlaceholder: 'Promo terbesar tahun ini â€” diskon s.d. 40%',
+    addLabel: 'Tambah teks',
+    emptyText: 'Belum ada running text. Tambahkan teks agar bar pengumuman tampil di beranda.',
+    needsImage: false,
+  },
+  popup: {
+    panelTitle: 'Popup Banner',
+    panelDescription:
+      'Banner ukuran penuh yang muncul sekali per sesi pengunjung saat membuka beranda.',
+    titleLabel: 'Judul popup (opsional)',
+    titlePlaceholder: 'Kosongkan bila gambar sudah memuat teks',
+    addLabel: 'Tambah popup',
+    emptyText: 'Belum ada popup. Tambahkan gambar promo agar popup tampil di beranda.',
+    needsImage: true,
+  },
+};
+
+function emptyForm(placement: PromotionPlacement, sortOrder = 0): PromotionFormState {
+  const isMarquee = placement === 'marquee';
   return {
     title: '',
     description: '',
     imageUrl: '',
-    targetPath: '#product-catalog',
-    buttonLabel: 'Jelajahi produk',
+    targetPath: isMarquee ? '' : '#product-catalog',
+    buttonLabel: isMarquee ? '' : 'Jelajahi produk',
     sortOrder: String(sortOrder),
     startsAt: '',
     endsAt: '',
@@ -54,6 +98,7 @@ function isPromotionalBanner(value: unknown): value is PromotionalBanner {
     typeof banner.imageUrl === 'string' &&
     typeof banner.targetPath === 'string' &&
     typeof banner.buttonLabel === 'string' &&
+    isPromotionPlacement(banner.placement) &&
     typeof banner.sortOrder === 'number' &&
     (banner.startsAt === null || typeof banner.startsAt === 'string') &&
     (banner.endsAt === null || typeof banner.endsAt === 'string') &&
@@ -90,9 +135,16 @@ async function fetchPromotionalBanners(signal?: AbortSignal) {
   return sortBanners(result.banners);
 }
 
-export default function PromotionManagementPanel() {
+export default function PromotionManagementPanel({
+  placement = 'slider',
+}: {
+  placement?: PromotionPlacement;
+}) {
+  const copy = placementCopy[placement];
+  // Two panels share the admin page, so ids are namespaced by placement.
+  const fieldId = (name: string) => `promotion-${placement}-${name}`;
   const [banners, setBanners] = useState<PromotionalBanner[]>([]);
-  const [form, setForm] = useState<PromotionFormState>(() => emptyForm());
+  const [form, setForm] = useState<PromotionFormState>(() => emptyForm(placement));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -108,19 +160,22 @@ export default function PromotionManagementPanel() {
     setIsLoading(true);
     setLoadError('');
     try {
-      setBanners(await fetchPromotionalBanners());
+      // One endpoint serves every placement; the panel only lists its own.
+      setBanners(
+        (await fetchPromotionalBanners()).filter((banner) => banner.placement === placement),
+      );
     } catch (error) {
       console.error('[ADMIN_PROMOTIONS_LOAD_FAILED]', error);
       setLoadError(getErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [placement]);
 
   useEffect(() => {
     const controller = new AbortController();
     void fetchPromotionalBanners(controller.signal)
-      .then(setBanners)
+      .then((all) => setBanners(all.filter((banner) => banner.placement === placement)))
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           console.error('[ADMIN_PROMOTIONS_LOAD_FAILED]', error);
@@ -131,11 +186,11 @@ export default function PromotionManagementPanel() {
         if (!controller.signal.aborted) setIsLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [placement]);
 
   const openNewForm = () => {
     setEditingId(null);
-    setForm(emptyForm(banners.length));
+    setForm(emptyForm(placement, banners.length));
     setActionError('');
     setSuccessMessage('');
     setIsFormOpen(true);
@@ -217,8 +272,17 @@ export default function PromotionManagementPanel() {
       setActionError('Urutan harus berupa bilangan bulat nol atau lebih.');
       return;
     }
-    // The API accepts an empty title only when there is an image to show.
-    if (!form.title.trim() && !form.imageUrl.trim()) {
+    // Each placement has a different requirement, so the panel checks the same
+    // rule the API enforces instead of letting the request fail.
+    if (placement === 'marquee' && !form.title.trim()) {
+      setActionError('Isi teks pengumuman terlebih dahulu.');
+      return;
+    }
+    if (placement === 'popup' && !form.imageUrl.trim()) {
+      setActionError('Unggah gambar popup terlebih dahulu.');
+      return;
+    }
+    if (placement !== 'marquee' && !form.title.trim() && !form.imageUrl.trim()) {
       setActionError('Isi judul atau unggah gambar banner terlebih dahulu.');
       return;
     }
@@ -231,6 +295,7 @@ export default function PromotionManagementPanel() {
         imageUrl: form.imageUrl.trim(),
         targetPath: form.targetPath.trim(),
         buttonLabel: form.buttonLabel.trim(),
+        placement,
         sortOrder,
         startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
         endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
@@ -365,10 +430,8 @@ export default function PromotionManagementPanel() {
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="text-base">Slider Promosi</CardTitle>
-            <CardDescription className="mt-1">
-              Atur materi slider, tautan tombol, urutan, dan jadwal tampil di beranda.
-            </CardDescription>
+            <CardTitle className="text-base">{copy.panelTitle}</CardTitle>
+            <CardDescription className="mt-1">{copy.panelDescription}</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -384,14 +447,17 @@ export default function PromotionManagementPanel() {
             </Button>
             <Button type="button" onClick={openNewForm}>
               <Plus className="mr-2 h-4 w-4" />
-              Tambah banner
+              {copy.addLabel}
             </Button>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-slate-500">
-            Gambar boleh dikosongkan. Tautan tujuan gunakan path internal seperti /checkout/game/FREE%20FIRE
-            atau anchor #product-catalog.
+            {placement === 'marquee'
+              ? 'Satu baris teks per pengumuman. Isi beberapa pengumuman untuk memutar pesan bergantian; tautan boleh dikosongkan.'
+              : placement === 'popup'
+                ? 'Gunakan gambar vertikal (mis. 1080 Ã— 1350 px). Popup muncul sekali per sesi pengunjung.'
+                : 'Gambar boleh dikosongkan. Tautan tujuan gunakan path internal seperti /checkout/game/FREE%20FIRE atau anchor #product-catalog.'}
           </p>
           {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
           {actionError && <p role="alert" className="text-sm text-rose-700">{actionError}</p>}
@@ -403,124 +469,149 @@ export default function PromotionManagementPanel() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">
-              {editingId ? 'Edit banner promosi' : 'Tambah banner promosi'}
+              {editingId ? `Edit ${copy.panelTitle.toLowerCase()}` : copy.addLabel}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="promotion-title">Judul (opsional)</Label>
+                  <Label htmlFor={fieldId('title')}>
+                    {copy.titleLabel}
+                    {placement === 'marquee' && <span aria-hidden="true"> *</span>}
+                  </Label>
                   <Input
-                    id="promotion-title"
+                    id={fieldId('title')}
                     value={form.title}
                     maxLength={120}
-                    placeholder="Kosongkan bila banner hanya gambar"
+                    required={placement === 'marquee'}
+                    placeholder={copy.titlePlaceholder}
                     onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="promotion-button">Teks tombol (opsional)</Label>
-                  <Input
-                    id="promotion-button"
-                    value={form.buttonLabel}
-                    maxLength={40}
-                    placeholder="Kosongkan bila tidak perlu"
-                    onChange={(event) => setForm((current) => ({ ...current, buttonLabel: event.target.value }))}
-                  />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="promotion-description">Deskripsi (opsional)</Label>
-                  <textarea
-                    id="promotion-description"
-                    value={form.description}
-                    maxLength={500}
-                    rows={3}
-                    onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
-                    className="flex min-h-20 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-blue-600"
-                  />
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <Label>Gambar banner</Label>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                    <div className="relative flex aspect-[1080/424] w-full max-w-md items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-50">
-                      {form.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={form.imageUrl}
-                          alt="Pratinjau banner"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span className="px-3 text-center text-xs text-slate-500">
-                          Belum ada gambar
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        className="sr-only"
-                        onChange={(event) => void handleImageSelected(event)}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={isUploadingImage}
-                        onClick={() => fileInputRef.current?.click()}
+                {placement !== 'marquee' && (
+                  <div className="space-y-2">
+                    <Label htmlFor={fieldId('button')}>Teks tombol (opsional)</Label>
+                    <Input
+                      id={fieldId('button')}
+                      value={form.buttonLabel}
+                      maxLength={40}
+                      placeholder="Kosongkan bila tidak perlu"
+                      onChange={(event) => setForm((current) => ({ ...current, buttonLabel: event.target.value }))}
+                    />
+                  </div>
+                )}
+                {placement !== 'marquee' && (
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor={fieldId('description')}>Deskripsi (opsional)</Label>
+                    <textarea
+                      id={fieldId('description')}
+                      value={form.description}
+                      maxLength={500}
+                      rows={3}
+                      onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+                      className="flex min-h-20 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-blue-600"
+                    />
+                  </div>
+                )}
+                {placement !== 'marquee' && (
+                  <div className="space-y-2 md:col-span-2">
+                    <Label>Gambar banner</Label>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                      <div
+                        className={`relative flex ${
+                          placement === 'popup' ? 'aspect-[4/5] max-w-xs' : 'aspect-[1080/424] max-w-md'
+                        } w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-50`}
                       >
-                        <Upload className="mr-2 h-4 w-4" />
-                        {isUploadingImage
-                          ? 'Mengunggah...'
-                          : form.imageUrl ? 'Ganti gambar' : 'Unggah gambar'}
-                      </Button>
-                      {form.imageUrl && (
+                        {form.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={form.imageUrl}
+                            alt="Pratinjau banner"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span className="px-3 text-center text-xs text-slate-500">
+                            Belum ada gambar
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="sr-only"
+                          onChange={(event) => void handleImageSelected(event)}
+                        />
                         <Button
                           type="button"
                           variant="outline"
                           disabled={isUploadingImage}
-                          onClick={() => void removeFormImage()}
-                          className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                          onClick={() => fileInputRef.current?.click()}
                         >
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          Hapus gambar
+                          <Upload className="mr-2 h-4 w-4" />
+                          {isUploadingImage
+                            ? 'Mengunggah...'
+                            : form.imageUrl ? 'Ganti gambar' : 'Unggah gambar'}
                         </Button>
-                      )}
+                        {form.imageUrl && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isUploadingImage}
+                            onClick={() => void removeFormImage()}
+                            className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Hapus gambar
+                          </Button>
+                        )}
+                      </div>
                     </div>
+                    <p className="text-xs text-slate-500">
+                      {placement === 'popup'
+                        ? 'PNG, JPG, atau WebP, maksimal 5 MB. Gunakan gambar vertikal 1080 Ã— 1350 px.'
+                        : 'PNG, JPG, atau WebP, maksimal 5 MB. Gunakan 1080 Ã— 424 px (rasio 2.55:1); bagian atas/bawah gambar terpotong bila rasionya berbeda.'}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500">
-                    PNG, JPG, atau WebP, maksimal 5 MB. Gunakan 1080 × 424 px (rasio 2.55:1);
-                    bagian atas/bawah gambar terpotong bila rasionya berbeda.
-                  </p>
-                </div>
-                <div className="space-y-2 md:col-span-2">
-                  <Label htmlFor="promotion-image">Atau tempel URL gambar</Label>
-                  <Input
-                    id="promotion-image"
-                    value={form.imageUrl}
-                    placeholder="https://... atau /api/promotion-assets/..."
-                    onChange={(event) => setForm((current) => ({
-                      ...current,
-                      imageUrl: event.target.value,
-                    }))}
-                  />
-                </div>
+                )}
+                {placement !== 'marquee' && (
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor={fieldId('image')}>Atau tempel URL gambar</Label>
+                    <Input
+                      id={fieldId('image')}
+                      value={form.imageUrl}
+                      placeholder="https://... atau /api/promotion-assets/..."
+                      onChange={(event) => setForm((current) => ({
+                        ...current,
+                        imageUrl: event.target.value,
+                      }))}
+                    />
+                  </div>
+                )}
                 <div className="space-y-2">
-                  <Label htmlFor="promotion-target">Path, anchor, atau URL tujuan</Label>
+                  <Label htmlFor={fieldId('target')}>
+                    {placement === 'marquee'
+                      ? 'Tautan tujuan (opsional)'
+                      : 'Path, anchor, atau URL tujuan'}
+                  </Label>
                   <Input
-                    id="promotion-target"
+                    id={fieldId('target')}
                     value={form.targetPath}
-                    required
-                    placeholder="/checkout/game/FREE%20FIRE atau https://..."
+                    required={placement !== 'marquee'}
+                    placeholder={
+                      placement === 'marquee'
+                        ? 'Kosongkan bila teks tidak perlu diklik'
+                        : '/checkout/game/FREE%20FIRE atau https://...'
+                    }
                     onChange={(event) => setForm((current) => ({ ...current, targetPath: event.target.value }))}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="promotion-order">Urutan tampil</Label>
+                  <Label htmlFor={fieldId('order')}>Urutan tampil</Label>
                   <Input
-                    id="promotion-order"
+                    id={fieldId('order')}
                     type="number"
                     min="0"
                     step="1"
@@ -530,18 +621,18 @@ export default function PromotionManagementPanel() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="promotion-starts">Mulai tampil (opsional)</Label>
+                  <Label htmlFor={fieldId('starts')}>Mulai tampil (opsional)</Label>
                   <Input
-                    id="promotion-starts"
+                    id={fieldId('starts')}
                     type="datetime-local"
                     value={form.startsAt}
                     onChange={(event) => setForm((current) => ({ ...current, startsAt: event.target.value }))}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="promotion-ends">Berakhir (opsional)</Label>
+                  <Label htmlFor={fieldId('ends')}>Berakhir (opsional)</Label>
                   <Input
-                    id="promotion-ends"
+                    id={fieldId('ends')}
                     type="datetime-local"
                     value={form.endsAt}
                     onChange={(event) => setForm((current) => ({ ...current, endsAt: event.target.value }))}
@@ -555,11 +646,11 @@ export default function PromotionManagementPanel() {
                   onChange={(event) => setForm((current) => ({ ...current, enabled: event.target.checked }))}
                   className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
                 />
-                Aktifkan banner
+                {placement === 'marquee' ? 'Aktifkan pengumuman' : 'Aktifkan banner'}
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={isSaving}>
-                  {isSaving ? 'Menyimpan…' : editingId ? 'Simpan perubahan' : 'Tambah banner'}
+                  {isSaving ? 'Menyimpanâ€¦' : editingId ? 'Simpan perubahan' : copy.addLabel}
                 </Button>
                 <Button
                   type="button"
@@ -576,15 +667,15 @@ export default function PromotionManagementPanel() {
       )}
 
       {isLoading ? (
-        <LoadingState message="Memuat banner promosi…" />
+        <LoadingState message={`Memuat ${copy.panelTitle.toLowerCase()}â€¦`} />
       ) : banners.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <ImagePlus className="h-8 w-8 text-slate-400" aria-hidden="true" />
-            <p className="text-sm text-slate-500">Belum ada banner. Tambahkan banner agar slider beranda dapat dikonfigurasi.</p>
+            <p className="text-sm text-slate-500">{copy.emptyText}</p>
             {!isFormOpen && (
               <Button type="button" variant="outline" onClick={openNewForm}>
-                Tambah banner pertama
+                {copy.addLabel} pertama
               </Button>
             )}
           </CardContent>
@@ -621,13 +712,13 @@ export default function PromotionManagementPanel() {
                   {(banner.startsAt || banner.endsAt) && (
                     <p>
                       Jadwal: {banner.startsAt ? new Date(banner.startsAt).toLocaleString('id-ID') : 'segera'}
-                      {' – '}
+                      {' â€“ '}
                       {banner.endsAt ? new Date(banner.endsAt).toLocaleString('id-ID') : 'tanpa batas'}
                     </p>
                   )}
                 </div>
                 {busyId === banner.id && (
-                  <p role="status" className="text-xs text-slate-500">Memproses banner…</p>
+                  <p role="status" className="text-xs text-slate-500">Memproses bannerâ€¦</p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" size="sm" variant="outline" onClick={() => openEditForm(banner)}>

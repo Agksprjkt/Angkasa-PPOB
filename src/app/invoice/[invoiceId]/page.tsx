@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toDataURL } from 'qrcode';
-import { ArrowLeft, CheckCircle2, Clock3, CreditCard, Printer, QrCode, Receipt, RefreshCw, RotateCcw, History, MessageCircleQuestion, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock3, CreditCard, Download, Printer, QrCode, Receipt, RefreshCw, RotateCcw, History, MessageCircleQuestion, Share2, XCircle } from 'lucide-react';
 import ReceiptModal from '@/components/ReceiptModal';
 import PaymentResultDialog from '@/components/PaymentResultDialog';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { CrystalLoader, LoadingOverlay, LoadingState } from '@/components/ui/crystal-loader';
 import { usePPOB } from '@/context/PPOBContext';
 import { canManageQrislyOrder } from '@/lib/order-actions';
+import { downloadQrImage, qrImageFileName, shareQrImage } from '@/lib/qris-image';
 import {
   defaultStoreIdentity,
   downloadReceiptImage,
@@ -98,6 +99,7 @@ export default function OrderInvoicePage() {
   const [isActing, setIsActing] = useState(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [qrActionMessage, setQrActionMessage] = useState('');
   const successNotified = useRef(false);
   const failureNotified = useRef(false);
   const [storeIdentity, setStoreIdentity] = useState<StoreIdentity>(defaultStoreIdentity);
@@ -667,6 +669,64 @@ export default function OrderInvoicePage() {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          if (qrImage?.qrString !== invoice.qrString) return;
+                          try {
+                            setQrActionMessage(downloadQrImage(
+                              qrImage.dataUrl,
+                              qrImageFileName('pesanan', invoice.invoiceNumber),
+                            ));
+                          } catch (downloadError) {
+                            setQrActionMessage(
+                              downloadError instanceof Error
+                                ? downloadError.message
+                                : 'QRIS gagal diunduh.',
+                            );
+                          }
+                        }}
+                        disabled={qrImage?.qrString !== invoice.qrString}
+                      >
+                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Unduh QRIS
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          if (qrImage?.qrString !== invoice.qrString) return;
+                          void shareQrImage(
+                            qrImage.dataUrl,
+                            qrImageFileName('pesanan', invoice.invoiceNumber),
+                            `QRIS ${invoice.invoiceNumber} sebesar ${formatCurrency(total)}`,
+                          )
+                            .then(setQrActionMessage)
+                            .catch((shareError: unknown) => {
+                              if (shareError instanceof DOMException && shareError.name === 'AbortError') return;
+                              setQrActionMessage(
+                                shareError instanceof Error
+                                  ? shareError.message
+                                  : 'QRIS gagal dibagikan.',
+                              );
+                            });
+                        }}
+                        disabled={qrImage?.qrString !== invoice.qrString}
+                      >
+                        <Share2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Bagikan
+                      </Button>
+                    </div>
+                    {qrActionMessage && (
+                      <p role="status" className="mt-2 text-xs text-slate-600">
+                        {qrActionMessage}
+                      </p>
+                    )}
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      Unduh gambarnya untuk membayar dari aplikasi bank atau e-wallet lain.
                     </p>
                   </div>
                 )}

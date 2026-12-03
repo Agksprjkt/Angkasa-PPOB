@@ -24,6 +24,7 @@ import SystemSettingsPanel from '@/components/SystemSettingsPanel';
 import StoreLogo from '@/components/StoreLogo';
 import AdminTransactionsPanel from '@/components/AdminTransactionsPanel';
 import PromotionManagementPanel from '@/components/PromotionManagementPanel';
+import AnnouncementPopupPanel from '@/components/AnnouncementPopupPanel';
 import VoucherManagementPanel from '@/components/VoucherManagementPanel';
 import FlashSalePanel from '@/components/FlashSalePanel';
 import FeaturedProductsPanel from '@/components/FeaturedProductsPanel';
@@ -67,6 +68,7 @@ import {
   RefreshCw,
   MessageCircle,
   Megaphone,
+  BellRing,
   Ticket,
   Zap,
   FileText,
@@ -279,7 +281,7 @@ export default function AdminPanel() {
     | 'flash-sales'
   >('metrics');
   const [productView, setProductView] = useState<ProductAdminView>('all');
-  const [promotionView, setPromotionView] = useState<'banners' | 'flash-sales' | 'featured' | 'vouchers'>('banners');
+  const [promotionView, setPromotionView] = useState<'banners' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers'>('banners');
   const [isPromotionMenuOpen, setIsPromotionMenuOpen] = useState(false);
   const [settingsView, setSettingsView] = useState<'profile' | 'seo' | 'payments' | 'legal'>('profile');
   const [isProductMenuOpen, setIsProductMenuOpen] = useState(false);
@@ -697,6 +699,7 @@ export default function AdminPanel() {
   } as const;
   const promotionViewLabels = {
     banners: 'Banner Promosi',
+    announcements: 'Pengumuman & Popup',
     'flash-sales': 'Flash Sale',
     featured: 'Produk Unggulan',
     vouchers: 'Kode Voucher',
@@ -927,6 +930,7 @@ export default function AdminPanel() {
               >
                 {([
                   { id: 'banners', label: 'Banner', icon: Megaphone },
+                  { id: 'announcements', label: 'Pengumuman & Popup', icon: BellRing },
                   { id: 'flash-sales', label: 'Flash Sale', icon: Zap },
                   { id: 'featured', label: 'Produk Unggulan', icon: Flame },
                   { id: 'vouchers', label: 'Voucher', icon: Ticket },
@@ -1980,7 +1984,9 @@ export default function AdminPanel() {
       )}
 
       {activeAdminTab === 'promotions' && (
-        promotionView === 'flash-sales' ? (
+        promotionView === 'announcements' ? (
+          <AnnouncementPopupPanel />
+        ) : promotionView === 'flash-sales' ? (
           <FlashSalePanel />
         ) : promotionView === 'featured' ? (
           <FeaturedProductsPanel />

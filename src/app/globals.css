@@ -471,7 +471,9 @@
 /* Sticky storefront header: floating glass card on mobile, full-width bar on desktop. */
 .liquid-glass-header {
   position: sticky;
-  top: 0.75rem;
+  /* The promo marquee sits above the header and is also sticky, so the header
+     offset has to include the bar's height (set by PromoMarquee). */
+  top: calc(var(--promo-bar-height, 0px) + 0.75rem);
   z-index: 40;
   margin: 0.75rem 0.75rem 0;
   width: auto;
@@ -498,7 +500,7 @@
 
 @media (min-width: 1024px) {
   .liquid-glass-header {
-    top: 0;
+    top: var(--promo-bar-height, 0px);
     margin: 0;
     width: 100%;
     border-width: 0 0 1px;
@@ -1338,5 +1340,35 @@ body {
   to {
     visibility: visible;
     opacity: 0.8;
+  }
+}
+/* Running text bar above the storefront header. The track holds the messages
+   twice, so scrolling exactly half its width loops without a visible jump. */
+.promo-marquee-track {
+  animation: promo-marquee-scroll 26s linear infinite;
+  will-change: transform;
+}
+
+.promo-marquee:hover .promo-marquee-track,
+.promo-marquee:focus-within .promo-marquee-track {
+  animation-play-state: paused;
+}
+
+.promo-marquee-track[data-reduced-motion="true"] {
+  animation: none;
+}
+
+@keyframes promo-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-marquee-track {
+    animation: none;
   }
 }

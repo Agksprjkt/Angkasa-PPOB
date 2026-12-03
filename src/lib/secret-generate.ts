@@ -35,6 +35,27 @@ export function generateSecret(random: (size: number) => Uint8Array): string {
   return Buffer.from(random(generatedSecretBytes)).toString('base64url');
 }
 
+// The Digiflazz member panel silently rejects the `-` and `_` of base64url and
+// reports it as "secret maksimal 100 karakter", which is why a 43-character
+// value could never be saved. Webhook secrets are plain hex: 64 alphanumeric
+// characters, still well under the panel's 100-character limit.
+export function generateWebhookSecret(random: (size: number) => Uint8Array): string {
+  return Buffer.from(random(generatedSecretBytes)).toString('hex');
+}
+
+export function isWebhookSecretTarget(value: string) {
+  return value.endsWith('WebhookSecret');
+}
+
+export function generateSecretFor(
+  target: SecretTarget,
+  random: (size: number) => Uint8Array,
+): string {
+  return isWebhookSecretTarget(target)
+    ? generateWebhookSecret(random)
+    : generateSecret(random);
+}
+
 export function isStrongSecret(value: string) {
   return value.length >= 32;
 }
@@ -43,13 +64,22 @@ export function isStrongSecret(value: string) {
 // is stored here, so it is validated before it can never be activated.
 export const digiflazzWebhookSecretMaxLength = 100;
 
-export type WebhookSecretProblem = 'TOO_SHORT' | 'TOO_LONG' | null;
+// Only these characters survive the member panel. A base64url value contains `-`
+// and `_`, and the panel answers with a length error that hides the real reason.
+const webhookSecretCharset = /^[A-Za-z0-9]+$/;
+
+export type WebhookSecretProblem =
+  | 'TOO_SHORT'
+  | 'TOO_LONG'
+  | 'INVALID_CHARACTERS'
+  | null;
 
 export function webhookSecretProblem(
   name: 'digiflazzWebhookSecret' | 'tokovoucherWebhookSecret',
   value: string,
 ): WebhookSecretProblem {
   if (value.length < 16) return 'TOO_SHORT';
+  if (!webhookSecretCharset.test(value)) return 'INVALID_CHARACTERS';
   if (name === 'digiflazzWebhookSecret' && value.length > digiflazzWebhookSecretMaxLength) {
     return 'TOO_LONG';
   }

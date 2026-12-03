@@ -7,6 +7,8 @@ import { Product, ProductCategory } from '@/types/ppob';
 import Header from '@/components/Header';
 import BottomNav from '@/components/BottomNav';
 import PromotionSlider from '@/components/PromotionSlider';
+import PromoMarquee from '@/components/PromoMarquee';
+import PromoPopup from '@/components/PromoPopup';
 import StorefrontSections from '@/components/StorefrontSections';
 import ProductCatalog from '@/components/ProductCatalog';
 import StoreFooter from '@/components/StoreFooter';
@@ -116,6 +118,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-transparent font-sans text-slate-900 selection:bg-blue-200 selection:text-slate-950">
+      <PromoMarquee />
       <div className="relative flex min-h-screen flex-col lg:pb-0">
         <Header
           onOpenAuth={() => setIsAuthModalOpen(true)}
@@ -234,6 +237,7 @@ export default function HomePage() {
         className="lg:hidden"
       />
       </div>
+      <PromoPopup />
     </div>
   );
 }

@@ -82,6 +82,7 @@ export interface PromotionalBanner {
   imageUrl: string;
   targetPath: string;
   buttonLabel: string;
+  placement: 'slider' | 'marquee' | 'popup';
   sortOrder: number;
   startsAt: string | null;
   endsAt: string | null;

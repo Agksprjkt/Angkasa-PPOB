@@ -32,6 +32,7 @@ export async function GET() {
         imageUrl: promotionalBanners.imageUrl,
         targetPath: promotionalBanners.targetPath,
         buttonLabel: promotionalBanners.buttonLabel,
+        placement: promotionalBanners.placement,
         sortOrder: promotionalBanners.sortOrder,
         startsAt: promotionalBanners.startsAt,
         endsAt: promotionalBanners.endsAt,

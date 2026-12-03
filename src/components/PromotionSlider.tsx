@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Pause, Play } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CrystalLoader } from '@/components/ui/crystal-loader';
+import { fetchActivePromotions } from '@/lib/promotion-feed';
 import type { PromotionalBanner } from '@/types/ppob';
 
 const fallbackBanner = {
@@ -14,6 +15,7 @@ const fallbackBanner = {
   imageUrl: '',
   targetPath: '#product-catalog',
   buttonLabel: '',
+  placement: 'slider',
   sortOrder: 0,
   startsAt: null,
   endsAt: null,
@@ -21,18 +23,6 @@ const fallbackBanner = {
 } satisfies PromotionalBanner;
 
 const autoplayMs = 6000;
-
-function isPromotionalBanner(value: unknown): value is PromotionalBanner {
-  if (typeof value !== 'object' || value === null) return false;
-  const banner = value as Record<string, unknown>;
-  return typeof banner.id === 'string' &&
-    typeof banner.title === 'string' &&
-    typeof banner.description === 'string' &&
-    typeof banner.imageUrl === 'string' &&
-    typeof banner.targetPath === 'string' &&
-    typeof banner.buttonLabel === 'string' &&
-    typeof banner.sortOrder === 'number';
-}
 
 export default function PromotionSlider() {
   const router = useRouter();
@@ -51,34 +41,21 @@ export default function PromotionSlider() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const loadBanners = async () => {
-      try {
-        const response = await fetch('/api/promotions', {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        const result: unknown = await response.json();
-        if (
-          !response.ok ||
-          typeof result !== 'object' ||
-          result === null ||
-          !('banners' in result) ||
-          !Array.isArray(result.banners)
-        ) {
-          throw new Error('Promosi belum dapat dimuat.');
-        }
-        setBanners(result.banners.filter(isPromotionalBanner));
-      } catch (error) {
+    void fetchActivePromotions(controller.signal)
+      .then((promotions) => {
+        // The feed also carries the marquee and popup rows; the carousel only
+        // shows the slider placement.
+        setBanners(promotions.filter((promotion) => promotion.placement === 'slider'));
+      })
+      .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           console.error('[STOREFRONT_PROMOTIONS_LOAD_FAILED]', error);
           setLoadError('Promosi belum dapat dimuat. Konten pilihan tetap tersedia.');
         }
-      } finally {
+      })
+      .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
-      }
-    };
-
-    void loadBanners();
+      });
     return () => controller.abort();
   }, []);
 

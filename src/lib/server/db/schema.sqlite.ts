@@ -170,6 +170,8 @@ export const promotionalBanners = sqliteTable(
     imageUrl: text('imageUrl').notNull(),
     targetPath: text('targetPath').notNull(),
     buttonLabel: text('buttonLabel').notNull().default('Lihat Promo'),
+    // Where the row is rendered: the carousel, the running text bar, or the popup.
+    placement: text('placement').notNull().default('slider'),
     sortOrder: integer('sortOrder').notNull().default(0),
     startsAt: integer('startsAt', { mode: 'timestamp_ms' }),
     endsAt: integer('endsAt', { mode: 'timestamp_ms' }),
@@ -179,6 +181,11 @@ export const promotionalBanners = sqliteTable(
   },
   (table) => [
     index('promotional_banners_enabled_sort_idx').on(table.enabled, table.sortOrder),
+    index('promotional_banners_placement_sort_idx').on(
+      table.placement,
+      table.enabled,
+      table.sortOrder,
+    ),
     check('promotional_banners_valid_schedule', sql`
       ${table.startsAt} IS NULL OR ${table.endsAt} IS NULL OR ${table.startsAt} < ${table.endsAt}
     `),

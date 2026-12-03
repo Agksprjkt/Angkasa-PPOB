@@ -1,0 +1,2 @@
+ALTER TABLE `promotional_banners` ADD `placement` text DEFAULT 'slider' NOT NULL;--> statement-breakpoint
+CREATE INDEX `promotional_banners_placement_sort_idx` ON `promotional_banners` (`placement`,`enabled`,`sortOrder`);
