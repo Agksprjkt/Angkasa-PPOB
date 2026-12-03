@@ -6,8 +6,8 @@ import { resolveIntegrationSetting } from './integration-settings-resolver';
 import { getDatabase } from './db/client';
 import { integrationSettings } from './db/schema';
 import {
-  digiflazzAutoSyncIntervals,
-  type DigiflazzAutoSyncInterval,
+  resolveProductSyncInterval,
+  type ProductSyncInterval,
 } from '@/lib/digiflazz-product-sync-schedule';
 
 const settingNames = [
@@ -21,6 +21,7 @@ const settingNames = [
   'digiflazzMode',
   'enableRealTransactions',
   'digiflazzAutoSyncEnabled',
+  'digiflazzAutoSyncInterval',
   'digiflazzAutoSyncIntervalDays',
   'digiflazzAutoSyncNextRunAt',
   'digiflazzAutoSyncLastRunAt',
@@ -39,6 +40,7 @@ const settingNames = [
   'tokovoucherMode',
   'tokovoucherEnableRealTransactions',
   'tokovoucherAutoSyncEnabled',
+  'tokovoucherAutoSyncInterval',
   'tokovoucherAutoSyncIntervalDays',
   'tokovoucherAutoSyncNextRunAt',
   'tokovoucherAutoSyncLastRunAt',
@@ -85,6 +87,7 @@ export const integrationSettingEnvironmentNames: Record<
   digiflazzMode: 'DIGIFLAZZ_MODE',
   enableRealTransactions: 'ENABLE_REAL_TRANSACTIONS',
   digiflazzAutoSyncEnabled: 'DIGIFLAZZ_AUTO_SYNC_ENABLED',
+  digiflazzAutoSyncInterval: 'DIGIFLAZZ_AUTO_SYNC_INTERVAL',
   digiflazzAutoSyncIntervalDays: 'DIGIFLAZZ_AUTO_SYNC_INTERVAL_DAYS',
   digiflazzAutoSyncNextRunAt: null,
   digiflazzAutoSyncLastRunAt: null,
@@ -103,6 +106,7 @@ export const integrationSettingEnvironmentNames: Record<
   tokovoucherMode: 'TOKOVOUCHER_MODE',
   tokovoucherEnableRealTransactions: 'TOKOVOUCHER_ENABLE_REAL_TRANSACTIONS',
   tokovoucherAutoSyncEnabled: 'TOKOVOUCHER_AUTO_SYNC_ENABLED',
+  tokovoucherAutoSyncInterval: 'TOKOVOUCHER_AUTO_SYNC_INTERVAL',
   tokovoucherAutoSyncIntervalDays: 'TOKOVOUCHER_AUTO_SYNC_INTERVAL_DAYS',
   tokovoucherAutoSyncNextRunAt: null,
   tokovoucherAutoSyncLastRunAt: null,
@@ -205,13 +209,24 @@ export async function saveIntegrationSettings(
 export function isIntegrationSettingEnvironmentOverridden(
   name: IntegrationSettingName,
 ) {
-  const environmentName = integrationSettingEnvironmentNames[name];
-  return Boolean(environmentName && process.env[environmentName]?.trim());
+  const legacyIntervalName: IntegrationSettingName | null =
+    name === 'digiflazzAutoSyncInterval'
+      ? 'digiflazzAutoSyncIntervalDays'
+      : name === 'tokovoucherAutoSyncInterval'
+        ? 'tokovoucherAutoSyncIntervalDays'
+        : null;
+  return [name, legacyIntervalName]
+    .some((settingName) => {
+      if (!settingName) return false;
+      const environmentName = integrationSettingEnvironmentNames[settingName];
+      return Boolean(environmentName && process.env[environmentName]?.trim());
+    });
 }
 
 export const internalIntegrationSettingNames = [
   'frontendApiSecret',
   'digiflazzAutoSyncEnabled',
+  'digiflazzAutoSyncInterval',
   'digiflazzAutoSyncIntervalDays',
   'digiflazzAutoSyncNextRunAt',
   'digiflazzAutoSyncLastRunAt',
@@ -219,6 +234,7 @@ export const internalIntegrationSettingNames = [
   'digiflazzAutoSyncLastError',
   'digiflazzAutoSyncLastResult',
   'tokovoucherAutoSyncEnabled',
+  'tokovoucherAutoSyncInterval',
   'tokovoucherAutoSyncIntervalDays',
   'tokovoucherAutoSyncNextRunAt',
   'tokovoucherAutoSyncLastRunAt',
@@ -241,19 +257,35 @@ export type DigiflazzAutoSyncResult = {
   skipped: number;
 };
 
+function resolveAutoSyncInterval(
+  values: IntegrationSettingValues,
+  sources: Record<IntegrationSettingName, IntegrationSettingSource>,
+  currentName: 'digiflazzAutoSyncInterval' | 'tokovoucherAutoSyncInterval',
+  legacyName: 'digiflazzAutoSyncIntervalDays' | 'tokovoucherAutoSyncIntervalDays',
+  defaultValue: ProductSyncInterval,
+  errorCode: string,
+) {
+  const resolved = resolveProductSyncInterval({
+    currentValue: values[currentName],
+    currentSource: sources[currentName],
+    legacyValue: values[legacyName],
+    legacySource: sources[legacyName],
+    defaultValue,
+  });
+  if (!resolved) throw new Error(errorCode);
+  return resolved;
+}
+
 export async function getDigiflazzAutoSyncConfig() {
   const { values, sources } = await getIntegrationConfig();
-  const intervalValue = Number(values.digiflazzAutoSyncIntervalDays);
-  const intervalDays = (values.digiflazzAutoSyncIntervalDays
-    ? intervalValue
-    : 1) as DigiflazzAutoSyncInterval;
-  if (
-    !digiflazzAutoSyncIntervals.includes(
-      intervalDays as DigiflazzAutoSyncInterval,
-    )
-  ) {
-    throw new Error('INVALID_DIGIFLAZZ_AUTO_SYNC_INTERVAL');
-  }
+  const intervalConfig = resolveAutoSyncInterval(
+    values,
+    sources,
+    'digiflazzAutoSyncInterval',
+    'digiflazzAutoSyncIntervalDays',
+    '1d',
+    'INVALID_DIGIFLAZZ_AUTO_SYNC_INTERVAL',
+  );
   let lastResult: DigiflazzAutoSyncResult | null = null;
   if (values.digiflazzAutoSyncLastResult) {
     try {
@@ -277,11 +309,11 @@ export async function getDigiflazzAutoSyncConfig() {
     // Default on: a daily sync is what keeps the outage switch honest, so an
     // untouched install gets it without the admin finding the toggle first.
     enabled: values.digiflazzAutoSyncEnabled !== 'false',
-    intervalDays,
+    interval: intervalConfig.interval,
     enabledSource: sources.digiflazzAutoSyncEnabled,
-    intervalSource: sources.digiflazzAutoSyncIntervalDays,
+    intervalSource: intervalConfig.intervalSource,
     enabledEditable: sources.digiflazzAutoSyncEnabled !== 'environment',
-    intervalEditable: sources.digiflazzAutoSyncIntervalDays !== 'environment',
+    intervalEditable: intervalConfig.intervalEditable,
     nextRunAt: values.digiflazzAutoSyncNextRunAt ?? null,
     lastRunAt: values.digiflazzAutoSyncLastRunAt ?? null,
     lastStatus: values.digiflazzAutoSyncLastStatus ?? null,
@@ -292,7 +324,7 @@ export async function getDigiflazzAutoSyncConfig() {
 
 export async function saveDigiflazzAutoSyncState(values: {
   enabled?: boolean;
-  intervalDays?: DigiflazzAutoSyncInterval;
+  interval?: ProductSyncInterval;
   nextRunAt?: string;
   lastRunAt?: string;
   lastStatus?: 'scheduled' | 'running' | 'success' | 'failed';
@@ -307,8 +339,8 @@ export async function saveDigiflazzAutoSyncState(values: {
   if (values.enabled !== undefined) {
     updates.digiflazzAutoSyncEnabled = String(values.enabled);
   }
-  if (values.intervalDays !== undefined) {
-    updates.digiflazzAutoSyncIntervalDays = String(values.intervalDays);
+  if (values.interval !== undefined) {
+    updates.digiflazzAutoSyncInterval = values.interval;
   }
   if (values.nextRunAt !== undefined) {
     updates.digiflazzAutoSyncNextRunAt = values.nextRunAt;
@@ -362,17 +394,14 @@ export async function getTokoVoucherConfig() {
 // writing products into the catalogue on its own.
 export async function getTokoVoucherAutoSyncConfig() {
   const { values, sources } = await getIntegrationConfig();
-  const intervalValue = Number(values.tokovoucherAutoSyncIntervalDays);
-  const intervalDays = (values.tokovoucherAutoSyncIntervalDays
-    ? intervalValue
-    : 1) as DigiflazzAutoSyncInterval;
-  if (
-    !digiflazzAutoSyncIntervals.includes(
-      intervalDays as DigiflazzAutoSyncInterval,
-    )
-  ) {
-    throw new Error('INVALID_TOKOVOUCHER_AUTO_SYNC_INTERVAL');
-  }
+  const intervalConfig = resolveAutoSyncInterval(
+    values,
+    sources,
+    'tokovoucherAutoSyncInterval',
+    'tokovoucherAutoSyncIntervalDays',
+    '1d',
+    'INVALID_TOKOVOUCHER_AUTO_SYNC_INTERVAL',
+  );
   let lastResult: DigiflazzAutoSyncResult | null = null;
   if (values.tokovoucherAutoSyncLastResult) {
     try {
@@ -394,11 +423,11 @@ export async function getTokoVoucherAutoSyncConfig() {
   }
   return {
     enabled: values.tokovoucherAutoSyncEnabled === 'true',
-    intervalDays,
+    interval: intervalConfig.interval,
     enabledSource: sources.tokovoucherAutoSyncEnabled,
-    intervalSource: sources.tokovoucherAutoSyncIntervalDays,
+    intervalSource: intervalConfig.intervalSource,
     enabledEditable: sources.tokovoucherAutoSyncEnabled !== 'environment',
-    intervalEditable: sources.tokovoucherAutoSyncIntervalDays !== 'environment',
+    intervalEditable: intervalConfig.intervalEditable,
     nextRunAt: values.tokovoucherAutoSyncNextRunAt ?? null,
     lastRunAt: values.tokovoucherAutoSyncLastRunAt ?? null,
     lastStatus: values.tokovoucherAutoSyncLastStatus ?? null,
@@ -409,7 +438,7 @@ export async function getTokoVoucherAutoSyncConfig() {
 
 export async function saveTokoVoucherAutoSyncState(values: {
   enabled?: boolean;
-  intervalDays?: DigiflazzAutoSyncInterval;
+  interval?: ProductSyncInterval;
   nextRunAt?: string;
   lastRunAt?: string;
   lastStatus?: 'scheduled' | 'running' | 'success' | 'failed';
@@ -424,8 +453,8 @@ export async function saveTokoVoucherAutoSyncState(values: {
   if (values.enabled !== undefined) {
     updates.tokovoucherAutoSyncEnabled = String(values.enabled);
   }
-  if (values.intervalDays !== undefined) {
-    updates.tokovoucherAutoSyncIntervalDays = String(values.intervalDays);
+  if (values.interval !== undefined) {
+    updates.tokovoucherAutoSyncInterval = values.interval;
   }
   if (values.nextRunAt !== undefined) {
     updates.tokovoucherAutoSyncNextRunAt = values.nextRunAt;

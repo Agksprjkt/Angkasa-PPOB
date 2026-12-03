@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, ProductCategory } from '@/types/ppob';
 import { vendorLabelOf } from '@/lib/vendor-registry';
-import { resolveStoredVariant } from '@/lib/product-variant';
+import { resolveStoredVariant, supportsVariantPills } from '@/lib/product-variant';
 import {
   getStorefrontGroupOptions,
   providerGroupKey,
@@ -998,6 +998,10 @@ function ProviderDetailPanel({
                               <span className="block text-[10px] text-slate-500">
                                 Tampil sebagai penanda di toko. Kosongkan untuk memakai nama vendor.
                               </span>
+                              {/* Game rows use the Promo/Membership/Lainnya pills, so a
+                                  vendor series here would only create a second filter row. */}
+                              {supportsVariantPills(group.category) && (
+                              <>
                               <select
                                 aria-label={`Tipe produk ${product.name}`}
                                 value={productDraft.variantMode === 'new'
@@ -1061,6 +1065,8 @@ function ProviderDetailPanel({
                               <span className="block max-w-56 text-[10px] text-slate-500">
                                 Pilih tipe yang sudah ada agar tidak terpecah jadi dua. Kosongkan agar tipe diambil ulang dari sync vendor.
                               </span>
+                              </>
+                              )}
                               <select
                                 aria-label={`Kelompok etalase ${product.name}`}
                                 value={productDraft.storefrontGroupMode === 'new'

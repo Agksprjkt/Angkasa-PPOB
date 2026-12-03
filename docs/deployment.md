@@ -559,29 +559,37 @@ VPS only pulls the exact tag selected in `.env`. Prefer version-specific
 `sha-...` tags over `latest` so an update is reproducible and can be rolled
 back.
 
-## Digiflazz product auto-sync
+## H2H product auto-sync
 
-Product auto-sync is on by default at an interval of 1 day. In the Admin
-dashboard's Digiflazz settings it can be switched off or moved to 1, 7, 14, or
-30 days. The first scheduled sync runs after the selected interval; manual sync
-remains available. Successful syncs update the Digiflazz base price and
-recalculate customer and Member prices using their separate markup rules. Newly
-imported products remain inactive.
+Digiflazz product auto-sync is on by default at an interval of 1 day.
+TokoVoucher auto-sync is off by default. In Admin > Integrasi H2H, each
+provider has its own toggle and cadence: every 30 minutes, 1 day, 7 days,
+14 days, or 30 days. The first scheduled sync runs after the selected interval;
+manual sync remains available. Successful syncs update provider product data
+and prices. Digiflazz recalculates customer and Member prices using their
+separate markup rules. Newly imported products remain inactive.
+
+The new environment overrides are `DIGIFLAZZ_AUTO_SYNC_INTERVAL` and
+`TOKOVOUCHER_AUTO_SYNC_INTERVAL`, with values `30m`, `1d`, `7d`, `14d`, or
+`30d`. Existing `*_AUTO_SYNC_INTERVAL_DAYS` overrides remain supported for
+day-based schedules; the new interval variable takes precedence if both are
+set.
 
 The daily default exists because the sync is also what re-checks provider
 availability: a product the vendor reports as closed is switched off, and one it
 reports as open again is switched back on (see the outage switch below).
 
 The `payment-reconciler` worker checks whether a product sync is due once a
-minute. Keep that worker running for scheduled sync to work. In Docker Compose,
-check it with `docker compose ps`; it uses `PAYMENT_RECONCILER_SECRET`, which
-must be the same secret used by the app and contain at least 32 bytes.
+minute, so a 30-minute schedule can begin within one minute after its due time.
+Keep that worker running for scheduled sync to work. In Docker Compose, check
+it with `docker compose ps`; it uses `PAYMENT_RECONCILER_SECRET`, which must be
+the same secret used by the app and contain at least 32 bytes.
 
 For local development, set `PAYMENT_RECONCILER_SECRET` in `.env`, uncomment
-the two local worker URLs in `.env`, and run `npm run worker:payments` in a
+the local worker URLs in `.env`, and run `npm run worker:payments` in a
 separate terminal while the app is running. Provider errors are recorded in
-the Digiflazz settings and retried on the next selected interval; they do not
-silently replace the last successful catalog.
+each provider's settings and retried on the next selected interval; they do
+not silently replace the last successful catalog.
 
 ## Product outage switch
 

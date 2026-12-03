@@ -230,7 +230,7 @@ export async function runTokoVoucherProductSync(
           ? {
             nextRunAt: getNextDigiflazzProductSyncAt(
               completedAt,
-              schedule.intervalDays,
+              schedule.interval,
             ).toISOString(),
           }
           : { clearNextRunAt: true }),
@@ -250,7 +250,7 @@ export async function runTokoVoucherProductSync(
           ? {
             nextRunAt: getNextDigiflazzProductSyncAt(
               completedAt,
-              schedule.intervalDays,
+              schedule.interval,
             ).toISOString(),
           }
           : { clearNextRunAt: true }),

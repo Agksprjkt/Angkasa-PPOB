@@ -1,7 +1,68 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { resolveStoredVariant, resolveVariant } from '../src/lib/product-variant.ts';
+import { resolveStoredVariant, resolveVariant, supportsVariantPills } from '../src/lib/product-variant.ts';
+import { getGameProductGroup, buildGameProductGroups } from '../src/lib/game-product-group.ts';
+
+test('game pills only list groups that hold a product', () => {
+  assert.deepEqual(
+    buildGameProductGroups([
+      { name: 'Free Fire 5 Diamond', variant: 'Free Fire ID Fast' },
+      { name: 'Mingguan + 20 Diamond', variant: 'Free Fire Membership' },
+      { name: '3 Diamonds', variant: 'Mobile Legends ID Promo' },
+    ]),
+    [
+      { label: 'Semua', count: 3 },
+      { label: 'Promo', count: 1 },
+      { label: 'Membership', count: 1 },
+      { label: 'Lainnya', count: 1 },
+    ],
+  );
+});
+
+test('an empty group gets no pill and Semua stays the only option', () => {
+  assert.deepEqual(
+    buildGameProductGroups([{ name: 'Free Fire 5 Diamond', variant: null }]),
+    [
+      { label: 'Semua', count: 1 },
+      { label: 'Lainnya', count: 1 },
+    ],
+  );
+  assert.deepEqual(buildGameProductGroups([]), [{ label: 'Semua', count: 0 }]);
+});
+
+test('a provider selling only plain nominals exposes no named group', () => {
+  // Free Fire currently has no promo/membership row, so the row would read
+  // "Semua (4) Lainnya (4)" — nothing to filter.
+  const groups = buildGameProductGroups([
+    { name: 'Free Fire 12 Diamond' },
+    { name: 'Free Fire 50 Diamond' },
+  ]);
+  assert.deepEqual(groups, [
+    { label: 'Semua', count: 2 },
+    { label: 'Lainnya', count: 2 },
+  ]);
+  assert.equal(groups.some((group) => group.label === 'Promo'), false);
+});
+
+test('a game group is read from the variant, not only from the name', () => {
+  assert.equal(
+    getGameProductGroup({ name: 'Mingguan + 20 Diamond', variant: 'Free Fire Membership' }),
+    'Membership',
+  );
+  assert.equal(
+    getGameProductGroup({ name: '3 Diamonds (3 + 0 Bonus)', variant: 'Mobile Legends ID Promo' }),
+    'Promo',
+  );
+  assert.equal(
+    getGameProductGroup({ name: 'MOBILE LEGENDS Weekly Diamond Pass', variant: null }),
+    'Membership',
+  );
+  assert.equal(
+    getGameProductGroup({ name: 'Free Fire 12 Diamond', variant: 'Free Fire ID Fast' }),
+    'Lainnya',
+  );
+});
 
 test('reads the vendor type when the price list provides one', () => {
   assert.deepEqual(
@@ -41,6 +102,19 @@ test('leaves flat categories without a type', () => {
       { variant: null, source: 'none' },
     );
   }
+});
+
+test('only categories with a variant row expose the pills', () => {
+  assert.equal(supportsVariantPills('data'), true);
+  assert.equal(supportsVariantPills('voucher'), true);
+  assert.equal(supportsVariantPills('game'), false);
+});
+
+test('a manual game variant never reaches the storefront pills', () => {
+  assert.equal(
+    resolveStoredVariant({ variant: 'Free Fire ID Fast', name: 'Free Fire 5 Diamond', category: 'game' }),
+    null,
+  );
 });
 
 test('a stored variant always wins over the name keyword', () => {

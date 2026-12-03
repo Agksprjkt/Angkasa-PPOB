@@ -373,7 +373,7 @@ export async function runDigiflazzProductSync(
       const nextRunAt = schedule.enabled
         ? getNextDigiflazzProductSyncAt(
             completedAt,
-            schedule.intervalDays,
+            schedule.interval,
           ).toISOString()
         : '';
       await saveDigiflazzAutoSyncState({
@@ -392,7 +392,7 @@ export async function runDigiflazzProductSync(
       const nextRunAt = schedule.enabled
         ? getNextDigiflazzProductSyncAt(
             completedAt,
-            schedule.intervalDays,
+            schedule.interval,
           ).toISOString()
         : '';
       await saveDigiflazzAutoSyncState({

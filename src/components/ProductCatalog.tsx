@@ -19,7 +19,8 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { gameRequiresServerZone, normalizeOrderDestination } from '@/lib/order-input-validation';
 import { detectMobileOperator } from '@/lib/phone';
-import { resolveStoredVariant } from '@/lib/product-variant';
+import { resolveStoredVariant, supportsVariantPills } from '@/lib/product-variant';
+import { getGameProductGroup, buildGameProductGroups } from '@/lib/game-product-group';
 import { sortStorefrontProducts } from '@/lib/storefront-product-order';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
 import ProviderCard from '@/components/ProviderCard';
@@ -113,15 +114,6 @@ const categoryStyles: Record<ProductCategory, { active: string; icon: string }> 
     icon: 'text-rose-600',
   },
 };
-
-function getGameProductGroup(product: Pick<Product, 'name' | 'description'>) {
-  const text = `${product.name} ${product.description}`.toLocaleLowerCase('id-ID');
-  if (text.includes('membership') || text.includes('member') || text.includes('pass')) {
-    return 'Membership';
-  }
-  if (text.includes('promo') || text.includes('event')) return 'Promo';
-  return 'Lainnya';
-}
 
 export default function ProductCatalog({
   view = 'browse',
@@ -293,10 +285,12 @@ export default function ProductCatalog({
   // list, a keyword in the name, or an admin override. Products without a type
   // stay reachable through "Semua", so one custom type is enough to show the row.
   const variantFilter = useMemo(() => {
+    // Game rows already have the Promo/Membership/Lainnya pills; a second row of
+    // vendor series would duplicate them.
+    if (!supportsVariantPills(activeCategory)) return { options: [], untyped: 0 };
     const operator = activeProvider ?? (
       activeCategory === 'ewallet' ? selectedEwallet
-        : activeCategory === 'game' ? selectedGame
-          : activeCategory === 'tagihan' ? selectedBillType
+        : activeCategory === 'tagihan' ? selectedBillType
             : null
     );
     const scoped = products.filter((product) =>
@@ -332,7 +326,6 @@ export default function ProductCatalog({
     activeCategory,
     activeProvider,
     selectedEwallet,
-    selectedGame,
     selectedBillType,
     view,
     initialOperator,
@@ -342,6 +335,40 @@ export default function ProductCatalog({
   // no type; otherwise "Semua" and that one pill would say the same thing.
   const showVariantPills = variantFilter.options.length > 1 ||
     (variantFilter.options.length === 1 && variantFilter.untyped > 0);
+
+  // Scope for the game pills: active rows of this provider. The pill row itself is
+  // built from these rows, so a group nobody sells no longer renders.
+  const gameScopedProducts = useMemo(
+    () => products.filter((product) =>
+      product.status === 'active' &&
+      product.category === activeCategory &&
+      (view !== 'provider' || !initialOperator ||
+        isProductInProviderGroup(product, activeCategory, initialOperator)) &&
+      (selectedGame === 'All' ||
+        sameProviderName(
+          resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
+          selectedGame,
+        )),
+    ),
+    [products, activeCategory, view, initialOperator, selectedGame],
+  );
+  const gameProductGroups = useMemo(
+    () => buildGameProductGroups(gameScopedProducts),
+    [gameScopedProducts],
+  );
+  // Switching provider can drop the group the buyer had selected. Deriving the
+  // effective value instead of resetting state keeps the list from going empty
+  // with no pill to explain why.
+  const activeGameProductGroup = gameProductGroups.some(
+    (group) => group.label === selectedGameProductGroup,
+  )
+    ? selectedGameProductGroup
+    : 'Semua';
+  // "Lainnya" is the fallback bucket, so a row of only Semua + Lainnya says
+  // nothing; the row appears once a real group (Promo/Membership) exists.
+  const hasNamedGameGroup = gameProductGroups.some(
+    (group) => group.label !== 'Semua' && group.label !== 'Lainnya',
+  );
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
@@ -399,11 +426,11 @@ export default function ProductCatalog({
         }
       }
 
-      if (activeCategory === 'game' && view === 'provider' && selectedGameProductGroup !== 'Semua') {
-        if (getGameProductGroup(p) !== selectedGameProductGroup) return false;
+      if (activeCategory === 'game' && view === 'provider' && activeGameProductGroup !== 'Semua') {
+        if (getGameProductGroup(p) !== activeGameProductGroup) return false;
       }
 
-      if (selectedVariant !== 'Semua') {
+      if (supportsVariantPills(activeCategory) && selectedVariant !== 'Semua') {
         const variant = resolveStoredVariant(p) ?? '';
         if (variant.toLowerCase() !== selectedVariant.toLowerCase()) return false;
       }
@@ -421,7 +448,7 @@ export default function ProductCatalog({
     selectedGame,
     selectedBillType,
     productSearch,
-    selectedGameProductGroup,
+    activeGameProductGroup,
     selectedVariant,
     view,
     initialOperator,
@@ -472,24 +499,6 @@ export default function ProductCatalog({
       });
     return [...groups.values()].sort((a, b) => a.operator.localeCompare(b.operator, 'id'));
   }, [products, activeCategory]);
-  const gameProductCounts = useMemo(() => {
-    const counts: Record<string, number> = { Semua: 0, Promo: 0, Membership: 0, Lainnya: 0 };
-    products
-      .filter((product) =>
-        product.status === 'active' &&
-        product.category === activeCategory &&
-        (!initialOperator ||
-          sameProviderName(
-            resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
-            initialOperator,
-          )),
-      )
-      .forEach((product) => {
-        counts.Semua += 1;
-        counts[getGameProductGroup(product)] += 1;
-      });
-    return counts;
-  }, [products, activeCategory, initialOperator]);
 
   if (view === 'browse') {
     return (
@@ -976,21 +985,21 @@ export default function ProductCatalog({
 
         {/* DENOMINATION SELECTION GRID */}
         <div className="pt-4 border-t border-slate-100">
-          {view === 'provider' && activeCategory === 'game' && (
+          {view === 'provider' && activeCategory === 'game' && hasNamedGameGroup && (
             <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {['Semua', 'Promo', 'Membership', 'Lainnya'].map((group) => (
+              {gameProductGroups.map(({ label, count }) => (
                 <button
-                  key={group}
+                  key={label}
                   type="button"
-                  onClick={() => setSelectedGameProductGroup(group)}
-                  aria-pressed={selectedGameProductGroup === group}
+                  onClick={() => setSelectedGameProductGroup(label)}
+                  aria-pressed={activeGameProductGroup === label}
                   className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    selectedGameProductGroup === group
+                    activeGameProductGroup === label
                       ? 'border-sky-600 bg-sky-600 text-white'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  {group} ({gameProductCounts[group] ?? 0})
+                  {label} ({count})
                 </button>
               ))}
             </div>

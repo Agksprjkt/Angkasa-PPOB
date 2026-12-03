@@ -6,11 +6,13 @@ import {
   isIntegrationSettingEnvironmentOverridden,
   saveTokoVoucherAutoSyncState,
 } from '@/lib/server/integration-settings';
+import {
+  getNextDigiflazzProductSyncAt,
+  productSyncIntervals,
+  type ProductSyncInterval,
+} from '@/lib/digiflazz-product-sync-schedule';
 
 export const runtime = 'nodejs';
-
-const allowedIntervals = [7, 14, 30] as const;
-type AllowedInterval = (typeof allowedIntervals)[number];
 
 export async function PUT(request: NextRequest) {
   const session = await getAuth().api.getSession({ headers: request.headers });
@@ -20,7 +22,7 @@ export async function PUT(request: NextRequest) {
 
   if (
     isIntegrationSettingEnvironmentOverridden('tokovoucherAutoSyncEnabled') ||
-    isIntegrationSettingEnvironmentOverridden('tokovoucherAutoSyncIntervalDays')
+    isIntegrationSettingEnvironmentOverridden('tokovoucherAutoSyncInterval')
   ) {
     return NextResponse.json(
       { error: 'AUTO_SYNC_OVERRIDDEN_BY_ENVIRONMENT' },
@@ -46,16 +48,15 @@ export async function PUT(request: NextRequest) {
     Object.keys(payload).length !== 2 ||
     !('enabled' in payload) ||
     typeof payload.enabled !== 'boolean' ||
-    !('intervalDays' in payload) ||
-    typeof payload.intervalDays !== 'number' ||
-    !Number.isSafeInteger(payload.intervalDays) ||
-    !allowedIntervals.includes(payload.intervalDays as AllowedInterval)
+    !('interval' in payload) ||
+    typeof payload.interval !== 'string' ||
+    !(productSyncIntervals as readonly string[]).includes(payload.interval)
   ) {
     return NextResponse.json({ error: 'INVALID_AUTO_SYNC_SETTINGS' }, { status: 400 });
   }
 
   const enabled = payload.enabled;
-  const intervalDays = payload.intervalDays as AllowedInterval;
+  const interval = payload.interval as ProductSyncInterval;
   try {
     if (enabled) {
       const config = await getTokoVoucherConfig();
@@ -68,11 +69,11 @@ export async function PUT(request: NextRequest) {
     }
 
     const nextRunAt = enabled
-      ? new Date(Date.now() + intervalDays * 24 * 60 * 60 * 1000).toISOString()
+      ? getNextDigiflazzProductSyncAt(new Date(), interval).toISOString()
       : undefined;
     await saveTokoVoucherAutoSyncState({
       enabled,
-      intervalDays,
+      interval,
       ...(nextRunAt ? { nextRunAt } : { clearNextRunAt: true }),
     });
     return NextResponse.json({

@@ -4,6 +4,8 @@ import { calculateDigiflazzSellPrices } from '../src/lib/digiflazz-product-prici
 import {
   getNextDigiflazzProductSyncAt,
   isDigiflazzProductSyncDue,
+  parseProductSyncInterval,
+  resolveProductSyncInterval,
 } from '../src/lib/digiflazz-product-sync-schedule.ts';
 import { resolveVariant } from '../src/lib/product-variant.ts';
 
@@ -94,14 +96,60 @@ test('auto-sync becomes due only when enabled and its timestamp has arrived', ()
   assert.equal(isDigiflazzProductSyncDue(true, 'invalid', now), true);
 });
 
-test('auto-sync interval adds the selected number of calendar days', () => {
+test('auto-sync schedule accepts a 30-minute interval', () => {
+  const start = new Date('2026-11-15T00:00:00.000Z');
+  const next = getNextDigiflazzProductSyncAt(start, '30m');
+  assert.equal(next.toISOString(), '2026-11-15T00:30:00.000Z');
+  assert.equal(isDigiflazzProductSyncDue(true, next.toISOString(), next), true);
+});
+
+test('auto-sync interval adds the selected day intervals', () => {
   const start = new Date('2026-11-15T00:00:00.000Z');
   assert.equal(
-    getNextDigiflazzProductSyncAt(start, 14).toISOString(),
+    getNextDigiflazzProductSyncAt(start, '14d').toISOString(),
     '2026-11-29T00:00:00.000Z',
   );
   assert.equal(
-    getNextDigiflazzProductSyncAt(start, 30).toISOString(),
+    getNextDigiflazzProductSyncAt(start, '30d').toISOString(),
     '2026-12-15T00:00:00.000Z',
+  );
+});
+
+test('saved day-based interval values stay compatible with explicit interval IDs', () => {
+  assert.equal(parseProductSyncInterval('30m'), '30m');
+  assert.equal(parseProductSyncInterval('7d'), '7d');
+  assert.equal(parseProductSyncInterval('1'), '1d');
+  assert.equal(parseProductSyncInterval('14'), '14d');
+  assert.equal(parseProductSyncInterval('invalid'), null);
+});
+
+test('explicit interval wins unless a legacy day override comes from the environment', () => {
+  assert.deepEqual(
+    resolveProductSyncInterval({
+      currentValue: '30m',
+      currentSource: 'dashboard',
+      legacyValue: '7',
+      legacySource: 'dashboard',
+      defaultValue: '1d',
+    }),
+    {
+      interval: '30m',
+      intervalSource: 'dashboard',
+      intervalEditable: true,
+    },
+  );
+  assert.deepEqual(
+    resolveProductSyncInterval({
+      currentValue: '30m',
+      currentSource: 'dashboard',
+      legacyValue: '14',
+      legacySource: 'environment',
+      defaultValue: '1d',
+    }),
+    {
+      interval: '14d',
+      intervalSource: 'environment',
+      intervalEditable: false,
+    },
   );
 });

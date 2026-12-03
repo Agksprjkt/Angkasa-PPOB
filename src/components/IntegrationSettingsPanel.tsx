@@ -21,6 +21,11 @@ import {
 import { usePPOB } from '@/context/PPOBContext';
 import { digiflazzWebhookSecretMaxLength } from '@/lib/secret-generate';
 import {
+  productSyncIntervalLabel,
+  productSyncIntervals,
+  type ProductSyncInterval,
+} from '@/lib/digiflazz-product-sync-schedule';
+import {
   vendorStatus,
   vendorStatusLabel,
   type VendorStatus,
@@ -36,7 +41,7 @@ type SettingStatus = {
 
 type AutoSyncSettings = {
   enabled: boolean;
-  intervalDays: 1 | 7 | 14 | 30;
+  interval: ProductSyncInterval;
   enabledSource: SettingStatus['source'];
   intervalSource: SettingStatus['source'];
   enabledEditable: boolean;
@@ -414,7 +419,7 @@ export default function IntegrationSettingsPanel({
   const [digiflazzMode, setDigiflazzMode] = useState('sandbox');
   const [enableRealTransactions, setEnableRealTransactions] = useState(false);
   const [digiflazzPostpaidEnabled, setDigiflazzPostpaidEnabled] = useState(false);
-  const [autoSyncIntervalDays, setAutoSyncIntervalDays] = useState<1 | 7 | 14 | 30>(1);
+  const [autoSyncInterval, setAutoSyncInterval] = useState<ProductSyncInterval>('1d');
   const [isAutoSyncDialogOpen, setIsAutoSyncDialogOpen] = useState(false);
   const [isSavingAutoSync, setIsSavingAutoSync] = useState(false);
   const [autoSyncDialogError, setAutoSyncDialogError] = useState('');
@@ -426,7 +431,7 @@ export default function IntegrationSettingsPanel({
   const [tokovoucherMode, setTokovoucherMode] = useState('sandbox');
   const [tokovoucherRealTransactions, setTokovoucherRealTransactions] = useState(false);
   const [tokovoucherPostpaidEnabled, setTokovoucherPostpaidEnabled] = useState(false);
-  const [tokovoucherAutoSyncInterval, setTokovoucherAutoSyncInterval] = useState<1 | 7 | 14 | 30>(1);
+  const [tokovoucherAutoSyncInterval, setTokovoucherAutoSyncInterval] = useState<ProductSyncInterval>('1d');
   const [digiflazzEnabled, setDigiflazzEnabled] = useState(true);
   const [digiflazzShowProducts, setDigiflazzShowProducts] = useState(true);
   const [digiflazzWebhookSecret, setDigiflazzWebhookSecret] = useState('');
@@ -490,7 +495,7 @@ export default function IntegrationSettingsPanel({
         setDigiflazzMode(body.digiflazz.mode || 'sandbox');
         setEnableRealTransactions(body.digiflazz.enableRealTransactions);
         setDigiflazzPostpaidEnabled(body.digiflazz.postpaidEnabled);
-        setAutoSyncIntervalDays(body.digiflazz.autoSync.intervalDays);
+        setAutoSyncInterval(body.digiflazz.autoSync.interval);
         setQrislyQrisId(body.qrisly.qrisId);
         setQrislyMode(body.qrisly.mode || 'sandbox');
         setQrislyEnabled(body.qrisly.enabled);
@@ -499,7 +504,7 @@ export default function IntegrationSettingsPanel({
         setTokovoucherMode(body.tokovoucher.mode || 'sandbox');
         setTokovoucherRealTransactions(body.tokovoucher.enableRealTransactions);
         setTokovoucherPostpaidEnabled(body.tokovoucher.postpaidEnabled);
-        setTokovoucherAutoSyncInterval(body.tokovoucher.autoSync.intervalDays);
+        setTokovoucherAutoSyncInterval(body.tokovoucher.autoSync.interval);
         setDigiflazzEnabled(body.digiflazz.enabled);
         setDigiflazzShowProducts(body.digiflazz.showProducts);
         setTokovoucherEnabled(body.tokovoucher.enabled);
@@ -969,13 +974,13 @@ export default function IntegrationSettingsPanel({
 
   const persistTokoVoucherAutoSync = async (
     enabled: boolean,
-    intervalDays: 1 | 7 | 14 | 30,
+    interval: ProductSyncInterval,
   ) => {
     try {
       const response = await fetch('/api/admin/tokovoucher/auto-sync', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled, intervalDays }),
+        body: JSON.stringify({ enabled, interval }),
       });
       const body = await response.json();
       if (!response.ok) {
@@ -987,7 +992,7 @@ export default function IntegrationSettingsPanel({
       addToast(
         enabled ? 'Auto sync aktif' : 'Auto sync nonaktif',
         enabled
-          ? `Produk akan disinkronkan setiap ${intervalDays} hari.`
+          ? `Produk akan disinkronkan setiap ${productSyncIntervalLabel(interval)}.`
           : 'Produk hanya disinkronkan saat Anda menekan tombol.',
         'success',
       );
@@ -1000,11 +1005,11 @@ export default function IntegrationSettingsPanel({
     }
   };
 
-  const persistAutoSync = async (enabled: boolean, intervalDays: 1 | 7 | 14 | 30) => {
+  const persistAutoSync = async (enabled: boolean, interval: ProductSyncInterval) => {
     const response = await fetch('/api/admin/digiflazz/auto-sync', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled, intervalDays }),
+      body: JSON.stringify({ enabled, interval }),
     });
     const body = await response.json();
     if (!response.ok || !body.autoSync) {
@@ -1024,14 +1029,14 @@ export default function IntegrationSettingsPanel({
   const handleAutoSyncToggle = async (enabled: boolean) => {
     if (!snapshot) return;
     if (enabled) {
-      setAutoSyncIntervalDays(snapshot.digiflazz.autoSync.intervalDays);
+      setAutoSyncInterval(snapshot.digiflazz.autoSync.interval);
       setAutoSyncDialogError('');
       setIsAutoSyncDialogOpen(true);
       return;
     }
     setIsSavingAutoSync(true);
     try {
-      await persistAutoSync(false, snapshot.digiflazz.autoSync.intervalDays);
+      await persistAutoSync(false, snapshot.digiflazz.autoSync.interval);
       addToast('Sync otomatis dinonaktifkan', 'Sinkronisasi manual tetap tersedia.', 'success');
     } catch (error) {
       addToast(
@@ -1048,11 +1053,11 @@ export default function IntegrationSettingsPanel({
     setIsSavingAutoSync(true);
     setAutoSyncDialogError('');
     try {
-      await persistAutoSync(true, autoSyncIntervalDays);
+      await persistAutoSync(true, autoSyncInterval);
       setIsAutoSyncDialogOpen(false);
       addToast(
         'Sync otomatis diaktifkan',
-        `Produk dan harga akan disinkronkan setiap ${autoSyncIntervalDays} hari.`,
+        `Produk dan harga akan disinkronkan setiap ${productSyncIntervalLabel(autoSyncInterval)}.`,
         'success',
       );
     } catch (error) {
@@ -1476,7 +1481,7 @@ export default function IntegrationSettingsPanel({
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      setAutoSyncIntervalDays(snapshot.digiflazz.autoSync.intervalDays);
+                      setAutoSyncInterval(snapshot.digiflazz.autoSync.interval);
                       setAutoSyncDialogError('');
                       setIsAutoSyncDialogOpen(true);
                     }}
@@ -1488,7 +1493,7 @@ export default function IntegrationSettingsPanel({
             </div>
             <p className="text-xs text-slate-600">
               {snapshot.digiflazz.autoSync.enabled
-                ? `Berjalan setiap ${snapshot.digiflazz.autoSync.intervalDays} hari. Sync berikutnya: ${formatSyncDate(snapshot.digiflazz.autoSync.nextRunAt)}.`
+                ? `Berjalan setiap ${productSyncIntervalLabel(snapshot.digiflazz.autoSync.interval)}. Sync berikutnya: ${formatSyncDate(snapshot.digiflazz.autoSync.nextRunAt)}.`
                 : 'Jadwal nonaktif. Sync manual tetap tersedia.'}
             </p>
             <p className="text-xs text-slate-500">
@@ -1761,7 +1766,7 @@ export default function IntegrationSettingsPanel({
                   value={tokovoucherAutoSyncInterval}
                   disabled={!snapshot.tokovoucher.autoSync.intervalEditable}
                   onChange={(event) => {
-                    const interval = Number(event.target.value) as 1 | 7 | 14 | 30;
+                    const interval = event.target.value as ProductSyncInterval;
                     setTokovoucherAutoSyncInterval(interval);
                     if (snapshot.tokovoucher.autoSync.enabled) {
                       void persistTokoVoucherAutoSync(true, interval);
@@ -1769,10 +1774,11 @@ export default function IntegrationSettingsPanel({
                   }}
                   className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
-                  <option value={1}>1 hari</option>
-                  <option value={7}>7 hari</option>
-                  <option value={14}>14 hari</option>
-                  <option value={30}>30 hari</option>
+                  {productSyncIntervals.map((interval) => (
+                    <option key={interval} value={interval}>
+                      {productSyncIntervalLabel(interval)}
+                    </option>
+                  ))}
                 </select>
               </div>
               <p className="text-xs text-slate-500">
@@ -1820,15 +1826,14 @@ export default function IntegrationSettingsPanel({
             <select
               id="digiflazz-auto-sync-interval"
               className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-              value={autoSyncIntervalDays}
-              onChange={(event) =>
-                setAutoSyncIntervalDays(Number(event.target.value) as 1 | 7 | 14 | 30)
-              }
+              value={autoSyncInterval}
+              onChange={(event) => setAutoSyncInterval(event.target.value as ProductSyncInterval)}
             >
-              <option value={1}>1 hari</option>
-              <option value={7}>7 hari</option>
-              <option value={14}>14 hari</option>
-              <option value={30}>30 hari</option>
+              {productSyncIntervals.map((interval) => (
+                <option key={interval} value={interval}>
+                  {productSyncIntervalLabel(interval)}
+                </option>
+              ))}
             </select>
             {autoSyncDialogError && (
               <p role="alert" className="text-sm text-rose-700">
