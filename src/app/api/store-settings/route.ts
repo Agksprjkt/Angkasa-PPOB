@@ -16,6 +16,8 @@ export async function GET() {
       tagline: settings.tagline,
       description: settings.description,
       supportPhone: settings.supportPhone,
+      contactEmail: settings.contactEmail,
+      businessAddress: settings.businessAddress,
       logoUrl: settings.logoFile
         ? `/api/store-assets/${encodeURIComponent(settings.logoFile)}`
         : null,

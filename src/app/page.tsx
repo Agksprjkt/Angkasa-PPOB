@@ -58,6 +58,8 @@ export default function HomePage() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [supportPhone, setSupportPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [businessAddress, setBusinessAddress] = useState('');
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -78,18 +80,35 @@ export default function HomePage() {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) return '';
-        const settings = await response.json() as { supportPhone?: unknown };
+        if (!response.ok) {
+          return { supportPhone: '', contactEmail: '', businessAddress: '' };
+        }
+        const settings = await response.json() as {
+          supportPhone?: unknown;
+          contactEmail?: unknown;
+          businessAddress?: unknown;
+        };
         const phone = typeof settings.supportPhone === 'string'
           ? settings.supportPhone.trim()
           : '';
         const digits = phone.replace(/\D/g, '');
-        return digits.length >= 8 ? phone : '';
+        return {
+          supportPhone: digits.length >= 8 ? phone : '',
+          contactEmail: typeof settings.contactEmail === 'string' ? settings.contactEmail.trim() : '',
+          businessAddress:
+            typeof settings.businessAddress === 'string' ? settings.businessAddress.trim() : '',
+        };
       })
-      .then(setSupportPhone)
+      .then((settings) => {
+        setSupportPhone(settings.supportPhone);
+        setContactEmail(settings.contactEmail);
+        setBusinessAddress(settings.businessAddress);
+      })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           setSupportPhone('');
+          setContactEmail('');
+          setBusinessAddress('');
         }
       });
     return () => controller.abort();
@@ -184,6 +203,8 @@ export default function HomePage() {
           tagline={storeTagline}
           socialLinks={storeSocialLinks}
           supportPhone={supportPhone}
+          contactEmail={contactEmail}
+          businessAddress={businessAddress}
         />
 
       {/* Direct Order Modal (Anonymous / Direct Payment or Wallet) */}

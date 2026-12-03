@@ -679,6 +679,8 @@ export const storeSettings = pgTable('store_settings', {
   tagline: text('tagline').notNull().default(''),
   description: text('description').notNull().default(''),
   supportPhone: text('supportPhone').notNull().default(''),
+  contactEmail: text('contactEmail').notNull().default(''),
+  businessAddress: text('businessAddress').notNull().default(''),
   logoFile: text('logoFile'),
   iconFile: text('iconFile'),
   faviconFile: text('faviconFile'),

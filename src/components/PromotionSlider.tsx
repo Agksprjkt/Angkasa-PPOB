@@ -224,9 +224,7 @@ export default function PromotionSlider() {
             <div className="absolute inset-x-0 bottom-2 z-20 flex items-center justify-center gap-1 sm:bottom-4">
               {/* The dots stay small visually but each button keeps a ~20px hit
                   area, otherwise a 4px pill is impossible to tap on a phone. */}
-              <div className={`flex items-center gap-0.5 rounded-full px-1 py-0.5 sm:gap-1 sm:px-1.5 ${
-                hasImage ? 'bg-slate-900/35 backdrop-blur-sm' : 'bg-white/70'
-              }`}>
+              <div className="flex items-center gap-0.5 sm:gap-1">
                 {slides.map((slide, index) => (
                   <button
                     key={slide.id}
@@ -234,14 +232,16 @@ export default function PromotionSlider() {
                     onClick={() => setActiveIndex(index)}
                     aria-label={`Tampilkan promosi ${index + 1}`}
                     aria-current={index === activeIndex ? 'true' : undefined}
-                    className="flex h-5 min-w-5 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-6 sm:min-w-6"
+                    className={`flex h-5 min-w-5 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 sm:h-6 sm:min-w-6 ${
+                      hasImage ? 'focus-visible:ring-white' : 'focus-visible:ring-blue-700'
+                    }`}
                   >
                     <span
                       aria-hidden="true"
                       className={`block h-1 rounded-full transition-all sm:h-1.5 ${
                         index === activeIndex
-                          ? `w-4 sm:w-6 ${hasImage ? 'bg-white' : 'bg-blue-700'}`
-                          : `w-1 sm:w-1.5 ${hasImage ? 'bg-white/60' : 'bg-slate-400/70'}`
+                          ? `w-4 sm:w-6 ${hasImage ? 'bg-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.7)]' : 'bg-blue-700'}`
+                          : `w-1 sm:w-1.5 ${hasImage ? 'bg-white/70 drop-shadow-[0_1px_2px_rgba(15,23,42,0.7)]' : 'bg-slate-400/80'}`
                       }`}
                     />
                   </button>
@@ -252,8 +252,10 @@ export default function PromotionSlider() {
                 onClick={() => setIsPausedByUser((paused) => !paused)}
                 aria-label={isPausedByUser ? 'Lanjutkan promosi otomatis' : 'Jeda promosi otomatis'}
                 aria-pressed={isPausedByUser}
-                className={`flex h-5 w-5 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-6 sm:w-6 ${
-                  hasImage ? 'bg-slate-900/35 text-white backdrop-blur-sm' : 'bg-white/70 text-slate-700'
+                className={`flex h-5 w-5 items-center justify-center rounded-full transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 sm:h-6 sm:w-6 ${
+                  hasImage
+                    ? 'text-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.7)] focus-visible:ring-white'
+                    : 'text-slate-700 focus-visible:ring-blue-700'
                 }`}
               >
                 {isPausedByUser

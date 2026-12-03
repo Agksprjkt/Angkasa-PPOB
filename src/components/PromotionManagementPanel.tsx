@@ -48,7 +48,7 @@ const placementCopy: Record<PromotionPlacement, {
     panelDescription:
       'Teks berjalan di paling atas beranda. Isi beberapa baris untuk memutar beberapa pesan bergantian.',
     titleLabel: 'Teks pengumuman',
-    titlePlaceholder: 'Promo terbesar tahun ini â€” diskon s.d. 40%',
+    titlePlaceholder: 'Promo terbesar tahun ini — diskon s.d. 40%',
     addLabel: 'Tambah teks',
     emptyText: 'Belum ada running text. Tambahkan teks agar bar pengumuman tampil di beranda.',
     needsImage: false,
@@ -456,7 +456,7 @@ export default function PromotionManagementPanel({
             {placement === 'marquee'
               ? 'Satu baris teks per pengumuman. Isi beberapa pengumuman untuk memutar pesan bergantian; tautan boleh dikosongkan.'
               : placement === 'popup'
-                ? 'Gunakan gambar vertikal (mis. 1080 Ã— 1350 px). Popup muncul sekali per sesi pengunjung.'
+                ? 'Gunakan gambar vertikal (mis. 1080 × 1350 px). Popup muncul sekali per sesi pengunjung.'
                 : 'Gambar boleh dikosongkan. Tautan tujuan gunakan path internal seperti /checkout/game/FREE%20FIRE atau anchor #product-catalog.'}
           </p>
           {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
@@ -571,8 +571,8 @@ export default function PromotionManagementPanel({
                     </div>
                     <p className="text-xs text-slate-500">
                       {placement === 'popup'
-                        ? 'PNG, JPG, atau WebP, maksimal 5 MB. Gunakan gambar vertikal 1080 Ã— 1350 px.'
-                        : 'PNG, JPG, atau WebP, maksimal 5 MB. Gunakan 1080 Ã— 424 px (rasio 2.55:1); bagian atas/bawah gambar terpotong bila rasionya berbeda.'}
+                        ? 'PNG, JPG, atau WebP, maksimal 5 MB. Gunakan gambar vertikal 1080 × 1350 px.'
+                        : 'PNG, JPG, atau WebP, maksimal 5 MB. Gunakan 1080 × 424 px (rasio 2.55:1); bagian atas/bawah gambar terpotong bila rasionya berbeda.'}
                     </p>
                   </div>
                 )}
@@ -650,7 +650,7 @@ export default function PromotionManagementPanel({
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={isSaving}>
-                  {isSaving ? 'Menyimpanâ€¦' : editingId ? 'Simpan perubahan' : copy.addLabel}
+                  {isSaving ? 'Menyimpan…' : editingId ? 'Simpan perubahan' : copy.addLabel}
                 </Button>
                 <Button
                   type="button"
@@ -667,7 +667,7 @@ export default function PromotionManagementPanel({
       )}
 
       {isLoading ? (
-        <LoadingState message={`Memuat ${copy.panelTitle.toLowerCase()}â€¦`} />
+        <LoadingState message={`Memuat ${copy.panelTitle.toLowerCase()}…`} />
       ) : banners.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
@@ -712,13 +712,13 @@ export default function PromotionManagementPanel({
                   {(banner.startsAt || banner.endsAt) && (
                     <p>
                       Jadwal: {banner.startsAt ? new Date(banner.startsAt).toLocaleString('id-ID') : 'segera'}
-                      {' â€“ '}
+                      {' – '}
                       {banner.endsAt ? new Date(banner.endsAt).toLocaleString('id-ID') : 'tanpa batas'}
                     </p>
                   )}
                 </div>
                 {busyId === banner.id && (
-                  <p role="status" className="text-xs text-slate-500">Memproses bannerâ€¦</p>
+                  <p role="status" className="text-xs text-slate-500">Memproses banner…</p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" size="sm" variant="outline" onClick={() => openEditForm(banner)}>

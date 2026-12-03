@@ -14,6 +14,8 @@ const textLimits = {
   tagline: 160,
   description: 2000,
   supportPhone: 40,
+  contactEmail: 254,
+  businessAddress: 300,
   seoTitle: 70,
   seoDescription: 320,
   ogTitle: 100,
@@ -85,6 +87,13 @@ export async function PUT(request: NextRequest) {
   }
   if ('supportPhone' in updates && updates.supportPhone && !/^[+\d() .-]{6,40}$/.test(updates.supportPhone)) {
     return NextResponse.json({ error: 'INVALID_SUPPORT_PHONE' }, { status: 400 });
+  }
+  if (
+    'contactEmail' in updates &&
+    updates.contactEmail &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.contactEmail)
+  ) {
+    return NextResponse.json({ error: 'INVALID_CONTACT_EMAIL' }, { status: 400 });
   }
 
   // Every contact row must resolve to a real link; one invalid row rejects the

@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { Mail, MapPin } from 'lucide-react';
 import SocialIcon from '@/components/ui/social-icon';
 import StoreLogo from '@/components/StoreLogo';
-import { buildWhatsAppMessageUrl } from '@/lib/contact-message';
 import type { NormalizedSocialLink } from '@/lib/social-links';
 
 // Published on <html> so the mobile bottom nav can hide itself without either
@@ -26,7 +26,6 @@ const linkGroups = [
     title: 'Bantuan',
     links: [
       { href: '/bantuan', label: 'Pusat bantuan' },
-      { href: '/cek-pesanan', label: 'Lacak transaksi' },
       { href: '/legal/tentang', label: 'Tentang kami' },
     ],
   },
@@ -44,14 +43,17 @@ export default function StoreFooter({
   tagline,
   socialLinks,
   supportPhone = '',
+  contactEmail = '',
+  businessAddress = '',
 }: {
   storeName: string;
   tagline: string;
   socialLinks: NormalizedSocialLink[];
   supportPhone?: string;
+  contactEmail?: string;
+  businessAddress?: string;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const [contactValue, setContactValue] = useState('');
 
   useEffect(() => {
     const element = ref.current;
@@ -76,25 +78,13 @@ export default function StoreFooter({
   const contactTarget = whatsapp?.value ?? supportPhone;
   const waDigits = contactTarget.replace(/\D/g, '').replace(/^0/, '62');
 
-  // The quick-contact box opens WhatsApp with the typed value already included,
-  // so no subscription backend is needed and the message still reaches an admin.
-  const startConversation = () => {
-    if (!contactTarget) return;
-    const value = contactValue.trim();
-    const message = value
-      ? `Halo ${storeName}, saya ingin dihubungi di ${value}.`
-      : `Halo ${storeName}, saya ingin bertanya.`;
-    const url = buildWhatsAppMessageUrl(contactTarget, message);
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
   return (
     <footer
       ref={ref}
-      className="mt-10 bg-slate-950 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-10 text-slate-300 lg:pb-10"
+      className="mt-10 border-t border-blue-400/20 bg-gradient-to-b from-fintech-primary via-fintech-dark to-slate-950 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-10 text-slate-300 sm:pb-10 sm:pt-12"
     >
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <div className="grid gap-9 md:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,2fr)]">
+        <div className="grid gap-8 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)]">
           <div className="min-w-0">
             <Link href="/" className="inline-flex items-center gap-2">
               <StoreLogo
@@ -107,23 +97,8 @@ export default function StoreFooter({
               {tagline || 'Pulsa, paket data, token listrik, dan top up game dalam satu tempat.'}
             </p>
 
-            <div className="mt-5 space-y-2 text-xs">
-              {waDigits && (
-                <a
-                  href={`https://wa.me/${waDigits}`}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="flex items-center gap-2 text-slate-300 transition-colors hover:text-white"
-                >
-                  <SocialIcon type="whatsapp" className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="font-medium">{contactTarget}</span>
-                </a>
-              )}
-              <p className="text-slate-500">Layanan pelanggan setiap hari, 08.00-22.00 WIB.</p>
-            </div>
-
             {socialLinks.length > 0 && (
-              <ul className="mt-5 flex flex-wrap items-center gap-2">
+              <ul className="mt-4 flex flex-wrap items-center gap-2">
                 {socialLinks.map((link, index) => (
                   <li key={`${link.type}:${link.value}:${index}`}>
                     <a
@@ -132,7 +107,7 @@ export default function StoreFooter({
                       rel={link.type === 'email' ? undefined : 'noreferrer noopener'}
                       aria-label={`${link.label} ${storeName}`}
                       title={link.label}
-                      className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-slate-200 transition-colors hover:bg-sky-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                      className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-300/15 bg-blue-950/50 text-blue-100 transition-colors hover:border-blue-300/40 hover:bg-blue-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
                     >
                       <SocialIcon type={link.type} className="h-4 w-4" />
                     </a>
@@ -142,75 +117,72 @@ export default function StoreFooter({
             )}
           </div>
 
-          <div className="grid gap-8 sm:grid-cols-3">
-            {linkGroups.map((group) => (
-              <nav key={group.title} aria-label={group.title} className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                  {group.title}
+          <address className="not-italic">
+            <p className="border-b border-blue-300/15 pb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-blue-200/75">
+              Hubungi kami
+            </p>
+            <div className="mt-3 space-y-3 text-xs">
+              {waDigits && (
+                <a
+                  href={`https://wa.me/${waDigits}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="flex min-h-9 items-center gap-2 text-slate-300 transition-colors hover:text-white"
+                >
+                  <SocialIcon type="whatsapp" className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span className="font-medium">{contactTarget}</span>
+                </a>
+              )}
+              {contactEmail && (
+                <a
+                  href={`mailto:${contactEmail}`}
+                  className="flex min-h-9 items-center gap-2 text-slate-300 transition-colors hover:text-white"
+                >
+                  <Mail className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
+                  <span className="break-all">{contactEmail}</span>
+                </a>
+              )}
+              {businessAddress && (
+                <p className="flex items-start gap-2 leading-relaxed text-slate-400">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
+                  <span className="whitespace-pre-line">{businessAddress}</span>
                 </p>
-                <ul className="mt-3 space-y-2 text-xs">
-                  {group.links.map((link) => (
-                    <li key={`${group.title}:${link.href}:${link.label}`}>
-                      <Link
-                        href={link.href}
-                        className="text-slate-400 transition-colors hover:text-white"
-                      >
-                        {link.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-9 rounded-xl border border-white/10 bg-white/[0.04] p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-white">Butuh dibantu?</p>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Tinggalkan nomor WhatsApp atau email, admin akan menghubungi Anda.
+              )}
+              <p className="leading-relaxed text-slate-400">
+                Layanan pelanggan<br />
+                Setiap hari, 08.00–22.00 WIB
               </p>
             </div>
-            <div className="flex gap-2 sm:w-80">
-              <label htmlFor="footer-contact" className="sr-only">
-                Nomor WhatsApp atau email
-              </label>
-              <input
-                id="footer-contact"
-                value={contactValue}
-                maxLength={80}
-                onChange={(event) => setContactValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    startConversation();
-                  }
-                }}
-                placeholder={contactTarget ? 'Nomor WhatsApp atau email' : 'Kontak belum diatur'}
-                disabled={!contactTarget}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-3 text-xs text-white placeholder:text-slate-500 focus-visible:border-sky-400 focus-visible:outline-none disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={startConversation}
-                disabled={!contactTarget}
-                className="h-10 shrink-0 rounded-lg bg-white px-4 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-200 disabled:opacity-60"
-              >
-                Kirim
-              </button>
+          </address>
+
+          <nav aria-label="Halaman">
+            <p className="border-b border-blue-300/15 pb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-blue-200/75">
+              Halaman
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 sm:gap-x-4">
+              {linkGroups.map((group) => (
+                <div key={group.title} className="min-w-0">
+                  <p className="text-xs font-medium text-slate-200">{group.title}</p>
+                  <ul className="mt-1 space-y-0.5 text-xs">
+                    {group.links.map((link) => (
+                      <li key={`${group.title}:${link.href}:${link.label}`}>
+                        <Link
+                          href={link.href}
+                          className="inline-flex min-h-8 items-center py-1 text-slate-400 transition-colors hover:text-blue-200"
+                        >
+                          {link.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
-          </div>
+          </nav>
         </div>
 
-        <div className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-white/10 pt-4 text-[11px] text-slate-500 sm:flex-row">
-          <p>
-            © {year} {storeName}. Seluruh hak dilindungi.
-          </p>
-          <Link href="/kontak" className="transition-colors hover:text-slate-300">
-            Halaman kontak lengkap
-          </Link>
+        <div className="mt-8 border-t border-blue-300/15 pt-4 text-center text-[11px] text-slate-400">
+          © {year} {storeName}. Seluruh hak dilindungi.
         </div>
       </div>
     </footer>

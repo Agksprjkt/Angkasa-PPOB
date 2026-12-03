@@ -12,6 +12,8 @@ export const defaultStoreSettings = {
   tagline: '',
   description: '',
   supportPhone: '',
+  contactEmail: '',
+  businessAddress: '',
   logoFile: null,
   iconFile: null,
   faviconFile: null,

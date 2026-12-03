@@ -24,6 +24,8 @@ type StoreSettings = {
   tagline: string;
   description: string;
   supportPhone: string;
+  contactEmail: string;
+  businessAddress: string;
   logoFile: string | null;
   iconFile: string | null;
   faviconFile: string | null;
@@ -80,6 +82,8 @@ const emptySettings: StoreSettings = {
   tagline: '',
   description: '',
   supportPhone: '',
+  contactEmail: '',
+  businessAddress: '',
   logoFile: null,
   iconFile: null,
   faviconFile: null,
@@ -444,6 +448,32 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
                     Dipakai tombol bantuan di halaman pembayaran dan struk.
                   </p>
                 </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="store-contact-email">Email perusahaan</Label>
+                  <Input
+                    id="store-contact-email"
+                    type="email"
+                    maxLength={254}
+                    value={settings.contactEmail}
+                    onChange={(event) => updateSetting('contactEmail', event.target.value)}
+                    placeholder="contoh@perusahaan.id"
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="store-business-address">Alamat perusahaan</Label>
+                  <textarea
+                    id="store-business-address"
+                    rows={2}
+                    maxLength={300}
+                    value={settings.businessAddress}
+                    onChange={(event) => updateSetting('businessAddress', event.target.value)}
+                    placeholder="Masukkan alamat yang ingin ditampilkan kepada pelanggan"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Email dan alamat ini ditampilkan publik di footer beranda.
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-3 rounded-xl border border-slate-200 p-4">
@@ -562,7 +592,16 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
               <div className="flex justify-end border-t border-slate-100 pt-4">
                 <Button
                   type="button"
-                  onClick={() => void save(['storeName', 'tagline', 'description', 'supportPhone'])}
+                  onClick={() =>
+                    void save([
+                      'storeName',
+                      'tagline',
+                      'description',
+                      'supportPhone',
+                      'contactEmail',
+                      'businessAddress',
+                    ])
+                  }
                   disabled={isSaving || isLoading}
                 >
                   {isSaving ? 'Menyimpan…' : 'Simpan Profil Toko'}
