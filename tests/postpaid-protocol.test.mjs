@@ -200,3 +200,34 @@ test('payment confirmation is read from either wrapper', () => {
   );
   assert.equal(readPostpaidPayment({ message: 'no status' }), null);
 });
+
+test('payment confirmation keeps the provider transaction id', () => {
+  assert.deepEqual(
+    readPostpaidPayment({
+      data: {
+        status: 'Sukses',
+        message: 'ok',
+        sn: 'S123',
+        rc: '00',
+        trx_id: 'TRX123456',
+      },
+    }),
+    {
+      status: 'Sukses',
+      message: 'ok',
+      sn: 'S123',
+      rc: '00',
+      trxId: 'TRX123456',
+    },
+  );
+  assert.equal(
+    readPostpaidPayment({
+      data: {
+        status: 'Sukses',
+        message: 'TRXID:TRX123456. REFID:INQ-1. SUKSES',
+        rc: '00',
+      },
+    })?.trxId,
+    'TRX123456',
+  );
+});

@@ -135,6 +135,7 @@ export async function reconcileBalanceOrder(
     responseMessage = response.message;
     responseRc = response.rc ?? '';
     responseSn = response.sn;
+    responseTrxId = response.trxId ?? null;
   } else {
     const result = await checkDigiflazzTransactionStatus(config, {
       buyerSkuCode,

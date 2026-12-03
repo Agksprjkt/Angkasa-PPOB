@@ -612,6 +612,7 @@ export async function createBalanceOrder(
         vendorMessage = payment.message;
         vendorCode = payment.rc ?? payment.status;
         vendorSn = payment.sn;
+        vendorTrxId = payment.trxId ?? null;
       } else if (product.vendor === 'TokoVoucher') {
         const response = await createTokoVoucherTransaction(
           {

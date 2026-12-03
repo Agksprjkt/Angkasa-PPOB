@@ -1,5 +1,6 @@
 // Pure parsing for the two postpaid (pascabayar) providers. Kept free of network
 // and DB imports so the inquiry route and its tests share one definition.
+import { readTrxId } from './digiflazz-protocol.ts';
 
 export type PostpaidLine = { label: string; value: string };
 
@@ -227,16 +228,19 @@ export function readPostpaidPayment(value: unknown): {
   message: string;
   sn: string | null;
   rc: string | null;
+  trxId?: string;
 } | null {
   const root = recordOf(value);
   if (!root) return null;
   const data = recordOf(root.data) ?? root;
   const status = asText(data.status);
   if (!status) return null;
+  const trxId = readTrxId(data);
   return {
     status,
     message: asText(data.message).slice(0, 500),
     sn: asText(data.sn) || null,
     rc: asText(data.rc) || null,
+    ...(trxId ? { trxId } : {}),
   };
 }

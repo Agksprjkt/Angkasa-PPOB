@@ -115,12 +115,18 @@ export function redactVendorResponse(
   vendorResponse: VendorResponseLike,
 ): RedactedVendorResponse | undefined {
   if (!vendorResponse) return undefined;
-  const trxId = typeof vendorResponse.trxId === 'string' ? vendorResponse.trxId.trim() : '';
+  const trxId = typeof vendorResponse.trxId === 'string'
+    ? vendorResponse.trxId.trim()
+    : '';
+  const messageTrxId = /\bTRXID\s*:\s*([A-Za-z0-9._-]+)/i
+    .exec(vendorResponse.message ?? '')?.[1]
+    ?.replace(/[.]+$/, '')
+    .slice(0, 100);
   return {
     code: typeof vendorResponse.code === 'string' ? vendorResponse.code : '',
     message: redactVendorMessage(vendorResponse.message),
     rc: typeof vendorResponse.rc === 'string' ? vendorResponse.rc : '',
     rawTime: typeof vendorResponse.rawTime === 'string' ? vendorResponse.rawTime : '',
-    ...(trxId ? { trxId } : {}),
+    ...((trxId || messageTrxId) ? { trxId: trxId || messageTrxId } : {}),
   };
 }

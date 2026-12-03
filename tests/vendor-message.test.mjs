@@ -72,7 +72,8 @@ test('the buyer view never carries reconciliation or retry history', () => {  co
       adminId: 'admin-1',
     }],
   });
-  assert.deepEqual(Object.keys(redacted ?? {}).sort(), ['code', 'message', 'rawTime', 'rc']);
+  assert.deepEqual(Object.keys(redacted ?? {}).sort(), ['code', 'message', 'rawTime', 'rc', 'trxId']);
+  assert.equal(redacted?.trxId, 'T261202LQBQ002537');
   assert.doesNotMatch(redacted?.message ?? '', /HRG|SALDO|PLNTOKEN/);
 });
 
