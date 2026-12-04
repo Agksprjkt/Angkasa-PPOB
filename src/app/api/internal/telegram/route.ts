@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isInternalJobAuthorized } from '@/lib/server/internal-job-auth';
 import { getTelegramConfig } from '@/lib/server/integration-settings';
+import { fetchTelegram } from '@/lib/server/telegram';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
 
   if (kind === 'message') {
     try {
-      const response = await fetch(`https://api.telegram.org/bot${encodeURIComponent(config.botToken)}/sendMessage`, {
+      const response = await fetchTelegram(`https://api.telegram.org/bot${encodeURIComponent(config.botToken)}/sendMessage`, {
         method: 'POST',
         body,
         signal: AbortSignal.timeout(10_000),
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${encodeURIComponent(config.botToken)}/${endpoint}`, {
+    const response = await fetchTelegram(`https://api.telegram.org/bot${encodeURIComponent(config.botToken)}/${endpoint}`, {
       method: 'POST',
       body,
       signal: AbortSignal.timeout(55_000),

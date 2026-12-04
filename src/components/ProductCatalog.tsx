@@ -151,6 +151,7 @@ export default function ProductCatalog({
   const [productSearch, setProductSearch] = useState(initialSearch);
   const [selectedGameProductGroup, setSelectedGameProductGroup] = useState('Semua');
   const [selectedVariant, setSelectedVariant] = useState('Semua');
+  const [variantFiltersExpanded, setVariantFiltersExpanded] = useState(false);
 
   // Auto-detect Telco Operator from Phone Prefix. The list lives in lib/phone so
   // the checkout warning and the filter pills agree on one source.
@@ -1005,30 +1006,51 @@ export default function ProductCatalog({
               ))}
             </div>
           )}
-          {view === 'provider' && showVariantPills && (
-            <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {[
-                { label: 'Semua', count: variantFilter.options.reduce((sum, o) => sum + o.count, 0) + variantFilter.untyped },
-                ...variantFilter.options.map((option) => ({ label: option.label, count: option.count })),
-              ].map(({ label, count }) => {
-                return (
+          {view === 'provider' && showVariantPills && (() => {
+            const options = [
+              { label: 'Semua', count: variantFilter.options.reduce((sum, option) => sum + option.count, 0) + variantFilter.untyped },
+              ...variantFilter.options.map((option) => ({ label: option.label, count: option.count })),
+            ];
+            const collapsedOptions = options.filter(({ label }) =>
+              label === 'Semua' || label === selectedVariant,
+            );
+            const renderOptions = (items: typeof options) => items.map(({ label, count }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  setSelectedVariant(label);
+                  setVariantFiltersExpanded(false);
+                }}
+                aria-pressed={selectedVariant === label}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  selectedVariant === label
+                    ? 'border-sky-600 bg-sky-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {label} ({count})
+              </button>
+            ));
+            return (
+              <div className="mb-4">
+                <div className="flex flex-wrap gap-2 md:hidden">
+                  {renderOptions(variantFiltersExpanded ? options : collapsedOptions)}
                   <button
-                    key={label}
                     type="button"
-                    onClick={() => setSelectedVariant(label)}
-                    aria-pressed={selectedVariant === label}
-                    className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      selectedVariant === label
-                        ? 'border-sky-600 bg-sky-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
+                    onClick={() => setVariantFiltersExpanded((expanded) => !expanded)}
+                    aria-expanded={variantFiltersExpanded}
+                    className="shrink-0 rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                   >
-                    {label} ({count})
+                    {variantFiltersExpanded ? 'Tutup tipe' : `Lihat semua tipe (${variantFilter.options.length})`}
                   </button>
-                );
-              })}
-            </div>
-          )}
+                </div>
+                <div className="hidden gap-2 overflow-x-auto pb-1 md:flex">
+                  {renderOptions(options)}
+                </div>
+              </div>
+            );
+          })()}
           {view === 'provider' && (
             <div className="relative mb-4">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
