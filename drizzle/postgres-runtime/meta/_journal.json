@@ -134,6 +134,13 @@
       "when": 1796268433894,
       "tag": "0018_redundant_wrecker",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796413200000,
+      "tag": "0019_manual_product_pricing",
+      "breakpoints": true
     }
   ]
 }

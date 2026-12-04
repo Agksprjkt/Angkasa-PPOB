@@ -153,6 +153,10 @@ export const products = pgTable(
     basePrice: bigint('basePrice').notNull(),
     sellPriceUser: bigint('sellPriceUser').notNull(),
     sellPriceAgent: bigint('sellPriceAgent').notNull(),
+    pricingSource: text('pricingSource')
+      .$type<'sync' | 'manual'>()
+      .notNull()
+      .default('sync'),
     compareAtPrice: bigint('compareAtPrice'),
     status: text('status').$type<'active' | 'inactive'>().notNull().default('active'),
     vendor: text('vendor').$type<ProductVendor>().notNull(),

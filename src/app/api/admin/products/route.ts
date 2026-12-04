@@ -337,6 +337,14 @@ export async function PATCH(request: NextRequest) {
       .set({
         ...normalizedUpdates,
         ...variantUpdate,
+        ...(
+          (('sellPriceUser' in normalizedUpdates &&
+            normalizedUpdates.sellPriceUser !== existing.sellPriceUser) ||
+            ('sellPriceAgent' in normalizedUpdates &&
+              normalizedUpdates.sellPriceAgent !== existing.sellPriceAgent))
+            ? { pricingSource: 'manual' as const }
+            : {}
+        ),
         // A manual status change must outrank the automatic outage switch.
         ...(updates.status === 'active' || updates.status === 'inactive'
           ? adminStatusUpdate(updates.status)

@@ -47,8 +47,7 @@ function clamp(value: string) {
 }
 
 // Variants only make sense where one brand is split into series. Pulsa, PLN and
-// e-wallet products are a single flat list per provider. Game already has its own
-// Promo/Membership/Lainnya pills, so a variant row there would duplicate them.
+// e-wallet products are a single flat list per provider.
 const VARIANT_CATEGORIES = new Set<ProductCategory>(['data', 'voucher']);
 
 export function supportsVariantPills(category: ProductCategory) {
@@ -82,14 +81,13 @@ export function resolveVariant(input: {
 
 // Rows synced before a keyword existed still carry a null variant, so the
 // storefront resolves one on read. A stored value always wins: it may be an
-// admin override (variantSource "manual"). Game rows can still carry a variant
-// from an older sync, so the category gate applies to stored values too.
+// admin override (variantSource "manual"). Category filtering belongs to the
+// storefront's supportsVariantPills gate, not to this storage resolver.
 export function resolveStoredVariant(product: {
   variant?: string | null;
   name: string;
   category: ProductCategory;
 }): string | null {
-  if (!VARIANT_CATEGORIES.has(product.category)) return null;
   const stored = product.variant?.trim();
   if (stored) return stored;
   return resolveVariant({

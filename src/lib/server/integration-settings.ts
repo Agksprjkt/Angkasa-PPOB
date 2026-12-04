@@ -16,6 +16,8 @@ const settingNames = [
   'openwaApiUrl',
   'openwaApiKey',
   'openwaSessionId',
+  'telegramBotToken',
+  'telegramChatId',
   'digiflazzUsername',
   'digiflazzApiKey',
   'digiflazzMode',
@@ -82,6 +84,8 @@ export const integrationSettingEnvironmentNames: Record<
   openwaApiUrl: 'OPENWA_API_URL',
   openwaApiKey: 'OPENWA_API_KEY',
   openwaSessionId: 'OPENWA_SESSION_ID',
+  telegramBotToken: null,
+  telegramChatId: null,
   digiflazzUsername: 'DIGIFLAZZ_USERNAME',
   digiflazzApiKey: 'DIGIFLAZZ_API_KEY',
   digiflazzMode: 'DIGIFLAZZ_MODE',
@@ -503,6 +507,14 @@ export async function getWhatsAppConfig() {
     openwaApiUrl: values.openwaApiUrl,
     openwaApiKey: values.openwaApiKey,
     openwaSessionId: values.openwaSessionId,
+  };
+}
+
+export async function getTelegramConfig() {
+  const { values } = await getIntegrationConfig();
+  return {
+    botToken: values.telegramBotToken,
+    chatId: values.telegramChatId,
   };
 }
 

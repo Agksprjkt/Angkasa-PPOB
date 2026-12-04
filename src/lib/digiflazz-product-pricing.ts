@@ -2,6 +2,7 @@ type ExistingProductPrices = {
   basePrice: number;
   sellPriceUser: number;
   sellPriceAgent: number;
+  pricingSource?: 'sync' | 'manual';
 };
 
 type ProviderPricing = {
@@ -20,12 +21,13 @@ export function calculateDigiflazzSellPrices(
   existing: ExistingProductPrices | undefined,
   pricing: ProviderPricing | undefined,
 ) {
-  const userMarkup = pricing
+  const manualPrices = existing?.pricingSource === 'manual';
+  const userMarkup = pricing && !manualPrices
     ? calculateMarkup(pricing.pricingType, pricing.pricingValue, basePrice)
     : existing
       ? Math.max(0, existing.sellPriceUser - existing.basePrice)
       : 0;
-  const memberMarkup = pricing
+  const memberMarkup = pricing && !manualPrices
     ? calculateMarkup(
         pricing.memberPricingType ?? pricing.pricingType,
         pricing.memberPricingValue ?? pricing.pricingValue,

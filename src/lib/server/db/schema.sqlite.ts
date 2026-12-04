@@ -127,6 +127,10 @@ export const products = sqliteTable(
     basePrice: integer('basePrice').notNull(),
     sellPriceUser: integer('sellPriceUser').notNull(),
     sellPriceAgent: integer('sellPriceAgent').notNull(),
+    pricingSource: text('pricingSource')
+      .$type<'sync' | 'manual'>()
+      .notNull()
+      .default('sync'),
     compareAtPrice: integer('compareAtPrice'),
     status: text('status').$type<'active' | 'inactive'>().notNull().default('active'),
     vendor: text('vendor').$type<ProductVendor>().notNull(),

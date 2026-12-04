@@ -177,6 +177,7 @@ export async function PUT(request: NextRequest) {
             .set({
               sellPriceUser: product.basePrice + markup,
               sellPriceAgent: product.basePrice + memberMarkup,
+              pricingSource: 'sync',
               updatedAt: new Date(),
             })
             .where(eq(products.id, product.id));

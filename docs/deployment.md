@@ -400,21 +400,16 @@ Telegram, and keeps the seven most recent local copies. It resolves the real
 volume name through `docker compose config`, so it works regardless of the
 Compose project name.
 
-The maintenance scripts share one Telegram client (`scripts/telegram.sh`) and read
-their credentials from a file outside the repository. Create the bot with
-`@BotFather`, send it a message, then read the chat id from
-`https://api.telegram.org/bot<token>/getUpdates`:
+The maintenance scripts share one Telegram configuration with the dashboard.
+Create the bot with `@BotFather`, send it a message, then read the chat id from
+`https://api.telegram.org/bot<token>/getUpdates`. In Admin > Pengaturan Integrasi,
+save the bot token and chat id under **Telegram gangguan produk**. Values are
+encrypted in `integration_settings`; VPS scripts call the internal app endpoint,
+which decrypts and sends without exposing the token to host processes.
 
-```sh
-sudo install -d -m 700 /opt/ppob/secrets
-sudo tee /opt/ppob/secrets/backup.env >/dev/null <<'EOF'
-TELEGRAM_BOT_TOKEN=123456:replace-me
-TELEGRAM_CHAT_ID=123456789
-TELEGRAM_RETENTION=30
-EOF
-sudo chown "$USER":"$USER" /opt/ppob/secrets/backup.env
-chmod 600 /opt/ppob/secrets/backup.env
-```
+The cron still needs `PAYMENT_RECONCILER_SECRET` from the protected `/opt/ppob/.env`
+to authenticate to the app. Do not put the Telegram token in a VPS secret file,
+crontab, or environment variable.
 
 Install the three scripts and schedule them. `17:00` UTC is `00:00` WIB; the
 recap runs at `23:00` WIB so it arrives before the backup:

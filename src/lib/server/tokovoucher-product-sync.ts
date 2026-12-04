@@ -12,6 +12,8 @@ import { tokoVoucherCategory } from '@/lib/tokovoucher-category';
 import { resolveVariant } from '@/lib/product-variant';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
+import { sendTelegramMessage } from '@/lib/server/telegram';
+import { buildProductOutageMessage } from '@/lib/telegram-outage-message';
 import {
   productProviderSettings,
   products as productTable,
@@ -67,6 +69,8 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
     ]),
   );
 
+  const outageAlerts: { name: string; vendorCode: string; reason: string }[] = [];
+  const availableVendorCodes: string[] = [];
   const synced = new Map<string, typeof productTable.$inferInsert>();
   let skipped = 0;
 
@@ -89,6 +93,7 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
           basePrice: existing.basePrice,
           sellPriceUser: existing.sellPriceUser,
           sellPriceAgent: existing.sellPriceAgent,
+          pricingSource: existing.pricingSource,
         }
         : undefined,
       pricing,
@@ -104,9 +109,17 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
 
     // A new product always lands inactive: syncing must never publish a product
     // to the storefront on its own. An admin turns it on deliberately.
+    if (source.active) availableVendorCodes.push(source.code);
     const productStatus = source.active
       ? existing?.status ?? 'inactive'
       : 'inactive';
+    if (!source.active && existing?.status === 'active') {
+      outageAlerts.push({
+        name: source.name,
+        vendorCode: source.code,
+        reason: 'Ditutup penyedia (katalog TokoVoucher)',
+      });
+    }
     synced.set(source.code, {
       id: existing?.id ?? randomUUID(),
       vendorCode: source.code,
@@ -117,6 +130,7 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
       variantSource: existing?.variantSource === 'manual' ? 'manual' : 'sync',
       description: source.description,
       basePrice: source.price,
+      pricingSource: existing?.pricingSource ?? 'sync',
       ...sellPrices,
       compareAtPrice: existing?.compareAtPrice ?? null,
       status: productStatus,
@@ -156,17 +170,21 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
 
   // Same two-step as Digiflazz: only a product that was live and is now reported
   // down counts as an outage, and only system disables are revived automatically.
-  await reviveProductsAvailableAtVendor(
-    'TokoVoucher',
-    rows.filter((row) => row.status === 'active').map((row) => row.vendorCode),
-  );
-  await disableProductsByVendorCodes(
+  await reviveProductsAvailableAtVendor('TokoVoucher', availableVendorCodes);
+  const disabledCount = await disableProductsByVendorCodes(
     'TokoVoucher',
     rows
       .filter((row) => row.status === 'inactive' && existingProducts.get(row.vendorCode)?.status === 'active')
       .map((row) => row.vendorCode),
     'Ditutup penyedia (katalog TokoVoucher)',
   );
+  if (disabledCount && outageAlerts.length) {
+    try {
+      await sendTelegramMessage(buildProductOutageMessage('TokoVoucher', outageAlerts));
+    } catch (error) {
+      console.error('[TOKOVOUCHER_OUTAGE_TELEGRAM_FAILED]', error);
+    }
+  }
 
   const created = rows.filter((product) => !existingProducts.has(product.vendorCode)).length;
   return {

@@ -67,6 +67,12 @@ function snapshotResponse(
       openwaSessionIdSource: sources.openwaSessionId,
       openwaSessionIdEditable: sources.openwaSessionId !== 'environment',
     },
+    telegram: {
+      botToken: status('telegramBotToken'),
+      chatId: values.telegramChatId ?? '',
+      chatIdSource: sources.telegramChatId,
+      chatIdEditable: sources.telegramChatId !== 'environment',
+    },
     digiflazz: {
       username: values.digiflazzUsername ?? '',
       usernameSource: sources.digiflazzUsername,

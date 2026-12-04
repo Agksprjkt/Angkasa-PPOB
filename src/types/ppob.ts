@@ -43,6 +43,7 @@ export interface Product {
   basePrice: number; // Modal vendor Digiflazz
   sellPriceUser: number; // Harga jual umum
   sellPriceAgent: number; // Harga jual khusus agen
+  pricingSource?: 'sync' | 'manual';
   compareAtPrice?: number | null;
   flashSaleOfferId?: string | null;
   flashSalePrice?: number | null;

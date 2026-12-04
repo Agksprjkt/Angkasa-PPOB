@@ -31,7 +31,7 @@ import {
   type VendorStatus,
 } from '@/lib/vendor-registry';
 
-type IntegrationSection = 'whatsapp' | 'digiflazz' | 'tokovoucher' | 'qrisly';
+type IntegrationSection = 'whatsapp' | 'telegram' | 'digiflazz' | 'tokovoucher' | 'qrisly';
 
 type SettingStatus = {
   configured: boolean;
@@ -72,6 +72,12 @@ type SettingsSnapshot = {
     openwaSessionId: string;
     openwaSessionIdSource: SettingStatus['source'];
     openwaSessionIdEditable: boolean;
+  };
+  telegram: {
+    botToken: SettingStatus;
+    chatId: string;
+    chatIdSource: SettingStatus['source'];
+    chatIdEditable: boolean;
   };
   digiflazz: {
     username: string;
@@ -180,6 +186,7 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
     'openwaApiKey',
     'openwaSessionId',
   ],
+  telegram: ['telegramBotToken', 'telegramChatId'],
   digiflazz: [
     'digiflazzUsername',
     'digiflazzApiKey',
@@ -414,6 +421,8 @@ export default function IntegrationSettingsPanel({
   const [openwaApiUrl, setOpenwaApiUrl] = useState('');
   const [openwaApiKey, setOpenwaApiKey] = useState('');
   const [openwaSessionId, setOpenwaSessionId] = useState('');
+  const [telegramBotToken, setTelegramBotToken] = useState('');
+  const [telegramChatId, setTelegramChatId] = useState('');
   const [digiflazzUsername, setDigiflazzUsername] = useState('');
   const [digiflazzApiKey, setDigiflazzApiKey] = useState('');
   const [digiflazzMode, setDigiflazzMode] = useState('sandbox');
@@ -491,6 +500,7 @@ export default function IntegrationSettingsPanel({
         setProvider(body.whatsapp.provider || 'fonnte');
         setOpenwaApiUrl(body.whatsapp.openwaApiUrl);
         setOpenwaSessionId(body.whatsapp.openwaSessionId);
+        setTelegramChatId(body.telegram.chatId);
         setDigiflazzUsername(body.digiflazz.username);
         setDigiflazzMode(body.digiflazz.mode || 'sandbox');
         setEnableRealTransactions(body.digiflazz.enableRealTransactions);
@@ -707,6 +717,9 @@ export default function IntegrationSettingsPanel({
           values.openwaSessionId = openwaSessionId;
         }
       }
+    } else if (section === 'telegram') {
+      if (telegramBotToken) values.telegramBotToken = telegramBotToken;
+      values.telegramChatId = telegramChatId;
     } else if (section === 'digiflazz') {
       if (snapshot.digiflazz.usernameEditable) {
         values.digiflazzUsername = digiflazzUsername;
@@ -786,6 +799,8 @@ export default function IntegrationSettingsPanel({
       if (section === 'whatsapp') {
         setFonnteToken('');
         setOpenwaApiKey('');
+      } else if (section === 'telegram') {
+        setTelegramBotToken('');
       } else if (section === 'digiflazz') {
         setDigiflazzApiKey('');
         setDigiflazzWebhookSecret('');
@@ -798,7 +813,9 @@ export default function IntegrationSettingsPanel({
       }
       const sectionLabel = section === 'whatsapp'
         ? 'WhatsApp OTP'
-        : section === 'digiflazz'
+        : section === 'telegram'
+          ? 'Telegram'
+          : section === 'digiflazz'
           ? 'Digiflazz'
           : section === 'tokovoucher'
             ? 'TokoVoucher'
@@ -1283,6 +1300,37 @@ export default function IntegrationSettingsPanel({
                 {savingSections.includes('whatsapp') ? 'Menyimpan…' : 'Simpan WhatsApp OTP'}
               </Button>
             </div>
+          </form>
+        </details>
+      </Card>
+
+      <Card>
+        <details className="group">
+          <IntegrationSummary
+            title="Telegram gangguan produk"
+            status={vendorStatus({ enabled: true, configured: snapshot.telegram.botToken.configured && Boolean(snapshot.telegram.chatId.trim()) })}
+          />
+          <form onSubmit={handleSave('telegram')} className="space-y-5 border-t border-slate-200 p-5">
+            <p className="text-sm text-slate-500">Kirim peringatan saat sync menemukan produk aktif yang ditutup seller. Token bot disimpan terenkripsi.</p>
+            <SecretField
+              id="telegram-bot-token"
+              label="Telegram bot token"
+              status={snapshot.telegram.botToken}
+              value={telegramBotToken}
+              onChange={setTelegramBotToken}
+              clear={clearSettings.includes('telegramBotToken')}
+              onClearChange={(checked) => toggleClear('telegramBotToken', checked)}
+            />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="telegram-chat-id">Chat ID</Label>
+                <span className="text-xs text-slate-500">{sourceText(snapshot.telegram.chatIdSource)}</span>
+              </div>
+              <Input id="telegram-chat-id" value={telegramChatId} onChange={(event) => setTelegramChatId(event.target.value)} disabled={!snapshot.telegram.chatIdEditable} maxLength={200} />
+            </div>
+            <Button type="submit" disabled={savingSections.includes('telegram')}>
+              {savingSections.includes('telegram') ? 'Menyimpan…' : 'Simpan Telegram'}
+            </Button>
           </form>
         </details>
       </Card>

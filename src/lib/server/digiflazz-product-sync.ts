@@ -29,6 +29,8 @@ import {
   reviveProductsAvailableAtVendor,
 } from '@/lib/server/product-health';
 import { isVendorOutage } from '@/lib/product-health';
+import { sendTelegramMessage } from '@/lib/server/telegram';
+import { buildProductOutageMessage } from '@/lib/telegram-outage-message';
 import type { ProductCategory } from '@/types/ppob';
 
 const syncLockKey = 'ppob:lock:digiflazz-product-sync';
@@ -97,6 +99,8 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
       setting,
     ]),
   );
+  const outageAlerts: { name: string; vendorCode: string; reason: string }[] = [];
+  const availableVendorCodes: string[] = [];
   const synced = new Map<string, {
     id: string;
     vendorCode: string;
@@ -107,6 +111,7 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
     variantSource: 'manual' | 'sync';
     description: string;
     basePrice: number;
+    pricingSource: 'sync' | 'manual';
     sellPriceUser: number;
     sellPriceAgent: number;
     compareAtPrice: number | null;
@@ -161,7 +166,15 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
         category,
       });
     const vendorAvailable = !sourceLooksDown(source);
+    if (vendorAvailable) availableVendorCodes.push(vendorCode);
     const productStatus = vendorAvailable ? existing?.status ?? 'inactive' : 'inactive';
+    if (!vendorAvailable && existing?.status === 'active') {
+      outageAlerts.push({
+        name: name.trim(),
+        vendorCode,
+        reason: 'Ditutup penyedia (price list Digiflazz)',
+      });
+    }
     const description = typeof source.desc === 'string' ? source.desc.slice(0, 1000) : '';
 
     synced.set(vendorCode, {
@@ -174,6 +187,7 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
       variantSource: existing?.variantSource === 'manual' ? 'manual' : 'sync',
       description,
       basePrice,
+      pricingSource: existing?.pricingSource ?? 'sync',
       ...sellPrices,
       compareAtPrice: existing?.compareAtPrice ?? null,
       status: productStatus,
@@ -212,23 +226,25 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
     }
   });
 
-  // Revival is a separate statement: the upsert above cannot tell "the vendor is
-  // healthy again" apart from "an admin turned this on", and only the system's own
-  // disables may be undone automatically.
-  await reviveProductsAvailableAtVendor(
-    'Digiflazz',
-    rows.filter((row) => row.status === 'active').map((row) => row.vendorCode),
-  );
+  // Revival only considers availability from the vendor, never the app's disabled status.
+  await reviveProductsAvailableAtVendor('Digiflazz', availableVendorCodes);
   // Only a product that was live and is now reported down counts as an outage.
   // A brand-new row also lands inactive, and marking that as a system disable
   // would make the next sync publish it without an admin.
-  await disableProductsByVendorCodes(
+  const disabledCount = await disableProductsByVendorCodes(
     'Digiflazz',
     rows
       .filter((row) => row.status === 'inactive' && existingProducts.get(row.vendorCode)?.status === 'active')
       .map((row) => row.vendorCode),
     'Ditutup penyedia (price list Digiflazz)',
   );
+  if (disabledCount && outageAlerts.length) {
+    try {
+      await sendTelegramMessage(buildProductOutageMessage('Digiflazz', outageAlerts));
+    } catch (error) {
+      console.error('[DIGIFLAZZ_OUTAGE_TELEGRAM_FAILED]', error);
+    }
+  }
 
   const created = rows.filter((product) => !existingProducts.has(product.vendorCode)).length;
   return {

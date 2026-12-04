@@ -110,11 +110,12 @@ test('only categories with a variant row expose the pills', () => {
   assert.equal(supportsVariantPills('game'), false);
 });
 
-test('a manual game variant never reaches the storefront pills', () => {
+test('stored game variants remain available to admin custom type fields', () => {
   assert.equal(
     resolveStoredVariant({ variant: 'Free Fire ID Fast', name: 'Free Fire 5 Diamond', category: 'game' }),
-    null,
+    'Free Fire ID Fast',
   );
+  assert.equal(supportsVariantPills('game'), false);
 });
 
 test('a stored variant always wins over the name keyword', () => {
