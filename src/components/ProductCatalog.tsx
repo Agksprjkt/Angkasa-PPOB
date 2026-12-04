@@ -22,6 +22,7 @@ import { detectMobileOperator } from '@/lib/phone';
 import { resolveStoredVariant, supportsVariantPills } from '@/lib/product-variant';
 import { getGameProductGroup, buildGameProductGroups } from '@/lib/game-product-group';
 import { sortStorefrontProducts } from '@/lib/storefront-product-order';
+import { discountPercent } from '@/lib/product-pricing';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
 import ProviderCard from '@/components/ProviderCard';
 import {
@@ -1083,6 +1084,7 @@ export default function ProductCatalog({
                 const userPrice = product.sellPriceUser;
                 const memberPrice = product.sellPriceAgent ?? userPrice;
                 const activePrice = role === 'agent' ? memberPrice : userPrice;
+                const discount = discountPercent(activePrice, product.compareAtPrice);
                 const Icon = categoryIcons[product.category];
                 const requiresZone = product.category === 'game' &&
                   gameRequiresServerZone(product.operator);
@@ -1096,7 +1098,7 @@ export default function ProductCatalog({
                     disabled={!isTargetReady || (product.category === 'game' && !validGameInput)}
                     aria-label={`Pilih ${product.name}${
                       product.promoBadge?.trim() ? `, badge ${product.promoBadge.trim()}` : ''
-                    }, ${activePrice.toLocaleString('id-ID')} rupiah`}
+                    }${discount ? `, diskon ${discount} persen` : ''}, ${activePrice.toLocaleString('id-ID')} rupiah`}
                     onClick={() => {
                       let dest = destinationNumber;
                       let cust: string | undefined;
@@ -1131,12 +1133,19 @@ export default function ProductCatalog({
                     }}
                     className="storefront-interactive liquid-product-card group flex min-h-28 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white/60 p-3 text-left transition-all hover:border-blue-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55 sm:p-3.5"
                   >
-                    {product.promoBadge?.trim() && (
-                      <span
-                        className="mb-2 inline-flex w-fit rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-800"
-                      >
-                        {product.promoBadge.trim()}
-                      </span>
+                    {(discount || product.promoBadge?.trim()) && (
+                      <div className="mb-2 flex min-w-0 items-start justify-between gap-1.5">
+                        {product.promoBadge?.trim() ? (
+                          <span className="inline-flex min-w-0 truncate rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-800">
+                            {product.promoBadge.trim()}
+                          </span>
+                        ) : <span />}
+                        {discount && (
+                          <span className="shrink-0 rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-sm">
+                            -{discount}%
+                          </span>
+                        )}
+                      </div>
                     )}
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg text-slate-500">
