@@ -29,7 +29,6 @@ import { useRouter } from 'next/navigation';
 import { useTheme } from '@/lib/theme';
 import { markFailedSeen, useUnseenFailedCount } from '@/lib/notification-seen';
 import type { BeforeInstallPromptEvent } from '@/types/pwa';
-import { DEFAULT_STORE_NAME } from '@/lib/store-branding';
 import StoreLogo from '@/components/StoreLogo';
 
 interface HeaderProps {
@@ -54,11 +53,6 @@ interface HeaderProps {
   pwaInstallPrompt?: BeforeInstallPromptEvent | null;
   onInstallPwa?: () => void;
 }
-
-type StoreIdentity = {
-  storeName: string;
-  logoUrl: string | null;
-};
 
 function getInitials(name: string) {
   return name
@@ -99,7 +93,6 @@ export default function Header({
   const [isNotificationsExpanded, setIsNotificationsExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
-  const [storeIdentity, setStoreIdentity] = useState<StoreIdentity | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -155,28 +148,6 @@ export default function Header({
       router.push(backFallback);
     }
   };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch('/api/store-settings', { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
-        const body = await response.json() as Partial<StoreIdentity> & { error?: string };
-        if (!response.ok || typeof body.storeName !== 'string') {
-          throw new Error(body.error ?? 'Identitas toko gagal dimuat.');
-        }
-        setStoreIdentity({
-          storeName: body.storeName,
-          logoUrl: typeof body.logoUrl === 'string' ? body.logoUrl : null,
-        });
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.error('[STORE_IDENTITY_HEADER_LOAD_FAILED]', error);
-          setStoreIdentity({ storeName: DEFAULT_STORE_NAME, logoUrl: null });
-        }
-      });
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     if (!isSearchOpen) return;
@@ -326,19 +297,12 @@ export default function Header({
             aria-label={storeName}
             className="flex min-w-0 items-center"
           >
-            {!storeIdentity ? (
-              <span
-                aria-hidden="true"
-                className="h-7 w-28 animate-pulse rounded-md bg-slate-200 sm:w-36"
-              />
-            ) : (
-              <StoreLogo
-                imageClassName="max-h-9 max-w-[42vw] sm:max-w-56"
-                textClassName={`max-w-[42vw] truncate font-momo-trust text-base font-normal leading-tight sm:max-w-56 sm:text-lg ${
-                  dark ? 'text-white' : 'text-slate-900'
-                }`}
-              />
-            )}
+            <StoreLogo
+              imageClassName="max-h-9 max-w-[42vw] sm:max-w-56"
+              textClassName={`max-w-[42vw] truncate font-momo-trust text-base font-normal leading-tight sm:max-w-56 sm:text-lg ${
+                dark ? 'text-white' : 'text-slate-900'
+              }`}
+            />
           </Link>
         </div>
 

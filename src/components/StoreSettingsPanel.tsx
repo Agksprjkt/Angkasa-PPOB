@@ -176,6 +176,7 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
       }
       setSettings(body.settings);
       if (fields.includes('storeName')) updateStoreName(body.settings.storeName);
+      await refreshStoreIdentity().catch(() => {});
       addToast('Pengaturan tersimpan', 'Perubahan berhasil diterapkan.', 'success');
     } catch (error) {
       addToast(

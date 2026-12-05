@@ -17,6 +17,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { featuredProviderKey, selectFeaturedProviders, type FeaturedSelection } from '@/lib/featured-selection';
 import type { CatalogProduct, FlashSaleOffer, ProductCategory } from '@/types/ppob';
 
 interface FeaturedProvider {
@@ -89,21 +90,20 @@ export default function StorefrontSections() {
   const router = useRouter();
   const [offers, setOffers] = useState<FlashSaleOffer[]>([]);
   const [flashSaleError, setFlashSaleError] = useState('');
-  const [featured, setFeatured] = useState<Array<{ category: ProductCategory; operator: string }>>([]);
-  const [featuredMode, setFeaturedMode] = useState<'auto' | 'manual' | 'semi'>('semi');
+  const [featured, setFeatured] = useState<FeaturedSelection | 'error' | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/featured-products', { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
+      .then(async (response): Promise<FeaturedSelection> => {
         const body = await response.json() as { featured?: unknown; mode?: unknown; error?: string };
-        if (!response.ok || !Array.isArray(body.featured)) {
+        const { mode } = body;
+        if (!response.ok || !Array.isArray(body.featured) ||
+            (mode !== 'auto' && mode !== 'manual' && mode !== 'semi')) {
           throw new Error(body.error ?? 'Produk unggulan gagal dimuat.');
         }
         return {
-          mode: (body.mode === 'auto' || body.mode === 'manual' || body.mode === 'semi'
-            ? body.mode
-            : 'semi') as 'auto' | 'manual' | 'semi',
+          mode,
           rows: body.featured.filter((row): row is { category: ProductCategory; operator: string } =>
             typeof row === 'object' &&
             row !== null &&
@@ -113,22 +113,21 @@ export default function StorefrontSections() {
         };
       })
       .then((result) => {
-        if (controller.signal.aborted) return;
-        setFeaturedMode(result.mode);
-        setFeatured(result.rows);
+        if (!controller.signal.aborted) setFeatured(result);
       })
       .catch(() => {
-        // fallback ke urutan otomatis katalog
+        if (!controller.signal.aborted) setFeatured('error');
       });
     return () => controller.abort();
   }, []);
 
   const featuredProviders = useMemo(() => {
+    if (!featured || featured === 'error' || catalogPending) return [];
     const grouped = new Map<string, FeaturedProvider>();
     products
       .filter((product) => product.status === 'active')
       .forEach((product) => {
-        const key = `${product.category}:${product.operator.trim().toLocaleLowerCase('id-ID')}`;
+        const key = featuredProviderKey(product);
         const price = role === 'agent'
           ? product.sellPriceAgent ?? product.sellPriceUser
           : product.sellPriceUser;
@@ -155,25 +154,9 @@ export default function StorefrontSections() {
         categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category) ||
         b.productCount - a.productCount ||
         a.operator.localeCompare(b.operator, 'id'),
-      )
-      .slice(0, 6);
-    // auto ignores the admin list entirely; manual shows only that list; semi
-    // keeps the admin order and lets the ranking fill the rest.
-    if (featuredMode === 'auto' || featured.length === 0) {
-      return featuredMode === 'manual' ? [] : ranked;
-    }
-    const picked: FeaturedProvider[] = [];
-    for (const row of featured) {
-      const match = all.find((entry) =>
-        entry.category === row.category &&
-        entry.operator.toLocaleLowerCase('id-ID') === row.operator.toLocaleLowerCase('id-ID'),
-      );
-      if (match && !picked.includes(match)) picked.push(match);
-    }
-    if (featuredMode === 'manual') return picked.slice(0, 6);
-    const remaining = ranked.filter((entry) => !picked.includes(entry));
-    return [...picked, ...remaining].slice(0, 6);
-  }, [featured, featuredMode, products, role]);
+    );
+    return selectFeaturedProviders(featured, grouped, ranked);
+  }, [catalogPending, featured, products, role]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -214,7 +197,11 @@ export default function StorefrontSections() {
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby="popular-products-heading" className="space-y-4">
+      <section
+        aria-labelledby="popular-products-heading"
+        hidden={!catalogPending && featured !== 'error' && featured?.mode === 'manual' && featuredProviders.length === 0}
+        className="space-y-4"
+      >
         <div>
           <div className="flex items-center gap-2 text-orange-600">
             <Flame className="h-4 w-4" aria-hidden="true" />
@@ -230,7 +217,9 @@ export default function StorefrontSections() {
           </p>
         </div>
 
-        {catalogPending ? (
+        {featured === 'error' ? (
+          <p role="status" className="text-sm text-slate-500">Produk populer gagal dimuat.</p>
+        ) : catalogPending || !featured ? (
           <div className="grid auto-rows-fr grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <div
@@ -280,9 +269,7 @@ export default function StorefrontSections() {
           </div>
         ) : (
           <div className="liquid-surface rounded-2xl border border-dashed border-white/80 bg-white/45 p-6 text-center text-sm text-slate-500">
-            {featuredMode === 'manual'
-              ? 'Belum ada layanan yang dipilih admin untuk bagian ini.'
-              : 'Produk populer akan tampil setelah layanan aktif tersedia.'}
+            Produk populer akan tampil setelah layanan aktif tersedia.
           </div>
         )}
       </section>

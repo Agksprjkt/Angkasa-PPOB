@@ -27,23 +27,20 @@ export const defaultStoreSettings = {
 
 export async function getStoreSettings() {
   const db = getDatabase();
-  await db
-    .insert(storeSettings)
-    .values(defaultStoreSettings)
+  const read = () => db.select().from(storeSettings)
+    .where(eq(storeSettings.id, defaultStoreSettings.id)).limit(1);
+  const [existing] = await read();
+  if (existing) return existing;
+  await db.insert(storeSettings).values(defaultStoreSettings)
     .onConflictDoNothing({ target: storeSettings.id });
-  const [settings] = await db
-    .select()
-    .from(storeSettings)
-    .where(eq(storeSettings.id, defaultStoreSettings.id))
-    .limit(1);
+  const [settings] = await read();
   if (!settings) throw new Error('STORE_SETTINGS_UNAVAILABLE');
   return settings;
 }
 
 // Public contact links, with the legacy supportPhone promoted to a WhatsApp entry
 // when no explicit contacts exist yet.
-export async function getStoreSocialLinks() {
-  const settings = await getStoreSettings();
+export function getStoreSocialLinks(settings: Pick<typeof storeSettings.$inferSelect, 'socialLinks' | 'supportPhone'>) {
   let parsed: unknown = [];
   try {
     parsed = JSON.parse(settings.socialLinks || '[]');

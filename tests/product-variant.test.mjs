@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { resolveStoredVariant, resolveVariant, supportsVariantPills } from '../src/lib/product-variant.ts';
+import { fitProductTypeOptions, resolveStoredVariant, resolveVariant } from '../src/lib/product-variant.ts';
 import { getGameProductGroup, buildGameProductGroups } from '../src/lib/game-product-group.ts';
 
 test('game pills only list groups that hold a product', () => {
@@ -104,10 +104,11 @@ test('leaves flat categories without a type', () => {
   }
 });
 
-test('only categories with a variant row expose the pills', () => {
-  assert.equal(supportsVariantPills('data'), true);
-  assert.equal(supportsVariantPills('voucher'), true);
-  assert.equal(supportsVariantPills('game'), false);
+test('type chips only reserve space for disclosure when options overflow', () => {
+  assert.deepEqual(fitProductTypeOptions([70, 90], 168, 8, 130, 0), [0, 1]);
+  assert.deepEqual(fitProductTypeOptions([60, 60, 60, 60, 60], 334, 8, 130, 0), [0, 1, 2, 3, 4]);
+  assert.deepEqual(fitProductTypeOptions([60, 200, 60, 60, 60], 334, 8, 130, 0), [0, 2, 3]);
+  assert.deepEqual(fitProductTypeOptions([60, 60, 60, 60, 120], 334, 8, 130, 4), [0, 4]);
 });
 
 test('stored game variants remain available to admin custom type fields', () => {
@@ -115,7 +116,7 @@ test('stored game variants remain available to admin custom type fields', () => 
     resolveStoredVariant({ variant: 'Free Fire ID Fast', name: 'Free Fire 5 Diamond', category: 'game' }),
     'Free Fire ID Fast',
   );
-  assert.equal(supportsVariantPills('game'), false);
+  assert.equal(resolveStoredVariant({ variant: 'Reguler', name: 'Pulsa 10.000', category: 'pulsa' }), 'Reguler');
 });
 
 test('a stored variant always wins over the name keyword', () => {

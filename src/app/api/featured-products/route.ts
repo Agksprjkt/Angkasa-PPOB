@@ -25,7 +25,7 @@ export async function GET() {
         .orderBy(asc(featuredProducts.sortOrder), asc(featuredProducts.createdAt));
     return NextResponse.json(
       { featured: rows, mode },
-      { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' } },
+      { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
     console.error('[FEATURED_PRODUCTS_GET_FAILED]', error);

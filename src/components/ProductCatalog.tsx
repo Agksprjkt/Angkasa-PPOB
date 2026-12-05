@@ -19,7 +19,8 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { gameRequiresServerZone, normalizeOrderDestination } from '@/lib/order-input-validation';
 import { detectMobileOperator } from '@/lib/phone';
-import { resolveStoredVariant, supportsVariantPills } from '@/lib/product-variant';
+import { resolveStoredVariant } from '@/lib/product-variant';
+import ProductTypeFilters from '@/components/ProductTypeFilters';
 import { getGameProductGroup, buildGameProductGroups } from '@/lib/game-product-group';
 import { sortStorefrontProducts } from '@/lib/storefront-product-order';
 import { discountPercent } from '@/lib/product-pricing';
@@ -151,7 +152,6 @@ export default function ProductCatalog({
   const [productSearch, setProductSearch] = useState(initialSearch);
   const [selectedGameProductGroup, setSelectedGameProductGroup] = useState('Semua');
   const [selectedVariant, setSelectedVariant] = useState('Semua');
-  const [variantFiltersExpanded, setVariantFiltersExpanded] = useState(false);
 
   // Auto-detect Telco Operator from Phone Prefix. The list lives in lib/phone so
   // the checkout warning and the filter pills agree on one source.
@@ -287,9 +287,7 @@ export default function ProductCatalog({
   // list, a keyword in the name, or an admin override. Products without a type
   // stay reachable through "Semua", so one custom type is enough to show the row.
   const variantFilter = useMemo(() => {
-    // Game rows already have the Promo/Membership/Lainnya pills; a second row of
-    // vendor series would duplicate them.
-    if (!supportsVariantPills(activeCategory)) return { options: [], untyped: 0 };
+    if (view !== 'provider' || activeCategory === 'game') return { options: [], untyped: 0 };
     const operator = activeProvider ?? (
       activeCategory === 'ewallet' ? selectedEwallet
         : activeCategory === 'tagihan' ? selectedBillType
@@ -337,6 +335,8 @@ export default function ProductCatalog({
   // no type; otherwise "Semua" and that one pill would say the same thing.
   const showVariantPills = variantFilter.options.length > 1 ||
     (variantFilter.options.length === 1 && variantFilter.untyped > 0);
+  const activeVariant = showVariantPills && variantFilter.options.some(({ label }) => label === selectedVariant)
+    ? selectedVariant : 'Semua';
 
   // Scope for the game pills: active rows of this provider. The pill row itself is
   // built from these rows, so a group nobody sells no longer renders.
@@ -432,9 +432,9 @@ export default function ProductCatalog({
         if (getGameProductGroup(p) !== activeGameProductGroup) return false;
       }
 
-      if (supportsVariantPills(activeCategory) && selectedVariant !== 'Semua') {
+      if (activeVariant !== 'Semua') {
         const variant = resolveStoredVariant(p) ?? '';
-        if (variant.toLowerCase() !== selectedVariant.toLowerCase()) return false;
+        if (variant.toLowerCase() !== activeVariant.toLowerCase()) return false;
       }
 
       return true;
@@ -451,7 +451,7 @@ export default function ProductCatalog({
     selectedBillType,
     productSearch,
     activeGameProductGroup,
-    selectedVariant,
+    activeVariant,
     view,
     initialOperator,
   ]);
@@ -988,69 +988,24 @@ export default function ProductCatalog({
         {/* DENOMINATION SELECTION GRID */}
         <div className="pt-4 border-t border-slate-100">
           {view === 'provider' && activeCategory === 'game' && hasNamedGameGroup && (
-            <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {gameProductGroups.map(({ label, count }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => setSelectedGameProductGroup(label)}
-                  aria-pressed={activeGameProductGroup === label}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    activeGameProductGroup === label
-                      ? 'border-sky-600 bg-sky-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {label} ({count})
-                </button>
-              ))}
-            </div>
+            <ProductTypeFilters
+              key={`game:${initialOperator}`}
+              options={gameProductGroups}
+              selected={activeGameProductGroup}
+              onSelect={setSelectedGameProductGroup}
+            />
           )}
-          {view === 'provider' && showVariantPills && (() => {
-            const options = [
-              { label: 'Semua', count: variantFilter.options.reduce((sum, option) => sum + option.count, 0) + variantFilter.untyped },
-              ...variantFilter.options.map((option) => ({ label: option.label, count: option.count })),
-            ];
-            const collapsedOptions = options.filter(({ label }) =>
-              label === 'Semua' || label === selectedVariant,
-            );
-            const renderOptions = (items: typeof options) => items.map(({ label, count }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => {
-                  setSelectedVariant(label);
-                  setVariantFiltersExpanded(false);
-                }}
-                aria-pressed={selectedVariant === label}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  selectedVariant === label
-                    ? 'border-sky-600 bg-sky-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {label} ({count})
-              </button>
-            ));
-            return (
-              <div className="mb-4">
-                <div className="flex flex-wrap gap-2 md:hidden">
-                  {renderOptions(variantFiltersExpanded ? options : collapsedOptions)}
-                  <button
-                    type="button"
-                    onClick={() => setVariantFiltersExpanded((expanded) => !expanded)}
-                    aria-expanded={variantFiltersExpanded}
-                    className="shrink-0 rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    {variantFiltersExpanded ? 'Tutup tipe' : `Lihat semua tipe (${variantFilter.options.length})`}
-                  </button>
-                </div>
-                <div className="hidden gap-2 overflow-x-auto pb-1 md:flex">
-                  {renderOptions(options)}
-                </div>
-              </div>
-            );
-          })()}
+          {view === 'provider' && showVariantPills && (
+            <ProductTypeFilters
+              key={`${activeCategory}:${initialOperator}`}
+              options={[
+                { label: 'Semua', count: variantFilter.options.reduce((sum, option) => sum + option.count, variantFilter.untyped) },
+                ...variantFilter.options,
+              ]}
+              selected={activeVariant}
+              onSelect={setSelectedVariant}
+            />
+          )}
           {view === 'provider' && (
             <div className="relative mb-4">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

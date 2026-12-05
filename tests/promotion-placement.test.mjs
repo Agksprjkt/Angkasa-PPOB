@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fetchActivePromotions } from '../src/lib/promotion-feed.ts';
 
 import {
   allowsEmptyTarget,
@@ -41,4 +42,17 @@ test('only a marquee may have no target', () => {
   assert.equal(allowsEmptyTarget('marquee'), true);
   assert.equal(allowsEmptyTarget('slider'), false);
   assert.equal(allowsEmptyTarget('popup'), false);
+});
+
+test('concurrent promotion reads share one request, including when one consumer unmounts', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({ banners: [] }));
+  const controller = new AbortController();
+  const unmounted = assert.rejects(fetchActivePromotions(controller.signal), { name: 'AbortError' });
+  const others = Promise.all([fetchActivePromotions(), fetchActivePromotions()]);
+  controller.abort();
+  await unmounted;
+  assert.deepEqual(await others, [[], []]);
+  assert.equal(fetchMock.mock.callCount(), 1);
+  await fetchActivePromotions();
+  assert.equal(fetchMock.mock.callCount(), 2);
 });

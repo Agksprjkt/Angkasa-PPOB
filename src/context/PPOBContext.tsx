@@ -25,7 +25,6 @@ import {
 import {
   INITIAL_PG_SETTINGS,
 } from '@/data/mock-data';
-import { DEFAULT_STORE_NAME } from '@/lib/store-branding';
 import { normalizeSocialLinks, type NormalizedSocialLink } from '@/lib/social-links';
 
 export interface ToastMessage {
@@ -35,8 +34,19 @@ export interface ToastMessage {
   type: 'success' | 'error' | 'info' | 'warning';
 }
 
+type StoreIdentity = {
+  storeName: string;
+  logoUrl: string | null;
+  tagline: string;
+  socialLinks: NormalizedSocialLink[];
+  supportPhone: string;
+  contactEmail: string;
+  businessAddress: string;
+};
+
 interface PPOBContextType {
   storeName: string;
+  storeContact: Pick<StoreIdentity, 'supportPhone' | 'contactEmail' | 'businessAddress'>;
   storeLogoUrl: string | null;
   storeTagline: string;
   storeSocialLinks: NormalizedSocialLink[];
@@ -112,7 +122,10 @@ interface PPOBContextType {
 
 const PPOBContext = createContext<PPOBContextType | undefined>(undefined);
 
-export function PPOBProvider({ children }: { children: React.ReactNode }) {
+export function PPOBProvider({ children, initialStoreIdentity }: {
+  children: React.ReactNode;
+  initialStoreIdentity: StoreIdentity;
+}) {
   const { data: authSession, isPending: authPending } = authClient.useSession();
   const [catalog, setCatalog] = useState<{
     userId: string | null;
@@ -135,10 +148,7 @@ export function PPOBProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const [pgSettings] = useState<PaymentGatewaySettings>(INITIAL_PG_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [storeName, setStoreName] = useState(DEFAULT_STORE_NAME);
-  const [storeLogoUrl, setStoreLogoUrl] = useState<string | null>(null);
-  const [storeTagline, setStoreTagline] = useState('');
-  const [storeSocialLinks, setStoreSocialLinks] = useState<NormalizedSocialLink[]>([]);
+  const [storeIdentity, setStoreIdentity] = useState(initialStoreIdentity);
   const [walletOverride, setWalletOverride] = useState<{
     userId: string;
     balance: number;
@@ -148,57 +158,34 @@ export function PPOBProvider({ children }: { children: React.ReactNode }) {
   const [loadingMoreAdminDeposits, setLoadingMoreAdminDeposits] = useState(false);
 
   const updateStoreName = useCallback((name: string) => {
-    if (name.trim()) setStoreName(name.trim());
+    if (name.trim()) setStoreIdentity((identity) => ({ ...identity, storeName: name.trim() }));
   }, []);
 
-  const loadStoreIdentity = useCallback(async (signal?: AbortSignal) => {
-    const response = await fetch('/api/store-settings', {
-      cache: 'no-store',
-      signal,
-    });
+  const refreshStoreIdentity = useCallback(async () => {
+    const response = await fetch('/api/store-settings', { cache: 'no-store' });
     const result = await response.json() as {
       storeName?: unknown;
       tagline?: unknown;
       logoUrl?: unknown;
       socialLinks?: unknown;
+      supportPhone?: unknown;
+      contactEmail?: unknown;
+      businessAddress?: unknown;
       error?: string;
     };
     if (!response.ok || typeof result.storeName !== 'string' || !result.storeName.trim()) {
       throw new Error(result.error ?? 'Identitas toko gagal dimuat.');
     }
-    return {
+    setStoreIdentity({
       storeName: result.storeName.trim(),
       tagline: typeof result.tagline === 'string' ? result.tagline : '',
       logoUrl: typeof result.logoUrl === 'string' ? result.logoUrl : null,
       socialLinks: normalizeSocialLinks(result.socialLinks),
-    };
+      supportPhone: typeof result.supportPhone === 'string' ? result.supportPhone : '',
+      contactEmail: typeof result.contactEmail === 'string' ? result.contactEmail : '',
+      businessAddress: typeof result.businessAddress === 'string' ? result.businessAddress : '',
+    });
   }, []);
-
-  const refreshStoreIdentity = useCallback(async () => {
-    const identity = await loadStoreIdentity();
-    setStoreName(identity.storeName);
-    setStoreLogoUrl(identity.logoUrl);
-    setStoreTagline(identity.tagline);
-    setStoreSocialLinks(identity.socialLinks);
-  }, [loadStoreIdentity]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadStoreIdentity(controller.signal)
-      .then((identity) => {
-        if (controller.signal.aborted) return;
-        setStoreName(identity.storeName);
-        setStoreLogoUrl(identity.logoUrl);
-        setStoreTagline(identity.tagline);
-        setStoreSocialLinks(identity.socialLinks);
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.error('[STORE_NAME_LOAD_FAILED]', error);
-        }
-      });
-    return () => controller.abort();
-  }, [loadStoreIdentity]);
 
   const sessionUser = authSession?.user;
   const sessionUserId = sessionUser?.id ?? null;
@@ -999,10 +986,11 @@ export function PPOBProvider({ children }: { children: React.ReactNode }) {
   return (
     <PPOBContext.Provider
       value={{
-        storeName,
-        storeLogoUrl,
-        storeTagline,
-        storeSocialLinks,
+        storeName: storeIdentity.storeName,
+        storeLogoUrl: storeIdentity.logoUrl,
+        storeTagline: storeIdentity.tagline,
+        storeSocialLinks: storeIdentity.socialLinks,
+        storeContact: storeIdentity,
         updateStoreName,
         refreshStoreIdentity,
         currentUser,

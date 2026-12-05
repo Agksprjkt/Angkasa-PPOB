@@ -1,5 +1,5 @@
 import type { PromotionalBanner } from '@/types/ppob';
-import { isPromotionPlacement } from '@/lib/promotion-placement';
+import { isPromotionPlacement } from './promotion-placement.ts';
 
 export function isPromotionalBanner(value: unknown): value is PromotionalBanner {
   if (typeof value !== 'object' || value === null) return false;
@@ -14,9 +14,18 @@ export function isPromotionalBanner(value: unknown): value is PromotionalBanner 
     typeof banner.sortOrder === 'number';
 }
 
-/** Active promotions for the storefront, shared by the slider, marquee, and popup. */
+let pendingFeed: Promise<PromotionalBanner[]> | undefined;
+
+// Share concurrent reads without keeping stale banners for later visits.
 export async function fetchActivePromotions(signal?: AbortSignal) {
-  const response = await fetch('/api/promotions', { cache: 'no-store', signal });
+  signal?.throwIfAborted();
+  const feed = await (pendingFeed ??= readFeed().finally(() => { pendingFeed = undefined; }));
+  signal?.throwIfAborted();
+  return feed;
+}
+
+async function readFeed() {
+  const response = await fetch('/api/promotions', { cache: 'no-store' });
   const result: unknown = await response.json();
   if (
     !response.ok ||

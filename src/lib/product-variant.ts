@@ -46,13 +46,8 @@ function clamp(value: string) {
   return trimmed.length > 60 ? trimmed.slice(0, 60).trim() : trimmed;
 }
 
-// Variants only make sense where one brand is split into series. Pulsa, PLN and
-// e-wallet products are a single flat list per provider.
+// Infer types only for categories that use vendor series.
 const VARIANT_CATEGORIES = new Set<ProductCategory>(['data', 'voucher']);
-
-export function supportsVariantPills(category: ProductCategory) {
-  return VARIANT_CATEGORIES.has(category);
-}
 
 export function resolveVariant(input: {
   type?: string | null;
@@ -79,10 +74,26 @@ export function resolveVariant(input: {
   return { variant: null, source: 'none' };
 }
 
-// Rows synced before a keyword existed still carry a null variant, so the
-// storefront resolves one on read. A stored value always wins: it may be an
-// admin override (variantSource "manual"). Category filtering belongs to the
-// storefront's supportsVariantPills gate, not to this storage resolver.
+export function fitProductTypeOptions(
+  widths: number[], available: number, gap: number, toggleWidth: number, selected: number,
+): number[] {
+  const indices = widths.map((_, index) => index);
+  if (widths.reduce((total, width) => total + width, 0) + gap * (widths.length - 1) <= available) {
+    return indices;
+  }
+  const visible = selected > 0 ? [0, selected] : [0];
+  let remaining = available - toggleWidth - visible.reduce((total, index) => total + widths[index] + gap, 0);
+  for (const index of indices) {
+    if (visible.includes(index)) continue;
+    const cost = widths[index] + gap;
+    if (cost > remaining) continue;
+    visible.push(index);
+    remaining -= cost;
+  }
+  return visible.sort((a, b) => a - b);
+}
+
+// Stored values include admin overrides; inference still uses category rules.
 export function resolveStoredVariant(product: {
   variant?: string | null;
   name: string;

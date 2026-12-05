@@ -85,17 +85,8 @@ export function getStorefrontEnabled(): boolean {
   }
 }
 
-// How the "Produk Populer" row is filled. Same fail-open rule as the switch.
 export function getFeaturedMode(): FeaturedMode {
-  try {
-    return readSystemConfigWithoutSecrets().storefront.featuredMode;
-  } catch (error) {
-    console.error(
-      '[STOREFRONT_CONFIG_READ_FAILED]',
-      error instanceof Error ? error.message : 'Unknown system config error',
-    );
-    return defaultSystemConfig.storefront.featuredMode;
-  }
+  return readSystemConfigWithoutSecrets().storefront.featuredMode;
 }
 
 export function saveSystemConfig(config: SystemConfig) {

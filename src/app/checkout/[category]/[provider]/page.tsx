@@ -5,10 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import ProductCatalog from '@/components/ProductCatalog';
-import DirectOrderModal from '@/components/DirectOrderModal';
 import BottomNav from '@/components/BottomNav';
-import AuthModal from '@/components/AuthModal';
-import DepositModal from '@/components/DepositModal';
+import { AuthModal, DepositModal, DirectOrderModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
 import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { usePPOB } from '@/context/PPOBContext';
@@ -67,9 +65,9 @@ export default function ProviderCheckoutPage() {
   const [destination, setDestination] = useState('');
   const [customerName, setCustomerName] = useState<string | undefined>();
   const [serverZoneId, setServerZoneId] = useState<string | undefined>();
-  const [orderOpen, setOrderOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [isDepositOpen, setIsDepositOpen] = useState(false);
+  const [orderOpen, setOrderOpen, orderVisited] = useDeferredModal();
+  const [isAuthOpen, setIsAuthOpen, authVisited] = useDeferredModal();
+  const [isDepositOpen, setIsDepositOpen, depositVisited] = useDeferredModal();
   const selectedPrice = selectedProduct
     ? role === 'agent'
       ? selectedProduct.sellPriceAgent
@@ -237,16 +235,18 @@ export default function ProviderCheckoutPage() {
         />
       )}
 
-      <DirectOrderModal
-        open={orderOpen}
-        onOpenChange={setOrderOpen}
-        product={selectedProduct}
-        destination={destination}
-        customerName={customerName}
-        serverZoneId={serverZoneId}
-      />
-      <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />
-      <DepositModal open={isDepositOpen} onOpenChange={setIsDepositOpen} />
+      {orderVisited && (
+        <DirectOrderModal
+          open={orderOpen}
+          onOpenChange={setOrderOpen}
+          product={selectedProduct}
+          destination={destination}
+          customerName={customerName}
+          serverZoneId={serverZoneId}
+        />
+      )}
+      {authVisited && <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />}
+      {depositVisited && <DepositModal open={isDepositOpen} onOpenChange={setIsDepositOpen} />}
     </div>
   );
 }

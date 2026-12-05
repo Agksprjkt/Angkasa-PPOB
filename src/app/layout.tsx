@@ -1,18 +1,20 @@
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
+import { cache } from 'react';
 import './globals.css';
 import { PPOBProvider } from '@/context/PPOBContext';
 import ToastContainer from '@/components/ToastContainer';
 import CookieConsent from '@/components/CookieConsent';
 import ChatSupportButton from '@/components/ChatSupportButton';
-import { getStoreSettings } from '@/lib/server/store-settings';
+import { getStoreSettings, getStoreSocialLinks } from '@/lib/server/store-settings';
 import { getAuthSettings } from '@/lib/server/system-config';
 import { resolveSeo, storeAssetUrl } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
+const readStoreSettings = cache(getStoreSettings);
 
 export async function generateMetadata(): Promise<Metadata> {
-  const settings = await getStoreSettings();
+  const settings = await readStoreSettings();
   const seo = resolveSeo(settings);
   // Each asset has its own job: favicon is the browser tab, icon is the installed
   // app, logo is the header. Fall back down the chain so a single upload still
@@ -84,7 +86,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const settings = await getStoreSettings();
+  const settings = await readStoreSettings();
   const baseUrl = new URL(getAuthSettings().baseUrl);
   const logoUrl = storeAssetUrl(settings.iconFile ?? settings.logoFile);
   // One graph for the store as a whole: search engines read the site name and
@@ -148,7 +150,15 @@ export default async function RootLayout({
           <span className="liquid-orb liquid-orb-two" />
           <span className="liquid-orb liquid-orb-three" />
         </div>
-        <PPOBProvider>
+        <PPOBProvider initialStoreIdentity={{
+          storeName: settings.storeName,
+          tagline: settings.tagline,
+          logoUrl: storeAssetUrl(settings.logoFile) ?? null,
+          socialLinks: getStoreSocialLinks(settings),
+          supportPhone: settings.supportPhone,
+          contactEmail: settings.contactEmail,
+          businessAddress: settings.businessAddress,
+        }}>
           {children}
           <ToastContainer />
           <CookieConsent />

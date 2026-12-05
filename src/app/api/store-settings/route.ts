@@ -5,10 +5,8 @@ export const runtime = 'nodejs';
 
 export async function GET() {
   try {
-    const [settings, socialLinks] = await Promise.all([
-      getStoreSettings(),
-      getStoreSocialLinks(),
-    ]);
+    const settings = await getStoreSettings();
+    const socialLinks = getStoreSocialLinks(settings);
     const iconFile = settings.iconFile ?? settings.logoFile;
     const faviconFile = settings.faviconFile ?? iconFile;
     return NextResponse.json({

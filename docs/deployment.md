@@ -118,7 +118,10 @@ integration settings panel:
 
 ### Store profile and contacts
 
-`store_settings` holds three separate image slots plus the operational contacts:
+`store_settings` holds three separate image slots plus the operational contacts.
+The storefront receives public branding and contacts in its initial HTML payload;
+the header and home footer do not refetch them on mount. Admin edits refresh the
+shared client state, and public API consumers can still use `/api/store-settings`.
 
 | Field | Used for |
 | --- | --- |

@@ -35,7 +35,7 @@ const modeOptions: Array<{ id: FeaturedMode; label: string; hint: string }> = [
   {
     id: 'manual',
     label: 'Manual',
-    hint: 'Hanya layanan di daftar bawah yang tampil, sesuai urutan.',
+    hint: 'Hanya pilihan aktif yang tampil, sesuai urutan. Jika kosong, bagian Produk Populer disembunyikan.',
   },
   {
     id: 'semi',

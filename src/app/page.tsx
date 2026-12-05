@@ -12,9 +12,7 @@ import PromoPopup from '@/components/PromoPopup';
 import StorefrontSections from '@/components/StorefrontSections';
 import ProductCatalog from '@/components/ProductCatalog';
 import StoreFooter from '@/components/StoreFooter';
-import DirectOrderModal from '@/components/DirectOrderModal';
-import DepositModal from '@/components/DepositModal';
-import AuthModal from '@/components/AuthModal';
+import { AuthModal, DepositModal, DirectOrderModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
 import type { BeforeInstallPromptEvent } from '@/types/pwa';
 
 const productCategories: ProductCategory[] = [
@@ -30,7 +28,9 @@ const productCategories: ProductCategory[] = [
 export default function HomePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isGuest, authPending, role, storeName, storeTagline, storeSocialLinks } = usePPOB();
+  const { isGuest, authPending, role, storeName, storeTagline, storeSocialLinks, storeContact } = usePPOB();
+  const phone = storeContact.supportPhone.trim();
+  const supportPhone = phone.replace(/\D/g, '').length >= 8 ? phone : '';
 
   const [activeTab, setActiveTab] = useState<'home' | 'promo' | 'orders' | 'account'>('home');
   const requestedCategory = searchParams.get('category');
@@ -50,16 +50,13 @@ export default function HomePage() {
   const [customerName, setCustomerName] = useState<string | undefined>(undefined);
   const [serverZoneId, setServerZoneId] = useState<string | undefined>(undefined);
 
-  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [isDepositModalOpen, setIsDepositModalOpen, depositVisited] = useDeferredModal();
+  const [isAuthModalOpen, setIsAuthModalOpen, authVisited] = useDeferredModal();
+  const [isOrderModalOpen, setIsOrderModalOpen, orderVisited] = useDeferredModal();
 
   // PWA Install Prompt State
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [supportPhone, setSupportPhone] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
-  const [businessAddress, setBusinessAddress] = useState('');
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -71,47 +68,6 @@ export default function HomePage() {
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     };
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch('/api/store-settings', {
-      cache: 'no-store',
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          return { supportPhone: '', contactEmail: '', businessAddress: '' };
-        }
-        const settings = await response.json() as {
-          supportPhone?: unknown;
-          contactEmail?: unknown;
-          businessAddress?: unknown;
-        };
-        const phone = typeof settings.supportPhone === 'string'
-          ? settings.supportPhone.trim()
-          : '';
-        const digits = phone.replace(/\D/g, '');
-        return {
-          supportPhone: digits.length >= 8 ? phone : '',
-          contactEmail: typeof settings.contactEmail === 'string' ? settings.contactEmail.trim() : '',
-          businessAddress:
-            typeof settings.businessAddress === 'string' ? settings.businessAddress.trim() : '',
-        };
-      })
-      .then((settings) => {
-        setSupportPhone(settings.supportPhone);
-        setContactEmail(settings.contactEmail);
-        setBusinessAddress(settings.businessAddress);
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          setSupportPhone('');
-          setContactEmail('');
-          setBusinessAddress('');
-        }
-      });
-    return () => controller.abort();
   }, []);
 
   const handleInstallPwa = async () => {
@@ -203,33 +159,22 @@ export default function HomePage() {
           tagline={storeTagline}
           socialLinks={storeSocialLinks}
           supportPhone={supportPhone}
-          contactEmail={contactEmail}
-          businessAddress={businessAddress}
+          contactEmail={storeContact.contactEmail.trim()}
+          businessAddress={storeContact.businessAddress.trim()}
         />
 
-      {/* Direct Order Modal (Anonymous / Direct Payment or Wallet) */}
-      <DirectOrderModal
-        open={isOrderModalOpen}
-        onOpenChange={setIsOrderModalOpen}
-        product={selectedProduct}
-        destination={destinationNumber}
-        customerName={customerName}
-        serverZoneId={serverZoneId}
-      />
-
-      {/* Auth Modal (Login / Register / Role Switch) */}
-      <AuthModal
-        open={isAuthModalOpen}
-        onOpenChange={setIsAuthModalOpen}
-      />
-
-      {/* Digital Receipt Modal */}
-
-      {/* Deposit Modal */}
-      <DepositModal
-        open={isDepositModalOpen}
-        onOpenChange={setIsDepositModalOpen}
-      />
+      {orderVisited && (
+        <DirectOrderModal
+          open={isOrderModalOpen}
+          onOpenChange={setIsOrderModalOpen}
+          product={selectedProduct}
+          destination={destinationNumber}
+          customerName={customerName}
+          serverZoneId={serverZoneId}
+        />
+      )}
+      {authVisited && <AuthModal open={isAuthModalOpen} onOpenChange={setIsAuthModalOpen} />}
+      {depositVisited && <DepositModal open={isDepositModalOpen} onOpenChange={setIsDepositModalOpen} />}
 
       {/* PWA Floating Install Prompt */}
 
