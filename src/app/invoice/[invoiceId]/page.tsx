@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { toDataURL } from 'qrcode';
-import { ArrowLeft, CheckCircle2, Clock3, CreditCard, Download, Printer, QrCode, Receipt, RefreshCw, RotateCcw, History, MessageCircleQuestion, Share2, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock3, Download, Printer, QrCode, Receipt, RefreshCw, RotateCcw, History, MessageCircleQuestion, Share2, XCircle } from 'lucide-react';
 import ReceiptModal from '@/components/ReceiptModal';
 import PaymentResultDialog from '@/components/PaymentResultDialog';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
@@ -15,7 +15,7 @@ import DepositModal from '@/components/DepositModal';
 import { Button } from '@/components/ui/button';
 import { CrystalLoader, LoadingOverlay, LoadingState } from '@/components/ui/crystal-loader';
 import { usePPOB } from '@/context/PPOBContext';
-import { canManageQrislyOrder } from '@/lib/order-actions';
+import { canManageUnpaidOrder } from '@/lib/order-actions';
 import { downloadQrImage, qrImageFileName, shareQrImage } from '@/lib/qris-image';
 import {
   defaultStoreIdentity,
@@ -50,11 +50,9 @@ function formatCurrency(value: number) {
   return `Rp ${value.toLocaleString('id-ID')}`;
 }
 
-// Guest access token is bound to the invoice id it was issued for, but a renewed
-// invoice keeps the same token hash, so the stored token stays valid across renew.
 function readStoredOrderAccess(): OrderAccess | null {
   try {
-    const saved = sessionStorage.getItem('payku:pending-qrisly-order');
+    const saved = sessionStorage.getItem('payku:pending-order');
     if (!saved) return null;
     const access = JSON.parse(saved) as Partial<OrderAccess>;
     return typeof access.accessToken === 'string'
@@ -174,7 +172,7 @@ export default function OrderInvoicePage() {
     setError('');
   }, [accessHeaders, invoiceId]);
 
-  const runOrderAction = useCallback(async (action: 'cancel' | 'renew') => {
+  const runOrderAction = useCallback(async () => {
     if (isActing) return;
     setIsActing(true);
     setActionError('');
@@ -182,33 +180,16 @@ export default function OrderInvoicePage() {
       const response = await fetch(`/api/orders/${encodeURIComponent(invoiceId)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...accessHeaders() },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action: 'cancel' }),
       });
       const result = await response.json() as {
         invoice?: OrderInvoice;
-        accessToken?: string | null;
         error?: string;
       };
       if (!response.ok || !result.invoice) {
         throw new Error(result.error === 'ORDER_NOT_CANCELLABLE'
           ? 'Pesanan ini sudah tidak dapat dibatalkan.'
           : result.error ?? 'Pesanan tidak dapat diperbarui.');
-      }
-      if (action === 'renew' && result.invoice.id !== invoiceId) {
-        // The renewed invoice reuses the same guest access token hash, so keep the
-        // existing token and only point it at the new invoice id.
-        const access = {
-          id: result.invoice.id,
-          accessToken: result.accessToken ?? readStoredOrderAccess()?.accessToken ?? null,
-          lookupCode: result.invoice.invoiceNumber,
-        };
-        try {
-          sessionStorage.setItem('payku:pending-qrisly-order', JSON.stringify(access));
-        } catch {
-          // Storage blocked — the new invoice stays reachable through Cek Pesanan.
-        }
-        router.replace(`/invoice/${encodeURIComponent(result.invoice.id)}`);
-        return;
       }
       setInvoice(result.invoice);
       addToast(
@@ -224,7 +205,7 @@ export default function OrderInvoicePage() {
     } finally {
       setIsActing(false);
     }
-  }, [accessHeaders, addToast, invoiceId, isActing, router]);
+  }, [accessHeaders, addToast, invoiceId, isActing]);
 
   useEffect(() => {
     let active = true;
@@ -356,7 +337,7 @@ export default function OrderInvoicePage() {
   const total = invoice
     ? invoice.payableAmount ?? invoice.totalPay
     : transaction?.amount ?? 0;
-  const canManagePayment = Boolean(invoice && canManageQrislyOrder(invoice));
+  const canManagePayment = Boolean(invoice && canManageUnpaidOrder(invoice));
   const orderStatus = useMemo(() => {
     const status = invoice?.transactionStatus ?? transaction?.status;
     // Vendor reason is the buyer's own order outcome; hide our internal markers.
@@ -630,14 +611,6 @@ export default function OrderInvoicePage() {
                       <XCircle className="mr-2 h-4 w-4" />
                       Batalkan pesanan
                     </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => void runOrderAction('renew')}
-                      disabled={isActing}
-                    >
-                      <CreditCard className="mr-2 h-4 w-4" />
-                      Ganti metode bayar
-                    </Button>
                   </div>
                 )}
 
@@ -857,7 +830,7 @@ export default function OrderInvoicePage() {
         confirmLabel="Ya, batalkan"
         cancelLabel="Tetap di sini"
         confirmDisabled={isActing}
-        onConfirm={() => void runOrderAction('cancel')}
+        onConfirm={() => void runOrderAction()}
       />
       {isRefreshing && <LoadingOverlay message="Memeriksa status pembayaran…" />}
       {isActing && <LoadingOverlay message="Memperbarui pesanan…" />}

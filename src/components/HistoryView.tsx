@@ -30,7 +30,7 @@ export type HistoryViewMode = 'all' | 'transactions' | 'wallet';
 type DepositHistoryItem = {
   id: string;
   amount: number;
-  type: 'bank_transfer' | 'static_qris' | 'qrisly';
+  type: 'bank_transfer' | 'static_qris' | 'listener' | 'ewallet';
   paymentMethodLabel: string | null;
   status: 'pending' | 'approved' | 'rejected';
   adminNote?: string | null;
@@ -568,9 +568,7 @@ export default function HistoryView({
                       </div>
                       <div className="min-w-0">
                         <div className="font-semibold text-xs sm:text-sm text-slate-900">
-                          {deposit.paymentMethodLabel || (
-                            deposit.type === 'qrisly' ? 'QRIS otomatis' : 'Isi saldo'
-                          )}
+                          {deposit.paymentMethodLabel || 'Isi saldo'}
                         </div>
                         <div className="mt-0.5 text-[11px] text-slate-500">
                           {new Date(deposit.createdAt).toLocaleString('id-ID')}

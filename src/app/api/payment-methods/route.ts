@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { paymentMethods } from '@/lib/server/db/schema';
-import { getActivePaymentGateway, getQrislyConfig } from '@/lib/server/integration-settings';
 
 export const runtime = 'nodejs';
 
@@ -11,15 +10,11 @@ export async function GET(request: NextRequest) {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
 
-  const [methods, qrisly, activeGateway] = await Promise.all([
-    getDatabase()
-      .select()
-      .from(paymentMethods)
-      .where(eq(paymentMethods.enabled, true))
-      .orderBy(paymentMethods.createdAt),
-    getQrislyConfig(),
-    getActivePaymentGateway(),
-  ]);
+  const methods = await getDatabase()
+    .select()
+    .from(paymentMethods)
+    .where(eq(paymentMethods.enabled, true))
+    .orderBy(paymentMethods.createdAt);
   return NextResponse.json({
     methods: methods.map((method) => ({
       id: method.id,
@@ -34,9 +29,5 @@ export async function GET(request: NextRequest) {
       instructions: method.instructions,
       enabled: method.enabled,
     })),
-    qrislyEnabled:
-      activeGateway === 'qrisly' &&
-      qrisly.enabled &&
-      Boolean(qrisly.apiKey && qrisly.qrisId),
   });
 }

@@ -84,22 +84,19 @@ server log prints the value that was compared.
 
 Set the selected provider and credentials in the server environment, or leave
 those variables empty and configure them from **Admin → Integrasi API**. The
-dashboard supports Fonnte, OpenWA, Digiflazz, and Qrisly credentials.
-Environment values take precedence over dashboard values; the dashboard
-indicates when a setting is locked by the environment. Qrisly can be enabled
-for wallet deposits and product checkout after its API key and merchant QR ID
-are configured. Qrisly payments are checked by server-side status polling and
-credited or fulfilled only after an exact amount match. Inbound webhook
-processing remains disabled: the published webhook example does not document
-signature verification and uses a different history-ID field/format than the
-QR-generation and status examples. Do not trust webhook payloads to fulfill an
-order until Qrisly confirms a verifiable contract.
+dashboard supports Fonnte, OpenWA, Digiflazz, TokoVoucher, and AutoMutasi
+credentials. Environment values take precedence over dashboard values; the
+dashboard indicates when a setting is locked by the environment. AutoMutasi
+supports automatic deposits, which are credited only after the server confirms
+the payment. Automatic product-order checkout is not currently available.
 
-Manual bank-transfer and static-QR deposits require an uploaded proof and admin
-approval before the balance changes. Merchant QR images and deposit proofs are
-stored under `.data/uploads` on the local filesystem and served through
-authenticated routes. This is development-only storage; use private persistent
-object storage before a multi-instance or production deployment.
+Manual bank-transfer and static-QR deposits create a pending record and require
+admin approval before the balance changes. Their payable amount includes a
+unique small offset; only the requested base deposit amount is credited.
+Merchant QR images and legacy deposit proofs are stored under `.data/uploads`
+on the local filesystem and served through authenticated routes. This is
+development-only storage; use private persistent object storage before a
+multi-instance or production deployment.
 
 Dashboard credentials are encrypted in the local SQLite database with AES-256-GCM. The
 encryption key is derived from `BETTER_AUTH_SECRET`; preserve that secret across
@@ -147,7 +144,7 @@ lower than both regular customer and member prices; the sale price is the same
 for both roles. An empty quota means unlimited availability. Reserved payment
 orders count against quota so simultaneous purchases cannot exceed the limit.
 Wallet orders count as sold after the provider confirms success; failed orders
-release their reservation. Qrisly orders release their reservation when the
+release their reservation. Listener orders release their reservation when the
 invoice expires or enters review, and count as sold once payment is confirmed.
 The SQLite and PostgreSQL runtime migrations must be applied before using these
 features.
@@ -155,16 +152,13 @@ features.
 ## Current scope
 
 Auth, catalog, and transaction schema use local SQLite for development. Public
-catalog reads, admin product changes, customer transaction history, wallet and
-Qrisly order creation, and admin deposit review are server-side. Guest checkout
-is Qrisly-only and requires a contact phone number; its access token is required
-to check the invoice status. Signed-in customers can pay with wallet balance or
-Qrisly. Manual bank-transfer and static-QR payments are deposit-only. Manual
-deposits create a pending record; the ledger is credited only after admin
-approval. Qrisly wallet deposits are credited once, in the same database
-transaction as their approved status, only after server polling confirms the
-exact amount. Paid Qrisly checkout invoices are fulfilled once using their
-stored product and price snapshot. Admin user listing,
+catalog reads, admin product changes, customer transaction history, wallet
+orders, and admin deposit review are server-side. Signed-in customers can pay
+for orders with wallet balance. Manual bank-transfer and static-QR payments
+are deposit-only. Manual deposits create a pending record; the ledger is
+credited only after admin approval. AutoMutasi deposits are credited once,
+after server-side payment confirmation. Listener order creation currently
+returns unavailable; no order checkout method is offered for it. Admin user listing,
 role changes, and balance adjustments are also persisted server-side. The admin
 workspace can search and paginate transaction history and retry a failed
 wallet transaction. A retry debits the user's balance again and records the
@@ -182,14 +176,12 @@ PIN is salted and hashed server-side using a key derived from
 verified. Five incorrect PIN attempts lock verification for 15 minutes. Admins
 are not subject to this check.
 
-At present, the generic payment-gateway and Digiflazz callback endpoints return
-HTTP 503 rather than accepting unverified events. Gateway providers other than
-Qrisly are not configured for checkout. Wallet orders require a verified
-account, an active database product, and server-side Digiflazz credentials.
-Qrisly checkout invoices are tracked separately from wallet deposits and
-require an active database product plus server-side Qrisly and Digiflazz
-credentials. Provider timeouts leave a paid checkout pending for background
-reconciliation; prolonged or ambiguous outcomes still require admin review.
+The Listener payment callback validates its webhook secret and payment status;
+other generic payment-gateway callbacks remain unavailable. Wallet orders
+require a verified account, an active database product, and server-side
+Digiflazz credentials. Provider timeouts leave a wallet checkout pending for
+background reconciliation; prolonged or ambiguous outcomes still require
+admin review.
 
 The auth and role routes use the Node.js runtime and local SQLite. Cloudflare
 Workers and D1 are not configured in this stage.

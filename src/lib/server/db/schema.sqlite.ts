@@ -299,11 +299,13 @@ export const invoices = sqliteTable(
       .notNull()
       .default('pending'),
     sn: text('sn'),
-    qrCodeUrl: text('qrCodeUrl'),
     qrString: text('qrString'),
-    // Amount the buyer must actually transfer; Qrisly adds a unique code.
+    // Amount the buyer must actually pay; automatic payment providers may add a unique code.
     payableAmount: integer('payableAmount'),
     providerReference: text('providerReference').unique(),
+    listenerMethod: text('listenerMethod').$type<'qris' | 'account'>(),
+    listenerEnvironment: text('listenerEnvironment').$type<'sandbox' | 'production'>(),
+    listenerAccount: text('listenerAccount', { mode: 'json' }).$type<{ id: string; name: string; bank: string; accountNumber: string }>(),
     idempotencyKey: text('idempotencyKey').unique(),
     guestAccessTokenHash: text('guestAccessTokenHash'),
     vaNumber: text('vaNumber'),
@@ -569,19 +571,23 @@ export const deposits = sqliteTable(
       .references(() => users.id, { onDelete: 'restrict' }),
     amount: integer('amount').notNull(),
     type: text('type')
-      .$type<'bank_transfer' | 'ewallet' | 'static_qris' | 'qrisly'>()
+      .$type<'bank_transfer' | 'ewallet' | 'static_qris' | 'listener'>()
       .notNull(),
     paymentMethodId: text('paymentMethodId'),
     paymentMethodLabel: text('paymentMethodLabel'),
     targetBank: text('targetBank'),
     proofUrl: text('proofUrl').notNull(),
     providerReference: text('providerReference').unique(),
+    listenerMethod: text('listenerMethod').$type<'qris' | 'account'>(),
+    listenerEnvironment: text('listenerEnvironment').$type<'sandbox' | 'production'>(),
+    listenerAccount: text('listenerAccount', { mode: 'json' }).$type<{ id: string; name: string; bank: string; accountNumber: string }>(),
+    qrCodeUrl: text('qrCodeUrl'),
     qrString: text('qrString'),
-    // Amount the payer must actually transfer; Qrisly adds a unique code.
+    // Amount the payer must actually transfer.
     payableAmount: integer('payableAmount'),
     expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }),
     status: text('status')
-      .$type<'pending' | 'approved' | 'rejected'>()
+      .$type<'pending' | 'cancelling' | 'approved' | 'rejected'>()
       .notNull()
       .default('pending'),
     adminNote: text('adminNote'),
@@ -596,6 +602,14 @@ export const deposits = sqliteTable(
   (table) => [
     index('deposits_user_created_idx').on(table.userId, table.createdAt),
     index('deposits_status_created_idx').on(table.status, table.createdAt),
+    uniqueIndex('deposits_pending_manual_payable_unique')
+      .on(table.paymentMethodId, table.payableAmount)
+      .where(sql`
+        ${table.status} = 'pending'
+        AND ${table.type} IN ('bank_transfer', 'ewallet', 'static_qris')
+        AND ${table.paymentMethodId} IS NOT NULL
+        AND ${table.payableAmount} IS NOT NULL
+      `),
     check('deposits_amount_positive', sql`${table.amount} > 0`),
   ],
 );

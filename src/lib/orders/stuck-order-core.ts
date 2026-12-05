@@ -25,8 +25,8 @@ export function decideStuckOrderAction(input: {
   if (input.ageMs < stuckOrderAgeMs) return 'wait';
 
   // A wallet order already debited the balance, so the refund is the same
-  // amount back. A QRIS order was paid at the gateway, so a registered customer
-  // is credited to their balance instead of waiting for a manual transfer.
+  // amount back. An automatic payment was made at the gateway, so a registered
+  // customer is credited to their balance instead of waiting for a manual transfer.
   if (input.paymentMethod === 'balance') {
     return input.hasOwner ? 'refund-balance' : 'manual-review';
   }

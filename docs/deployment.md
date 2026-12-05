@@ -239,8 +239,8 @@ coordination. A managed Neon deployment needs its own Redis (or
    `POST /api/admin/digiflazz/test` route can exercise the transaction API with
    its `testing: true` flag; use only provider-approved test SKU/customer data
    and confirm the provider-side testing behavior before calling it. Keep
-   `ENABLE_REAL_TRANSACTIONS` unset/false and `QRISLY_ENABLED=false` unless a
-   separately approved, controlled live-transaction test is intended.
+   `ENABLE_REAL_TRANSACTIONS` unset/false unless a separately approved,
+   controlled live-transaction test is intended.
 7. Pull and start the pinned image with `docker compose pull` followed by
    `docker compose up -d --no-build`. Inspect `docker compose ps` and
    `docker compose logs --tail=100 app payment-reconciler`. PostgreSQL
@@ -667,7 +667,7 @@ What happens depends on where the money is:
 | Order | Owner | Result |
 |---|---|---|
 | `balance` | registered | wallet refund, `failed` |
-| `qrisly` | registered | wallet credit, `failed`, invoice `review` |
+| `listener` | registered | wallet credit, `failed`, invoice `review` |
 | any | no account (guest) | `failed` + `needsManualReview`, invoice `review` |
 
 Guests are parked rather than credited because there is no wallet to credit; an
@@ -683,25 +683,15 @@ account's phone number. Delivery is best effort: a provider outage is logged as
 committed. `pendingNotifiedAt` records successful sends so a retry does not
 re-notify.
 
-## Qrisly payment webhook
+## AutoMutasi payment webhook
 
-`POST /api/payment-gateway/callback` lets Qrisly notify the app instead of
-waiting for the one-minute reconciler. Qrisly registers **a URL only** in its
-dashboard (Webhook > QRISLY > Outbound Webhook); there is no shared secret or
-signature field, so leave the dashboard secret empty unless you put a filtering
-proxy in front of the endpoint. The panel shows the URL to paste.
-
-The documented payload is `{ "event": "payment.success", "data": {
-"qris_history_id": "...", "status": "paid" } }`; the earlier flat `history_id`
-body is still accepted. The payload is treated as a hint only: the handler looks
-up the invoice or deposit by that id, then re-reads the payment status and amount
-from Qrisly with our own API key. A forged body therefore cannot mark anything
-paid. Each event id (or `historyId:event` when the provider sends none) is stored
-in `webhook_events` (unique on provider + event id), so a replayed delivery
-returns `{"replayed":true}` without reprocessing. Failures leave the event
-unprocessed and return `503`, so a provider retry can finish the reconciliation.
-The endpoint answers `{"success":true}` because that is the body Qrisly documents
-for a successful delivery.
+Configure the AutoMutasi origin, API key, environment, QRIS ID, and webhook
+secret in **Admin → Integrasi API → Pembayaran**. Copy the generated webhook URL
+into AutoMutasi and use the same secret on both sides. The callback is
+`POST /api/payment-gateway/callback/listener`; payment status is confirmed by
+the server before a deposit is credited. The payment reconciler continues to
+check pending deposits if a webhook is delayed or unavailable. Automatic
+product-order checkout is not currently available.
 
 The app is published only on host loopback port 3000. Put a TLS-terminating
 reverse proxy in front of it and expose only HTTPS to users. PostgreSQL and
@@ -762,10 +752,9 @@ New manual deposits do not upload proof images to the application. The legacy
 proof endpoint remains available for deposits that already have a stored
 receipt; include local uploads in backups while those records are retained.
 
-Only Qrisly is implemented for automatic payment. DOKU, Midtrans, and Xendit
-remain unavailable. Qrisly payment status is verified by server-side polling;
-the Compose payment worker reconciles pending Qrisly orders and wallet
-deposits, plus pending Digiflazz wallet transactions. Keep live payment
+AutoMutasi is implemented for automatic deposits. The Compose payment worker
+reconciles pending Listener deposits and pending Digiflazz wallet transactions.
+Keep live payment
 activation disabled until provider connectivity, reconciliation, deposit
 review, backup/restore, and the complete database migration path have passed
 staging verification.

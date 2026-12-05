@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { isInternalJobAuthorized } from '@/lib/server/internal-job-auth';
 import { getDigiflazzConfig } from '@/lib/server/integration-settings';
@@ -19,10 +19,10 @@ import {
 import { getDatabase } from '@/lib/server/db/client';
 import { acquireRedisLease } from '@/lib/server/redis';
 import {
-  qrislyDepositReconciliationCooldownMs,
-  refreshQrislyDeposit,
-} from '@/lib/server/qrisly-deposits';
-import { refreshQrislyOrder } from '@/lib/server/qrisly-orders';
+  listenerDepositReconciliationCooldownMs,
+  refreshListenerDeposit,
+} from '@/lib/server/listener-deposits';
+import { refreshListenerOrder } from '@/lib/server/listener-orders';
 import { deposits, invoices, transactions } from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
@@ -62,25 +62,18 @@ export async function POST(request: NextRequest) {
 }
 
 async function runReconciliation() {
-  const [qrislyCandidates, qrislyDepositCandidates, balanceOrderCandidates] = await Promise.all([
+  const [listenerOrderCandidates, listenerDepositCandidates, balanceOrderCandidates] = await Promise.all([
     getDatabase()
       .select({ id: invoices.id })
       .from(invoices)
-      .where(or(
-        and(
-          eq(invoices.paymentMethod, 'qrisly'),
-          eq(invoices.paymentStatus, 'unpaid'),
-          isNotNull(invoices.providerReference),
-        ),
-        and(
-          eq(invoices.paymentMethod, 'qrisly'),
-          eq(invoices.paymentStatus, 'unpaid'),
-          lte(invoices.expiresAt, new Date()),
-        ),
-        and(
-          eq(invoices.paymentMethod, 'qrisly'),
-          eq(invoices.paymentStatus, 'paid'),
-          eq(invoices.transactionStatus, 'processing'),
+      .where(and(
+        eq(invoices.paymentMethod, 'listener'),
+        or(
+          and(eq(invoices.paymentStatus, 'unpaid'), or(
+            isNotNull(invoices.providerReference),
+            lte(invoices.expiresAt, new Date()),
+          )),
+          and(eq(invoices.paymentStatus, 'paid'), eq(invoices.transactionStatus, 'processing')),
         ),
       ))
       .orderBy(asc(invoices.updatedAt))
@@ -89,12 +82,12 @@ async function runReconciliation() {
       .select({ id: deposits.id })
       .from(deposits)
       .where(and(
-        eq(deposits.type, 'qrisly'),
+        eq(deposits.type, 'listener'),
         eq(deposits.status, 'pending'),
         isNotNull(deposits.providerReference),
         lt(
           deposits.updatedAt,
-          new Date(Date.now() - qrislyDepositReconciliationCooldownMs),
+          new Date(Date.now() - listenerDepositReconciliationCooldownMs),
         ),
       ))
       .orderBy(asc(deposits.updatedAt))
@@ -121,14 +114,14 @@ async function runReconciliation() {
   let failed = 0;
   const reconcile = async (
     id: string,
-    type: 'qrisly' | 'qrisly-deposit' | 'balance-order',
+    type: 'listener-order' | 'listener-deposit' | 'balance-order',
   ) => {
     try {
-      if (type === 'qrisly') {
-        return await refreshQrislyOrder(id);
+      if (type === 'listener-order') {
+        return await refreshListenerOrder(id);
       }
-      if (type === 'qrisly-deposit') {
-        return await refreshQrislyDeposit(id);
+      if (type === 'listener-deposit') {
+        return await refreshListenerDeposit(id);
       }
       let config: DigiflazzConfig | undefined;
       if (digiflazzConfig?.username && digiflazzConfig.apiKey) {
@@ -143,9 +136,9 @@ async function runReconciliation() {
       }
       return await reconcileBalanceOrder(id, config);
     } catch (error) {
-      const table = type === 'qrisly'
+      const table = type === 'listener-order'
         ? invoices
-        : type === 'qrisly-deposit'
+        : type === 'listener-deposit'
           ? deposits
           : transactions;
       await getDatabase()
@@ -153,8 +146,10 @@ async function runReconciliation() {
         .set({ updatedAt: new Date() })
         .where(eq(table.id, id));
       console.error(
-        type === 'qrisly'
-          ? '[PAYMENT_RECONCILIATION_ORDER_FAILED]'
+        type === 'listener-order'
+          ? '[LISTENER_ORDER_RECONCILIATION_FAILED]'
+          : type === 'listener-deposit'
+            ? '[LISTENER_DEPOSIT_RECONCILIATION_FAILED]'
           : '[BALANCE_ORDER_RECONCILIATION_FAILED]',
         id,
         error instanceof Error ? error.message : 'Unknown reconciliation error',
@@ -177,25 +172,25 @@ async function runReconciliation() {
 
   const candidates: {
     id: string;
-    type: 'qrisly' | 'qrisly-deposit' | 'balance-order';
+    type: 'listener-order' | 'listener-deposit' | 'balance-order';
   }[] = [];
   for (
     let offset = 0;
     candidates.length < batchSize &&
     (
-      offset < qrislyCandidates.length ||
-      offset < qrislyDepositCandidates.length ||
+      offset < listenerOrderCandidates.length ||
+      offset < listenerDepositCandidates.length ||
       offset < balanceOrderCandidates.length
     );
     offset += 1
   ) {
-    if (qrislyCandidates[offset] && candidates.length < batchSize) {
-      candidates.push({ id: qrislyCandidates[offset].id, type: 'qrisly' });
+    if (listenerOrderCandidates[offset] && candidates.length < batchSize) {
+      candidates.push({ id: listenerOrderCandidates[offset].id, type: 'listener-order' });
     }
-    if (qrislyDepositCandidates[offset] && candidates.length < batchSize) {
+    if (listenerDepositCandidates[offset] && candidates.length < batchSize) {
       candidates.push({
-        id: qrislyDepositCandidates[offset].id,
-        type: 'qrisly-deposit',
+        id: listenerDepositCandidates[offset].id,
+        type: 'listener-deposit',
       });
     }
     if (balanceOrderCandidates[offset] && candidates.length < batchSize) {
@@ -220,8 +215,8 @@ async function runReconciliation() {
       considered: candidates.length,
       processed,
       failed,
-      qrisly: candidates.filter(({ type }) => type === 'qrisly').length,
-      qrislyDeposits: candidates.filter(({ type }) => type === 'qrisly-deposit').length,
+      listenerOrders: candidates.filter(({ type }) => type === 'listener-order').length,
+      listenerDeposits: candidates.filter(({ type }) => type === 'listener-deposit').length,
       balanceOrders: candidates.filter(({ type }) => type === 'balance-order').length,
       stuckOrders: stuck,
     },

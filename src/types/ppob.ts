@@ -154,7 +154,7 @@ export interface Transaction {
   amount: number;
   profit: number;
   status: TransactionStatus;
-  paymentMethod: 'balance' | 'midtrans' | 'xendit' | 'doku' | 'qrisly' | 'manual_bank' | 'static_qris';
+  paymentMethod: 'balance' | 'midtrans' | 'xendit' | 'doku' | 'listener' | 'manual_bank' | 'static_qris';
   needsManualReview?: boolean;
   manualReviewAt?: string | Date | null;
   sn?: string; // SN atau Token / Kode Voucher
@@ -196,15 +196,39 @@ export interface BalanceMutation {
   createdAt: string;
 }
 
-export type DepositStatus = 'pending' | 'approved' | 'rejected';
+export type DepositStatus = 'pending' | 'cancelling' | 'approved' | 'rejected';
 
-export interface ManualDeposit {
+export type ListenerPaymentMethod = 'qris' | 'account';
+
+export interface ListenerAccount {
+  id: string;
+  name: string;
+  bank: string;
+  accountNumber: string;
+}
+
+export interface ListenerPaymentOptions {
+  available: boolean;
+  qrisAvailable: boolean;
+  accounts: (Omit<ListenerAccount, 'accountNumber'> & { accountNumberMasked: string })[];
+  allowGuestOrders?: boolean;
+}
+
+export interface ListenerPaymentDetails {
+  listenerMethod?: ListenerPaymentMethod | null;
+  listenerEnvironment?: 'sandbox' | 'production' | null;
+  listenerAccount?: ListenerAccount | null;
+}
+
+export interface ManualDeposit extends ListenerPaymentDetails {
   id: string;
   userId: string;
   userName: string;
   userPhone: string;
   amount: number;
-  type: 'bank_transfer' | 'static_qris' | 'qrisly';
+  payableAmount?: number | null;
+  qrCodeUrl?: string | null;
+  type: 'bank_transfer' | 'ewallet' | 'static_qris' | 'listener';
   targetBank?: string | null;
   paymentMethodLabel?: string | null;
   proofPath: string | null;
@@ -237,11 +261,10 @@ export interface BankAccount {
 }
 
 // Payment Gateway Configuration
-export type SupportedPG = 'qrisly' | 'doku' | 'midtrans' | 'xendit';
+export type SupportedPG = 'listener' | 'doku' | 'midtrans' | 'xendit';
 
 export interface PaymentGatewaySettings {
   activeGateway: SupportedPG | null;
-  qrislyEnabled: boolean; // RajaOngkir Qrisly alternative
   staticQris: {
     enabled: boolean;
     qrImageUrl: string;
@@ -262,7 +285,7 @@ export interface PaymentGatewaySettings {
 }
 
 // Anonymous / Direct Order Invoice
-export interface OrderInvoice {
+export interface OrderInvoice extends ListenerPaymentDetails {
   id: string;
   invoiceNumber: string;
   customerPhone: string;
@@ -276,7 +299,7 @@ export interface OrderInvoice {
   productPrice: number;
   adminFee: number;
   totalPay: number;
-  paymentMethod: 'balance' | 'midtrans' | 'xendit' | 'doku' | 'qrisly' | 'manual_bank' | 'static_qris';
+  paymentMethod: 'balance' | 'midtrans' | 'xendit' | 'doku' | 'listener' | 'manual_bank' | 'static_qris';
   paymentStatus: 'unpaid' | 'paid' | 'expired' | 'review';
   transactionStatus: 'pending' | 'processing' | 'success' | 'failed';
   sn?: string;

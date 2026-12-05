@@ -110,7 +110,6 @@ interface PPOBContextType {
   // Payment Gateway Settings (Rule: Only 1 active PG at a time)
   pgSettings: PaymentGatewaySettings;
   setActiveGateway: (gateway: SupportedPG) => void;
-  toggleQrisly: (enabled: boolean) => void;
   updateStaticQris: (updates: Partial<PaymentGatewaySettings['staticQris']>) => void;
   updateDigiflazzSettings: (updates: Partial<PaymentGatewaySettings['digiflazz']>) => void;
 
@@ -525,11 +524,6 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
   const setActiveGateway = (gateway: SupportedPG) => {
     void gateway;
     addToast('Gateway Belum Tersedia', 'Konfigurasi gateway harus disimpan aman di server dan belum diaktifkan.', 'warning');
-  };
-
-  const toggleQrisly = (enabled: boolean) => {
-    void enabled;
-    addToast('Gateway Belum Tersedia', 'Pengaturan pembayaran belum tersimpan di server.', 'warning');
   };
 
   const updateStaticQris = (updates: Partial<PaymentGatewaySettings['staticQris']>) => {
@@ -1031,7 +1025,6 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
         rejectDeposit,
         pgSettings,
         setActiveGateway,
-        toggleQrisly,
         updateStaticQris,
         updateDigiflazzSettings,
         refundTransaction,

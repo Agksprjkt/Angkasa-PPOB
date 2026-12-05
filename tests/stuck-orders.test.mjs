@@ -26,7 +26,7 @@ test('waits while the provider has not been tried enough times', () => {
 test('waits while the order is still young even with many attempts', () => {
   assert.equal(
     decideStuckOrderAction({
-      paymentMethod: 'qrisly',
+      paymentMethod: 'listener',
       hasOwner: true,
       ageMs: stuckOrderAgeMs - 1,
       attempts: attemptsEnough + 10,
@@ -47,10 +47,10 @@ test('refunds a wallet order that has an owner', () => {
   );
 });
 
-test('credits the balance of a registered QRIS buyer', () => {
+test('credits the balance of a registered automatic-payment buyer', () => {
   assert.equal(
     decideStuckOrderAction({
-      paymentMethod: 'qrisly',
+      paymentMethod: 'listener',
       hasOwner: true,
       ageMs: oldEnough,
       attempts: attemptsEnough,
@@ -60,7 +60,7 @@ test('credits the balance of a registered QRIS buyer', () => {
 });
 
 test('parks anonymous orders for manual review because there is no wallet', () => {
-  for (const paymentMethod of ['qrisly', 'balance', 'transfer']) {
+  for (const paymentMethod of ['listener', 'balance', 'transfer']) {
     assert.equal(
       decideStuckOrderAction({
         paymentMethod,

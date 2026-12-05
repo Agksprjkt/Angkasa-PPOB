@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { TransactionPinPad, PIN_LENGTH } from '@/components/TransactionPinPad';
 import PaymentResultDialog from '@/components/PaymentResultDialog';
 import { usePPOB } from '@/context/PPOBContext';
-import type { Product } from '@/types/ppob';
+import type { ListenerPaymentOptions, Product } from '@/types/ppob';
 import { validateOrderDestination } from '@/lib/order-input-validation';
 import { voucherErrorMessage, type VoucherErrorCode } from '@/lib/voucher-core';
 
@@ -26,12 +26,12 @@ interface DirectOrderModalProps {
   serverZoneId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRequireAuth: () => void;
 }
 
 function requestError(code?: string) {
   const messages: Record<string, string> = {
-    QRISLY_NOT_CONFIGURED: 'Pembayaran QRIS belum diaktifkan oleh admin.',
-    QRISLY_AMOUNT_OUT_OF_RANGE: 'Nominal produk berada di luar batas pembayaran QRIS.',
+    LISTENER_ORDER_TEMPORARILY_UNAVAILABLE: 'Pembayaran otomatis untuk pesanan belum tersedia. Gunakan saldo atau hubungi admin.',
     DIGIFLAZZ_NOT_READY: 'Layanan produk belum siap menerima pesanan.',
     VALID_CUSTOMER_NAME_REQUIRED: 'Masukkan nama yang valid.',
     VALID_CUSTOMER_PHONE_REQUIRED: 'Masukkan nomor WhatsApp yang valid.',
@@ -74,16 +74,18 @@ export default function DirectOrderModal({
   serverZoneId,
   open,
   onOpenChange,
+  onRequireAuth,
 }: DirectOrderModalProps) {
   const router = useRouter();
   const { currentUser, role, balance, buyProductWithBalance, addToast } = usePPOB();
   const [isProcessing, setIsProcessing] = useState(false);
-  const [qrislyEnabled, setQrislyEnabled] = useState(false);
+  const [listener, setListener] = useState<ListenerPaymentOptions | null>(null);
+  const [listenerAccountId, setListenerAccountId] = useState('');
   const [contactName, setContactName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [statusError, setStatusError] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'balance' | 'qris' | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'balance' | 'qris' | 'account' | null>(null);
   const [transactionPin, setTransactionPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [pinPadOpen, setPinPadOpen] = useState(false);
@@ -140,7 +142,12 @@ export default function DirectOrderModal({
     currentUser?.role === 'user' || currentUser?.role === 'agent';
   const isPinStatusLoading =
     open && requiresTransactionPin && pinConfigured === null && !pinStatusUnavailable;
-  const activePaymentMethod = paymentMethod ?? (canPayWithBalance ? 'balance' : 'qris');
+  const listenerEnabled = listener?.available === true;
+  const requiresLogin = !currentUser && listenerEnabled && listener.allowGuestOrders !== true;
+  const qrisEnabled = listenerEnabled && listener.qrisAvailable;
+  const listenerAccounts = listenerEnabled ? listener.accounts : [];
+  const listenerAccount = listenerAccounts.find((account) => account.id === listenerAccountId) ?? listenerAccounts[0];
+  const activePaymentMethod = paymentMethod ?? (canPayWithBalance ? 'balance' : qrisEnabled || !listenerAccount ? 'qris' : 'account');
   const fullDestination = serverZoneId
     ? `${destination} (${serverZoneId})`
     : destination;
@@ -161,7 +168,8 @@ export default function DirectOrderModal({
           (!isPinStatusLoading &&
             pinConfigured !== null &&
             !pinStatusUnavailable))
-      : qrislyEnabled && guestContactValid && (!currentUser || isValidPhone(currentUser.phone))),
+      : !requiresLogin && (activePaymentMethod === 'qris' ? qrisEnabled : listenerAccount) &&
+        guestContactValid && (!currentUser || isValidPhone(currentUser.phone))),
   );
 
   const setDrawerOpen = (nextOpen: boolean) => {
@@ -171,6 +179,8 @@ export default function DirectOrderModal({
       setCustomerPhone('');
       setCustomerEmail('');
       setPaymentMethod(null);
+      setListener(null);
+      setListenerAccountId('');
       setTransactionPin('');
       setPinError('');
       setPinPadOpen(false);
@@ -216,19 +226,10 @@ export default function DirectOrderModal({
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void fetch('/api/orders/qrisly', { cache: 'no-store' })
-      .then(async (response) => {
-        const result = await response.json() as { enabled?: boolean; error?: string };
-        if (!response.ok) throw new Error(result.error ?? 'PAYMENT_CONFIGURATION_UNAVAILABLE');
-        if (active) setQrislyEnabled(result.enabled === true);
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setQrislyEnabled(false);
-          setStatusError(error instanceof Error ? requestError(error.message) : requestError());
-        }
-      });
-
+    void fetch('/api/orders/listener', { cache: 'no-store' })
+      .then(async (response) => response.ok ? await response.json() as ListenerPaymentOptions : null)
+      .then((result) => { if (active) setListener(result); })
+      .catch(() => { if (active) setListener(null); });
     return () => {
       active = false;
     };
@@ -349,8 +350,8 @@ export default function DirectOrderModal({
     setPinPadOpen(true);
   };
 
-  const handleQrislyPurchase = async () => {
-    if (!product) return;
+  const handleExternalPurchase = async () => {
+    if (!product || !canSubmit || activePaymentMethod === 'balance') return;
     if (!currentUser && (contactName.trim().length < 2 || !isValidPhone(customerPhone))) {
       setStatusError('Nama dan nomor WhatsApp wajib diisi dengan benar.');
       return;
@@ -366,7 +367,7 @@ export default function DirectOrderModal({
     try {
       idempotencyKey.current ??= crypto.randomUUID();
       storeIdempotencyKey(idempotencyKey.current);
-      const response = await fetch('/api/orders/qrisly', {
+      const response = await fetch('/api/orders/listener', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -374,6 +375,8 @@ export default function DirectOrderModal({
         },
         body: JSON.stringify({
           productId: product.id,
+          paymentMethod: activePaymentMethod,
+          ...(activePaymentMethod === 'account' && listenerAccount ? { accountId: listenerAccount.id } : {}),
           destination,
           customerName,
           serverZoneId,
@@ -409,7 +412,7 @@ export default function DirectOrderModal({
       } satisfies StoredOrderAccess;
       let stored = true;
       try {
-        sessionStorage.setItem('payku:pending-qrisly-order', JSON.stringify(access));
+        sessionStorage.setItem('payku:pending-order', JSON.stringify(access));
       } catch {
         stored = false;
       }
@@ -424,7 +427,7 @@ export default function DirectOrderModal({
       router.push(`/invoice/${encodeURIComponent(result.invoice.id)}`);
       setDrawerOpen(false);
     } catch (error) {
-      setStatusError(error instanceof Error ? error.message : 'Pembayaran QRIS gagal dibuat.');
+      setStatusError(error instanceof Error ? error.message : 'Pembayaran gagal dibuat.');
     } finally {
       setIsProcessing(false);
     }
@@ -543,7 +546,16 @@ export default function DirectOrderModal({
               )}
             </section>
 
-            {!currentUser && (
+            {requiresLogin && (
+              <div className="space-y-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                <p>Masuk ke akun untuk melanjutkan pembayaran.</p>
+                <Button type="button" variant="outline" onClick={() => {
+                  setDrawerOpen(false);
+                  onRequireAuth();
+                }}>Masuk</Button>
+              </div>
+            )}
+            {!currentUser && !requiresLogin && (
               <section className="space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">Data kontak</h3>
@@ -639,7 +651,7 @@ export default function DirectOrderModal({
               <button
                 type="button"
                 onClick={() => setPaymentMethod('qris')}
-                disabled={!qrislyEnabled}
+                disabled={!qrisEnabled || requiresLogin || isProcessing}
                 aria-pressed={activePaymentMethod === 'qris'}
                 className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
                   activePaymentMethod === 'qris'
@@ -654,7 +666,7 @@ export default function DirectOrderModal({
                   <span>
                     <span className="block text-sm font-semibold text-slate-900">QRIS</span>
                     <span className="mt-0.5 block text-xs text-slate-500">
-                      {qrislyEnabled ? 'Pembayaran QRIS otomatis' : 'QRIS otomatis belum tersedia'}
+                      {qrisEnabled ? 'Pembayaran QRIS otomatis' : 'QRIS otomatis belum tersedia'}
                     </span>
                   </span>
                 </span>
@@ -662,6 +674,27 @@ export default function DirectOrderModal({
                   <CheckCircle2 className="h-5 w-5 text-sky-600" />
                 )}
               </button>
+              {listenerAccount && !requiresLogin && (
+                <label className="block space-y-1.5 text-xs font-medium text-slate-700">
+                  Transfer rekening otomatis
+                  <select
+                    value={activePaymentMethod === 'account' ? listenerAccount.id : ''}
+                    onChange={(event) => {
+                      setListenerAccountId(event.target.value);
+                      setPaymentMethod('account');
+                    }}
+                    disabled={isProcessing}
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    <option value="" disabled>Pilih rekening</option>
+                    {listenerAccounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.bank} ? {account.name} ? {account.accountNumberMasked}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </section>
 
             {statusError && (
@@ -745,7 +778,7 @@ export default function DirectOrderModal({
                 if (activePaymentMethod === 'balance') {
                   handleBalancePaymentClick();
                 } else {
-                  void handleQrislyPurchase();
+                  void handleExternalPurchase();
                 }
               }}
               disabled={isProcessing || !canSubmit}

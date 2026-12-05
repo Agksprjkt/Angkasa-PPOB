@@ -45,7 +45,10 @@ export async function GET(request: NextRequest) {
           userName: users.name,
           userPhone: users.phoneNumber,
           amount: deposits.amount,
+          payableAmount: deposits.payableAmount,
           type: deposits.type,
+          listenerEnvironment: deposits.listenerEnvironment,
+          listenerMethod: deposits.listenerMethod,
           paymentMethodLabel: deposits.paymentMethodLabel,
           targetBank: deposits.targetBank,
           proofPath: deposits.proofUrl,
@@ -116,10 +119,12 @@ export async function PATCH(request: NextRequest) {
       if (deposit.status !== 'pending') {
         return { deposit, alreadyReviewed: true };
       }
-      if (deposit.type === 'qrisly' && action === 'approve') {
-        return { error: 'QRISLY_DEPOSITS_REQUIRE_PROVIDER_CONFIRMATION' as const };
+      if (action === 'approve' && deposit.type === 'listener' && deposit.listenerEnvironment !== 'production') {
+        return { error: 'LISTENER_MANUAL_APPROVAL_NOT_ALLOWED' as const };
       }
-
+      if (action === 'approve' && deposit.type === 'listener' && deposit.payableAmount === null) {
+        return { error: 'LISTENER_FINAL_AMOUNT_UNKNOWN' as const };
+      }
       const reviewedAt = new Date();
       if (action === 'reject') {
         const [updatedDeposit] = await tx
@@ -136,17 +141,6 @@ export async function PATCH(request: NextRequest) {
         return { deposit: updatedDeposit };
       }
 
-      const walletResult = await applyBalanceDelta(tx, {
-        idempotencyKey: `deposit-credit:${deposit.id}`,
-        userId: deposit.userId,
-        type: 'credit',
-        amount: deposit.amount,
-        reference: deposit.id,
-        note: note || 'Deposit disetujui admin',
-        actorId: session.user.id,
-        updatedAt: reviewedAt,
-      });
-      if ('error' in walletResult) throw new Error(walletResult.error);
       const [updatedDeposit] = await tx
         .update(deposits)
         .set({
@@ -158,6 +152,28 @@ export async function PATCH(request: NextRequest) {
         })
         .where(and(eq(deposits.id, deposit.id), eq(deposits.status, 'pending')))
         .returning();
+      if (!updatedDeposit) {
+        const [latestDeposit] = await tx
+          .select()
+          .from(deposits)
+          .where(eq(deposits.id, deposit.id))
+          .limit(1);
+        return latestDeposit
+          ? { deposit: latestDeposit, alreadyReviewed: true }
+          : { error: 'DEPOSIT_NOT_FOUND' as const };
+      }
+
+      const walletResult = await applyBalanceDelta(tx, {
+        idempotencyKey: `deposit-credit:${deposit.id}`,
+        userId: deposit.userId,
+        type: 'credit',
+        amount: deposit.payableAmount ?? deposit.amount,
+        reference: deposit.id,
+        note: note || 'Deposit disetujui admin',
+        actorId: session.user.id,
+        updatedAt: reviewedAt,
+      });
+      if ('error' in walletResult) throw new Error(walletResult.error);
       return { deposit: updatedDeposit };
     });
 

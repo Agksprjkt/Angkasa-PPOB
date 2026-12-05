@@ -239,6 +239,7 @@ export default function ProviderCheckoutPage() {
         <DirectOrderModal
           open={orderOpen}
           onOpenChange={setOrderOpen}
+          onRequireAuth={() => setIsAuthOpen(true)}
           product={selectedProduct}
           destination={destination}
           customerName={customerName}

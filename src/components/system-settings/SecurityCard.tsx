@@ -63,7 +63,7 @@ export default function SecurityCard({ addToast }: { addToast?: (title: string, 
         <ul className="list-disc space-y-1 pl-4">
           <li>Semua sesi login keluar, termasuk sesi admin ini.</li>
           <li>
-            Seluruh kredensial integrasi yang tersimpan (Digiflazz, TokoVoucher, Qrisly,
+            Seluruh kredensial integrasi yang tersimpan (Digiflazz, TokoVoucher, AutoMutasi,
             OpenWA, password database, kunci S3) tidak dapat didekripsi sampai diisi ulang.
           </li>
           <li>Container harus dijalankan ulang; dashboard tidak bisa restart dirinya sendiri.</li>

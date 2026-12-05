@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/ui/crystal-loader';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import IntegrationSettingsPanel from '@/components/IntegrationSettingsPanel';
 import FrontendIntegrationPanel from '@/components/FrontendIntegrationPanel';
 import PaymentMethodsPanel from '@/components/PaymentMethodsPanel';
@@ -566,6 +567,15 @@ export default function AdminPanel() {
   // Reject Modal
   const [rejectDepositId, setRejectDepositId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('Bukti transfer tidak valid');
+  const [manualApproveDepositId, setManualApproveDepositId] = useState<string | null>(null);
+  const manualApprovalDeposit = deposits.find(
+    (deposit) => deposit.id === manualApproveDepositId
+      && deposit.type === 'listener'
+      && deposit.status === 'pending'
+      && deposit.listenerEnvironment === 'production'
+      && deposit.payableAmount != null,
+  );
+  const manualApprovalAmount = manualApprovalDeposit?.payableAmount;
   const [depositMoreError, setDepositMoreError] = useState('');
 
   // Add Product Modal
@@ -1639,10 +1649,6 @@ export default function AdminPanel() {
                         <Eye className="w-4 h-4" />
                       </span>
                     </button>
-                  ) : dep.type === 'qrisly' ? (
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-500">
-                      QRIS<br />otomatis
-                    </div>
                   ) : (
                     <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-700">
                       <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -1653,8 +1659,8 @@ export default function AdminPanel() {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-mono text-xs font-bold text-slate-900">{dep.id}</span>
-                      <Badge variant={dep.type === 'static_qris' || dep.type === 'qrisly' ? 'warning' : 'blue'} className="text-[10px]">
-                        {dep.paymentMethodLabel || (dep.type === 'qrisly' ? 'QRIS Qrisly' : dep.type === 'static_qris' ? 'QRIS Statis' : `Bank ${dep.targetBank}`)}
+                      <Badge variant={dep.type === 'static_qris' ? 'warning' : 'blue'} className="text-[10px]">
+                        {dep.paymentMethodLabel || (dep.type === 'static_qris' ? 'QRIS Statis' : `Bank ${dep.targetBank}`)}
                       </Badge>
                       <Badge
                         variant={
@@ -1677,13 +1683,10 @@ export default function AdminPanel() {
                         Catatan: <span className="font-medium text-slate-900">{dep.adminNote}</span>
                       </p>
                     )}
-                    {dep.status === 'pending' && dep.type !== 'qrisly' && !dep.proofPath && (
+                    {dep.status === 'pending' && !dep.proofPath && dep.type !== 'listener' && (
                       <p className="mt-1 text-xs text-emerald-800">
                         Bukti dikirim langsung ke WhatsApp. Verifikasi chat dan mutasi rekening sebelum menyetujui.
                       </p>
-                    )}
-                    {dep.type === 'qrisly' && dep.providerReference && (
-                      <p className="mt-1 text-xs text-slate-500">Referensi Qrisly: {dep.providerReference}</p>
                     )}
                   </div>
                 </div>
@@ -1694,9 +1697,14 @@ export default function AdminPanel() {
                     <span className="text-base font-bold text-slate-900 font-sans">
                       Rp {dep.amount.toLocaleString('id-ID')}
                     </span>
+                    {dep.payableAmount && dep.payableAmount !== dep.amount && (
+                      <span className="block text-xs text-slate-500">
+                        Bayar tepat Rp {dep.payableAmount.toLocaleString('id-ID')}
+                      </span>
+                    )}
                   </div>
 
-                  {dep.status === 'pending' && dep.type !== 'qrisly' && (
+                  {dep.status === 'pending' && dep.type !== 'listener' && (
                     <div className="flex gap-2">
                       <Button
                         size="sm"
@@ -1717,10 +1725,32 @@ export default function AdminPanel() {
                       </Button>
                     </div>
                   )}
-                  {dep.status === 'pending' && dep.type === 'qrisly' && (
-                    <p className="max-w-40 text-right text-xs text-slate-500">
-                      Menunggu konfirmasi otomatis dari Qrisly
-                    </p>
+                  {dep.status === 'pending' && dep.type === 'listener' && (
+                    <div className="flex max-w-56 flex-col items-end gap-2 text-right">
+                      <p className="text-xs text-slate-600">
+                        Menunggu konfirmasi otomatis dari AutoMutasi.
+                      </p>
+                      {dep.listenerEnvironment === 'production' ? (
+                        dep.payableAmount != null ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-amber-300 text-amber-800 hover:bg-amber-50"
+                            onClick={() => setManualApproveDepositId(dep.id)}
+                          >
+                            Setujui manual (+Saldo)
+                          </Button>
+                        ) : (
+                          <p className="text-[11px] text-slate-500">
+                            Nominal final belum diketahui; persetujuan manual dinonaktifkan.
+                          </p>
+                        )
+                      ) : (
+                        <p className="text-[11px] text-slate-500">
+                          Persetujuan manual hanya tersedia untuk pembayaran production.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -2025,6 +2055,29 @@ export default function AdminPanel() {
           </div>
         </div>
       )}
+
+      <ConfirmationDialog
+        open={manualApproveDepositId !== null}
+        onOpenChange={(open) => {
+          if (!open) setManualApproveDepositId(null);
+        }}
+        title="Setujui deposit AutoMutasi secara manual?"
+        description={
+          manualApprovalDeposit && manualApprovalAmount != null
+            ? `Pastikan pembayaran final Rp ${manualApprovalAmount.toLocaleString('id-ID')} sudah diterima dan diverifikasi di sumber pembayaran. Tindakan ini mengkreditkan saldo Rp ${manualApprovalAmount.toLocaleString('id-ID')} dan mencatat persetujuan manual.`
+            : 'Deposit ini tidak lagi tersedia untuk persetujuan manual. Tutup dialog dan muat ulang daftar deposit.'
+        }
+        confirmLabel="Konfirmasi & kreditkan saldo"
+        onConfirm={() => {
+          if (!manualApprovalDeposit) return;
+          approveDeposit(
+            manualApprovalDeposit.id,
+            'Persetujuan manual darurat AutoMutasi; pembayaran diverifikasi di luar aplikasi.',
+          );
+          setManualApproveDepositId(null);
+        }}
+        confirmDisabled={!manualApprovalDeposit}
+      />
 
       {/* MODAL: REJECT DEPOSIT */}
       {rejectDepositId && (

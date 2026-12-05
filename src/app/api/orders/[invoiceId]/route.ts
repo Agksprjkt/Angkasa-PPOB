@@ -4,8 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { hashOrderLookupValue } from '@/lib/server/order-lookup';
-import { cancelQrislyInvoice, refreshQrislyOrder, renewQrislyInvoice } from '@/lib/server/qrisly-orders';
-import { canManageQrislyOrder } from '@/lib/order-actions';
+import { cancelUnpaidInvoice, refreshListenerOrder } from '@/lib/server/listener-orders';
 import { redactVendorResponse } from '@/lib/vendor-message';
 import { invoices, orderLookupGrants, transactions } from '@/lib/server/db/schema';
 
@@ -59,6 +58,8 @@ function presentInvoice(invoice: typeof invoices.$inferSelect) {
     paymentStatus: invoice.paymentStatus,
     transactionStatus: invoice.transactionStatus,
     qrString: invoice.qrString,
+    listenerMethod: invoice.listenerMethod,
+    listenerAccount: invoice.listenerAccount,
     expiresAt: invoice.expiresAt,
     createdAt: invoice.createdAt,
   };
@@ -135,7 +136,13 @@ export async function GET(
   }
 
   try {
-    const refreshed = await refreshQrislyOrder(invoice.id);
+    if (invoice.paymentMethod !== 'listener') {
+      return NextResponse.json(
+        { error: 'ORDER_NOT_FOUND' },
+        { status: 404, headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
+    const refreshed = await refreshListenerOrder(invoice.id);
     if (!refreshed) {
       return NextResponse.json(
         { error: 'ORDER_NOT_FOUND' },
@@ -148,11 +155,12 @@ export async function GET(
         ? presentTransaction(refreshed.transaction)
         : refreshed.transaction,
       paymentCheckError: refreshed.paymentCheckError,
+      ...('listenerPayment' in refreshed ? { listenerPayment: refreshed.listenerPayment } : {}),
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error(
-      '[QRISLY_ORDER_STATUS_FAILED]',
-      error instanceof Error ? error.message : 'Unknown Qrisly order error',
+      '[LISTENER_ORDER_STATUS_FAILED]',
+      error instanceof Error ? error.message : 'Unknown Listener order error',
     );
     return NextResponse.json(
       { error: 'ORDER_STATUS_UNAVAILABLE' },
@@ -196,12 +204,10 @@ export async function POST(
     Array.isArray(payload) ||
     Object.keys(payload).some((key) => key !== 'action') ||
     !('action' in payload) ||
-    (payload.action !== 'cancel' && payload.action !== 'renew')
+    payload.action !== 'cancel'
   ) {
     return NextResponse.json({ error: 'INVALID_ORDER_ACTION' }, { status: 400 });
   }
-  const action = payload.action as 'cancel' | 'renew';
-
   const db = getDatabase();
   const invoice = await db
     .select()
@@ -223,40 +229,29 @@ export async function POST(
     return NextResponse.json({ error: 'ORDER_NOT_FOUND' }, { status: 404 });
   }
 
-  if (!canManageQrislyOrder(invoice)) {
+  if (invoice.paymentStatus !== 'unpaid' || invoice.transactionStatus !== 'pending') {
     return NextResponse.json({ error: 'ORDER_NOT_CANCELLABLE' }, { status: 409 });
   }
 
   try {
-    if (action === 'cancel') {
-      const cancelled = await cancelQrislyInvoice(invoice.id);
-      if (!cancelled) {
-        return NextResponse.json({ error: 'ORDER_NOT_FOUND' }, { status: 404 });
-      }
-      if (cancelled.paymentStatus !== 'expired') {
-        return NextResponse.json({ error: 'ORDER_NOT_CANCELLABLE' }, { status: 409 });
-      }
-      return NextResponse.json(
-        { invoice: presentInvoice(cancelled) },
-        { headers: { 'Cache-Control': 'private, no-store' } },
-      );
-    }
-
-    const renewed = await renewQrislyInvoice(invoice);
-    if (!renewed) {
+    if (invoice.paymentMethod !== 'listener') {
       return NextResponse.json({ error: 'ORDER_NOT_CANCELLABLE' }, { status: 409 });
     }
-    // The renewed invoice inherits the guest access token hash, so the caller's
-    // existing X-Order-Access-Token keeps working on the new invoice id.
+    const cancelled = await cancelUnpaidInvoice(invoice.id);
+    if (!cancelled) {
+      return NextResponse.json({ error: 'ORDER_NOT_FOUND' }, { status: 404 });
+    }
+    if (cancelled.paymentStatus !== 'expired') {
+      return NextResponse.json({ error: 'ORDER_NOT_CANCELLABLE' }, { status: 409 });
+    }
     return NextResponse.json(
-      { invoice: presentInvoice(renewed) },
+      { invoice: presentInvoice(cancelled) },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
   } catch (error) {
     console.error(
-      '[QRISLY_ORDER_ACTION_FAILED]',
-      action,
-      error instanceof Error ? error.message : 'Unknown Qrisly order error',
+      '[LISTENER_ORDER_ACTION_FAILED]',
+      error instanceof Error ? error.message : 'Unknown Listener order error',
     );
     return NextResponse.json({ error: 'ORDER_ACTION_UNAVAILABLE' }, { status: 502 });
   }

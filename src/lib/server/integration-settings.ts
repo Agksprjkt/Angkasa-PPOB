@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { eq } from 'drizzle-orm';
+import type { ListenerEnvironment } from '@/lib/listener-protocol';
 import { decryptIntegrationSetting, encryptIntegrationSetting } from './integration-settings-crypto';
 import { resolveIntegrationSetting } from './integration-settings-resolver';
 import { getDatabase } from './db/client';
@@ -30,11 +31,13 @@ const settingNames = [
   'digiflazzAutoSyncLastStatus',
   'digiflazzAutoSyncLastError',
   'digiflazzAutoSyncLastResult',
-  'qrislyApiKey',
-  'qrislyQrisId',
-  'qrislyMode',
-  'qrislyEnabled',
-  'qrislyWebhookSecret',
+  'listenerOrigin',
+  'listenerApiKey',
+  'listenerEnvironment',
+  'listenerQrisId',
+  'listenerWebhookSecret',
+  'listenerEnabled',
+  'listenerAllowGuestOrders',
   'activePaymentGateway',
   'tokovoucherMemberCode',
   'tokovoucherSecret',
@@ -98,11 +101,13 @@ export const integrationSettingEnvironmentNames: Record<
   digiflazzAutoSyncLastStatus: null,
   digiflazzAutoSyncLastError: null,
   digiflazzAutoSyncLastResult: null,
-  qrislyApiKey: 'QRISLY_API_KEY',
-  qrislyQrisId: 'QRISLY_ID',
-  qrislyMode: 'QRISLY_MODE',
-  qrislyEnabled: 'QRISLY_ENABLED',
-  qrislyWebhookSecret: 'QRISLY_WEBHOOK_SECRET',
+  listenerOrigin: 'LISTENER_ORIGIN',
+  listenerApiKey: 'LISTENER_API_KEY',
+  listenerEnvironment: 'LISTENER_ENVIRONMENT',
+  listenerQrisId: 'LISTENER_QRIS_ID',
+  listenerWebhookSecret: 'LISTENER_WEBHOOK_SECRET',
+  listenerEnabled: 'LISTENER_ENABLED',
+  listenerAllowGuestOrders: 'LISTENER_ALLOW_GUEST_ORDERS',
   activePaymentGateway: 'ACTIVE_PAYMENT_GATEWAY',
   tokovoucherMemberCode: 'TOKOVOUCHER_MEMBER_CODE',
   tokovoucherSecret: 'TOKOVOUCHER_SECRET',
@@ -159,23 +164,6 @@ export async function getIntegrationConfig(): Promise<IntegrationConfig> {
   }
 
   return { values, sources };
-}
-
-export async function getQrislyWebhookSecret() {
-  const environmentValue = process.env.QRISLY_WEBHOOK_SECRET;
-  if (environmentValue?.trim()) {
-    return resolveIntegrationSetting(environmentValue, undefined);
-  }
-
-  const [row] = await getDatabase()
-    .select({ encryptedValue: integrationSettings.encryptedValue })
-    .from(integrationSettings)
-    .where(eq(integrationSettings.name, 'qrislyWebhookSecret'))
-    .limit(1);
-  const dashboardValue = row
-    ? decryptIntegrationSetting('qrislyWebhookSecret', row.encryptedValue)
-    : undefined;
-  return resolveIntegrationSetting(environmentValue, dashboardValue);
 }
 
 export async function saveIntegrationSettings(
@@ -518,24 +506,30 @@ export async function getTelegramConfig() {
   };
 }
 
-export async function getQrislyConfig() {
+export type ListenerConfig = Awaited<ReturnType<typeof getListenerConfig>>;
+
+export async function getListenerConfig(expectedEnvironment?: ListenerEnvironment) {
   const { values } = await getIntegrationConfig();
+  const environment = values.listenerEnvironment ?? 'sandbox';
+  if ((environment !== 'sandbox' && environment !== 'production') || (expectedEnvironment && environment !== expectedEnvironment)) {
+    throw new Error('LISTENER_ENVIRONMENT_MISMATCH');
+  }
   return {
-    apiKey: values.qrislyApiKey,
-    qrisId: values.qrislyQrisId,
-    mode: values.qrislyMode === 'production' ? 'production' as const : 'sandbox' as const,
-    enabled: values.qrislyEnabled === 'true',
+    origin: values.listenerOrigin ?? '',
+    apiKey: values.listenerApiKey ?? '',
+    environment: environment as ListenerEnvironment,
+    qrisId: values.listenerQrisId ?? '',
+    webhookSecret: values.listenerWebhookSecret ?? '',
+    enabled: values.listenerEnabled === 'true',
+    allowGuestOrders: values.listenerAllowGuestOrders === 'true',
   };
 }
 
 export async function getActivePaymentGateway() {
   const { values } = await getIntegrationConfig();
   const gateway = values.activePaymentGateway?.toLowerCase();
-  if (!gateway || gateway === 'qrisly') return 'qrisly' as const;
-  if (gateway === 'none') return 'none' as const;
-  if (gateway === 'doku' || gateway === 'midtrans' || gateway === 'xendit') {
-    return gateway;
-  }
+  if (!gateway || gateway === 'none') return 'none' as const;
+  if (gateway === 'listener') return gateway;
   throw new Error('ACTIVE_PAYMENT_GATEWAY_INVALID');
 }
 

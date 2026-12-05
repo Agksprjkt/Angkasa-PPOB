@@ -167,6 +167,7 @@ export default function HomePage() {
         <DirectOrderModal
           open={isOrderModalOpen}
           onOpenChange={setIsOrderModalOpen}
+          onRequireAuth={() => setIsAuthModalOpen(true)}
           product={selectedProduct}
           destination={destinationNumber}
           customerName={customerName}

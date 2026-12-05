@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { randomInt, randomUUID } from 'node:crypto';
+import { and, desc, eq, or } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
     .select({
       id: deposits.id,
       amount: deposits.amount,
+      paymentMethodId: deposits.paymentMethodId,
       type: deposits.type,
       paymentMethodLabel: deposits.paymentMethodLabel,
       status: deposits.status,
@@ -31,11 +32,20 @@ export async function GET(request: NextRequest) {
       providerReference: deposits.providerReference,
       expiresAt: deposits.expiresAt,
       createdAt: deposits.createdAt,
-      ...(includePaymentDetails ? { qrString: deposits.qrString } : {}),
+      ...(includePaymentDetails ? {
+        qrString: deposits.qrString,
+        qrCodeUrl: deposits.qrCodeUrl,
+        payableAmount: deposits.payableAmount,
+        listenerMethod: deposits.listenerMethod,
+        listenerAccount: deposits.listenerAccount,
+      } : {}),
     })
     .from(deposits)
     .where(activeOnly
-      ? and(eq(deposits.userId, session.user.id), eq(deposits.status, 'pending'))
+      ? and(
+          eq(deposits.userId, session.user.id),
+          or(eq(deposits.status, 'pending'), eq(deposits.status, 'cancelling')),
+        )
       : eq(deposits.userId, session.user.id))
     .orderBy(desc(deposits.createdAt))
     .limit(activeOnly ? 1 : 20);
@@ -92,6 +102,7 @@ export async function POST(request: NextRequest) {
       paymentMethodLabel: deposits.paymentMethodLabel,
       status: deposits.status,
       adminNote: deposits.adminNote,
+      payableAmount: deposits.payableAmount,
       createdAt: deposits.createdAt,
     })
     .from(deposits)
@@ -116,35 +127,64 @@ export async function POST(request: NextRequest) {
     .then((rows) => rows[0]);
   if (!method) return NextResponse.json({ error: 'PAYMENT_METHOD_UNAVAILABLE' }, { status: 400 });
 
-  const id = randomUUID();
-  try {
-    const [deposit] = await getDatabase()
-      .insert(deposits)
-      .values({
-        id,
-        userId: session.user.id,
-        amount,
-        type: method.type,
-        paymentMethodId: method.id,
-        paymentMethodLabel: method.label,
-        targetBank: method.bankName,
-        proofUrl: '',
-        idempotencyKey,
-      })
-      .returning({
-        id: deposits.id,
-        amount: deposits.amount,
-        type: deposits.type,
-        paymentMethodLabel: deposits.paymentMethodLabel,
-        status: deposits.status,
-        createdAt: deposits.createdAt,
-      });
-    return NextResponse.json({ deposit }, { status: 201 });
-  } catch (error) {
-    console.error(
-      '[USER_DEPOSIT_CREATE_FAILED]',
-      error instanceof Error ? error.message : 'Unknown database error',
-    );
-    return NextResponse.json({ error: 'DEPOSIT_CREATE_FAILED' }, { status: 503 });
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    try {
+      const [deposit] = await getDatabase()
+        .insert(deposits)
+        .values({
+          id: randomUUID(),
+          userId: session.user.id,
+          amount,
+          payableAmount: amount + randomInt(1, 1_000),
+          type: method.type,
+          paymentMethodId: method.id,
+          paymentMethodLabel: method.label,
+          targetBank: method.bankName,
+          proofUrl: '',
+          idempotencyKey,
+        })
+        .onConflictDoNothing()
+        .returning({
+          id: deposits.id,
+          amount: deposits.amount,
+          paymentMethodId: deposits.paymentMethodId,
+          payableAmount: deposits.payableAmount,
+          type: deposits.type,
+          paymentMethodLabel: deposits.paymentMethodLabel,
+          status: deposits.status,
+          createdAt: deposits.createdAt,
+        });
+      if (deposit) return NextResponse.json({ deposit }, { status: 201 });
+
+      const duplicateRequest = await getDatabase()
+        .select({
+          id: deposits.id,
+          amount: deposits.amount,
+          paymentMethodId: deposits.paymentMethodId,
+          payableAmount: deposits.payableAmount,
+          type: deposits.type,
+          paymentMethodLabel: deposits.paymentMethodLabel,
+          status: deposits.status,
+          adminNote: deposits.adminNote,
+          createdAt: deposits.createdAt,
+        })
+        .from(deposits)
+        .where(eq(deposits.idempotencyKey, idempotencyKey))
+        .limit(1)
+        .then((rows) => rows[0]);
+      if (duplicateRequest) {
+        if (duplicateRequest.amount !== amount || duplicateRequest.paymentMethodId !== methodId) {
+          return NextResponse.json({ error: 'IDEMPOTENCY_KEY_REUSED' }, { status: 409 });
+        }
+        return NextResponse.json({ deposit: duplicateRequest }, { status: 200 });
+      }
+    } catch (error) {
+      console.error(
+        '[USER_DEPOSIT_CREATE_FAILED]',
+        error instanceof Error ? error.message : 'Unknown database error',
+      );
+      return NextResponse.json({ error: 'DEPOSIT_CREATE_FAILED' }, { status: 503 });
+    }
   }
+  return NextResponse.json({ error: 'NO_UNIQUE_PAYMENT_AMOUNT_AVAILABLE' }, { status: 409 });
 }

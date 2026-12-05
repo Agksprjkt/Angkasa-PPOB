@@ -31,7 +31,7 @@ import {
   type VendorStatus,
 } from '@/lib/vendor-registry';
 
-type IntegrationSection = 'whatsapp' | 'telegram' | 'digiflazz' | 'tokovoucher' | 'qrisly';
+type IntegrationSection = 'whatsapp' | 'telegram' | 'digiflazz' | 'tokovoucher' | 'listener';
 
 type SettingStatus = {
   configured: boolean;
@@ -104,20 +104,21 @@ type SettingsSnapshot = {
     webhookUrlReachable: boolean;
     autoSync: AutoSyncSettings;
   };
-  qrisly: {
+  listener: {
+    origin: string;
+    originStatus: SettingStatus;
     apiKey: SettingStatus;
+    environment: string;
+    environmentStatus: SettingStatus;
+    qrisId: string;
+    qrisIdStatus: SettingStatus;
+    enabled: boolean;
+    enabledStatus: SettingStatus;
+    allowGuestOrders: boolean;
+    allowGuestOrdersStatus: SettingStatus;
     webhookSecret: SettingStatus;
     webhookUrl: string;
     webhookUrlReachable: boolean;
-    qrisId: string;
-    qrisIdSource: SettingStatus['source'];
-    qrisIdEditable: boolean;
-    mode: string;
-    modeSource: SettingStatus['source'];
-    modeEditable: boolean;
-    enabled: boolean;
-    enabledSource: SettingStatus['source'];
-    enabledEditable: boolean;
     activePaymentGateway: string;
     activePaymentGatewaySource: SettingStatus['source'];
     activePaymentGatewayEditable: boolean;
@@ -166,6 +167,8 @@ function integrationErrorText(code?: string) {
     SETTING_OVERRIDDEN_BY_ENVIRONMENT:
       'Nilai ini dikunci oleh environment variable; ubah di .env lalu jalankan ulang container.',
     INVALID_SETTING_VALUE: 'Nilai pengaturan tidak valid.',
+    LISTENER_REQUIRES_COMPLETE_CONFIGURATION: 'AutoMutasi membutuhkan HTTPS origin, API key sesuai environment, dan webhook secret minimal 32 byte.',
+    LISTENER_REQUIRES_CREDENTIALS: 'AutoMutasi membutuhkan origin HTTPS dan API key sesuai environment.',
   };
   return (code && messages[code]) ?? code ?? 'Pengaturan integrasi tidak dapat disimpan.';
 }
@@ -196,13 +199,9 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
     'digiflazzPostpaidEnabled',
     'digiflazzWebhookSecret',
   ],
-  qrisly: [
-    'qrislyApiKey',
-    'qrislyQrisId',
-    'qrislyMode',
-    'qrislyEnabled',
-    'qrislyWebhookSecret',
-    'activePaymentGateway',
+  listener: [
+    'listenerOrigin', 'listenerApiKey', 'listenerEnvironment', 'listenerQrisId',
+    'listenerWebhookSecret', 'listenerEnabled', 'listenerAllowGuestOrders', 'activePaymentGateway',
   ],
   tokovoucher: [
     'tokovoucherMemberCode',
@@ -432,8 +431,13 @@ export default function IntegrationSettingsPanel({
   const [isAutoSyncDialogOpen, setIsAutoSyncDialogOpen] = useState(false);
   const [isSavingAutoSync, setIsSavingAutoSync] = useState(false);
   const [autoSyncDialogError, setAutoSyncDialogError] = useState('');
-  const [qrislyApiKey, setQrislyApiKey] = useState('');
-  const [qrislyWebhookSecret, setQrislyWebhookSecret] = useState('');
+  const [listenerOrigin, setListenerOrigin] = useState('');
+  const [listenerApiKey, setListenerApiKey] = useState('');
+  const [listenerEnvironment, setListenerEnvironment] = useState('sandbox');
+  const [listenerQrisId, setListenerQrisId] = useState('');
+  const [listenerWebhookSecret, setListenerWebhookSecret] = useState('');
+  const [listenerEnabled, setListenerEnabled] = useState(false);
+  const [listenerAllowGuestOrders, setListenerAllowGuestOrders] = useState(false);
   const [tokovoucherMemberCode, setTokovoucherMemberCode] = useState('');
   const [tokovoucherSecret, setTokovoucherSecret] = useState('');
   const [tokovoucherDefaultSignature, setTokovoucherDefaultSignature] = useState('');
@@ -456,13 +460,7 @@ export default function IntegrationSettingsPanel({
     skipped: number;
   } | null>(null);
   const [isLoadingTokoVoucherPriceList, setIsLoadingTokoVoucherPriceList] = useState(false);
-  const [qrislyQrisId, setQrislyQrisId] = useState('');
-  const [qrislyMode, setQrislyMode] = useState('sandbox');
-  const [qrislyEnabled, setQrislyEnabled] = useState(false);
-  const [activePaymentGateway, setActivePaymentGateway] = useState('qrisly');
-  const [qrislyName, setQrislyName] = useState('QRIS Merchant');
-  const [qrislyQrFile, setQrislyQrFile] = useState<File | null>(null);
-  const [isUploadingQrislyQr, setIsUploadingQrislyQr] = useState(false);
+  const [activePaymentGateway, setActivePaymentGateway] = useState('none');
   const [priceListData, setPriceListData] = useState<{
     total: number;
     synced: number;
@@ -506,10 +504,12 @@ export default function IntegrationSettingsPanel({
         setEnableRealTransactions(body.digiflazz.enableRealTransactions);
         setDigiflazzPostpaidEnabled(body.digiflazz.postpaidEnabled);
         setAutoSyncInterval(body.digiflazz.autoSync.interval);
-        setQrislyQrisId(body.qrisly.qrisId);
-        setQrislyMode(body.qrisly.mode || 'sandbox');
-        setQrislyEnabled(body.qrisly.enabled);
-        setActivePaymentGateway(body.qrisly.activePaymentGateway);
+        setListenerOrigin(body.listener.origin);
+        setListenerEnvironment(body.listener.environment || 'sandbox');
+        setListenerQrisId(body.listener.qrisId);
+        setListenerEnabled(body.listener.enabled);
+        setListenerAllowGuestOrders(body.listener.allowGuestOrders);
+        setActivePaymentGateway(body.listener.activePaymentGateway);
         setTokovoucherMemberCode(body.tokovoucher.memberCode);
         setTokovoucherMode(body.tokovoucher.mode || 'sandbox');
         setTokovoucherRealTransactions(body.tokovoucher.enableRealTransactions);
@@ -762,15 +762,15 @@ export default function IntegrationSettingsPanel({
       if (snapshot.tokovoucher.showProductsEditable) {
         values.tokovoucherShowProducts = String(tokovoucherShowProducts);
       }
-    } else {
-      if (qrislyApiKey) values.qrislyApiKey = qrislyApiKey;
-      if (qrislyWebhookSecret) values.qrislyWebhookSecret = qrislyWebhookSecret;
-      if (snapshot.qrisly.qrisIdEditable) values.qrislyQrisId = qrislyQrisId;
-      if (snapshot.qrisly.modeEditable) values.qrislyMode = qrislyMode;
-      if (snapshot.qrisly.enabledEditable) values.qrislyEnabled = String(qrislyEnabled);
-      if (snapshot.qrisly.activePaymentGatewayEditable) {
-        values.activePaymentGateway = activePaymentGateway;
-      }
+    } else if (section === 'listener') {
+      if (snapshot.listener.originStatus.editable) values.listenerOrigin = listenerOrigin;
+      if (listenerApiKey) values.listenerApiKey = listenerApiKey;
+      if (snapshot.listener.environmentStatus.editable) values.listenerEnvironment = listenerEnvironment;
+      if (snapshot.listener.qrisIdStatus.editable) values.listenerQrisId = listenerQrisId;
+      if (listenerWebhookSecret) values.listenerWebhookSecret = listenerWebhookSecret;
+      if (snapshot.listener.enabledStatus.editable) values.listenerEnabled = String(listenerEnabled);
+      if (snapshot.listener.allowGuestOrdersStatus.editable) values.listenerAllowGuestOrders = String(listenerAllowGuestOrders);
+      if (snapshot.listener.activePaymentGatewayEditable) values.activePaymentGateway = activePaymentGateway;
     }
 
     const sectionNames = sectionSettings[section];
@@ -796,6 +796,10 @@ export default function IntegrationSettingsPanel({
       setClearSettings((current) =>
         current.filter((name) => !sectionNames.includes(name)),
       );
+      if (section === 'listener') {
+        setListenerApiKey('');
+        setListenerWebhookSecret('');
+      }
       if (section === 'whatsapp') {
         setFonnteToken('');
         setOpenwaApiKey('');
@@ -807,9 +811,6 @@ export default function IntegrationSettingsPanel({
       } else if (section === 'tokovoucher') {
         setTokovoucherSecret('');
         setTokovoucherDefaultSignature('');
-      } else {
-        setQrislyApiKey('');
-        setQrislyWebhookSecret('');
       }
       const sectionLabel = section === 'whatsapp'
         ? 'WhatsApp OTP'
@@ -819,7 +820,7 @@ export default function IntegrationSettingsPanel({
           ? 'Digiflazz'
           : section === 'tokovoucher'
             ? 'TokoVoucher'
-            : 'Qrisly';
+            : 'AutoMutasi';
       addToast(
         'Pengaturan tersimpan',
         `${sectionLabel} berhasil diperbarui.`,
@@ -1086,42 +1087,6 @@ export default function IntegrationSettingsPanel({
     }
   };
 
-  const handleQrislyQrUpload = async () => {
-    if (!qrislyQrFile) return;
-    setIsUploadingQrislyQr(true);
-    try {
-      const form = new FormData();
-      form.set('name', qrislyName);
-      form.set('file', qrislyQrFile);
-      const response = await fetch('/api/admin/qrisly/upload-qr', {
-        method: 'POST',
-        body: form,
-      });
-      const body = await response.json() as {
-        qrisId?: string;
-        error?: string;
-        message?: string;
-      };
-      if (!response.ok || typeof body.qrisId !== 'string') {
-        throw new Error(body.message ?? body.error ?? 'QR merchant gagal diunggah.');
-      }
-      setQrislyQrisId(body.qrisId);
-      addToast(
-        'QR merchant diunggah',
-        'ID QR sudah terisi. Simpan pengaturan Qrisly untuk menerapkannya.',
-        'success',
-      );
-    } catch (error) {
-      addToast(
-        'QR merchant gagal diunggah',
-        error instanceof Error ? error.message : 'Silakan coba kembali.',
-        'error',
-      );
-    } finally {
-      setIsUploadingQrislyQr(false);
-    }
-  };
-
   const canFetchDigiflazz = Boolean(
     snapshot &&
       snapshot.digiflazz.username.trim() &&
@@ -1140,12 +1105,6 @@ export default function IntegrationSettingsPanel({
       )
     : snapshot.whatsapp.fonnteToken.configured
     : false;
-  const isQrislyActive = Boolean(
-    snapshot &&
-    snapshot.qrisly.enabled &&
-    snapshot.qrisly.apiKey.configured &&
-    snapshot.qrisly.qrisId.trim(),
-  );
   const isTokoVoucherActive = Boolean(
     snapshot &&
     snapshot.tokovoucher.memberCode.trim() &&
@@ -1170,8 +1129,7 @@ export default function IntegrationSettingsPanel({
   if (isLoading) {
     return (
       <LoadingState
-        message={section === 'payments' ? 'Memuat pengaturan Qrisly…' : 'Memuat pengaturan integrasi…'}
-
+        message={section === 'payments' ? 'Memuat pengaturan pembayaran…' : 'Memuat pengaturan integrasi…'}
       />
     );
   }
@@ -1940,155 +1898,62 @@ export default function IntegrationSettingsPanel({
       )}
 
       {section === 'payments' && (
-      <Card>
-        <details className="group">
-          <IntegrationSummary
-            title="Qrisly QRIS otomatis"
-            status={vendorStatus({ enabled: true, configured: isQrislyActive })}
-          />
-          <form
-            onSubmit={handleSave('qrisly')}
-            className="space-y-5 border-t border-slate-200 p-5"
-          >
-            <p className="text-sm text-slate-500">
-              Pembayaran tetap diverifikasi lewat server Qrisly dan nominal yang cocok.
-              Callback tidak menggantikan pemeriksaan status pembayaran ke Qrisly.
-            </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="active-payment-gateway">Gateway pembayaran online untuk checkout</Label>
-              <span className="block text-xs text-slate-500">
-                Pilih satu gateway aktif. DOKU, Midtrans, dan Xendit belum tersedia untuk transaksi.
-              </span>
-              <select
-                id="active-payment-gateway"
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                value={activePaymentGateway}
-                onChange={(event) => setActivePaymentGateway(event.target.value)}
-                disabled={!snapshot.qrisly.activePaymentGatewayEditable}
-              >
-                <option value="none">Tidak ada (checkout online nonaktif)</option>
-                <option value="qrisly">Qrisly</option>
-                <option value="doku" disabled>DOKU (belum tersedia)</option>
-                <option value="midtrans" disabled>Midtrans (belum tersedia)</option>
-                <option value="xendit" disabled>Xendit (belum tersedia)</option>
-              </select>
-              <p className="text-xs text-slate-500">
-                {sourceText(snapshot.qrisly.activePaymentGatewaySource)}
-              </p>
-            </div>
-            <CardContent className="space-y-5 p-0">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SecretField
-              id="qrisly-api-key"
-              label="Qrisly API key"
-              status={snapshot.qrisly.apiKey}
-              value={qrislyApiKey}
-              onChange={setQrislyApiKey}
-              clear={clearSettings.includes('qrislyApiKey')}
-              onClearChange={(checked) => toggleClear('qrislyApiKey', checked)}
-            />
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="qrisly-id">QR merchant ID</Label>
-                <span className="text-xs text-slate-500">{sourceText(snapshot.qrisly.qrisIdSource)}</span>
-              </div>
-              <Input
-                id="qrisly-id"
-                value={qrislyQrisId}
-                onChange={(event) => setQrislyQrisId(event.target.value)}
-                maxLength={200}
-                disabled={!snapshot.qrisly.qrisIdEditable}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="qrisly-mode">Mode Qrisly</Label>
-              <span className="block text-xs text-slate-500">{sourceText(snapshot.qrisly.modeSource)}</span>
-              <select
-                id="qrisly-mode"
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                value={qrislyMode}
-                onChange={(event) => setQrislyMode(event.target.value)}
-                disabled={!snapshot.qrisly.modeEditable}
-              >
-                <option value="sandbox">Sandbox</option>
-                <option value="production">Produksi</option>
-              </select>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm">Aktifkan Qrisly untuk deposit</p>
-                <p className="text-xs text-slate-500">{sourceText(snapshot.qrisly.enabledSource)}</p>
-              </div>
-              <Switch
-                checked={qrislyEnabled}
-                onCheckedChange={setQrislyEnabled}
-                disabled={!snapshot.qrisly.enabledEditable}
-                aria-label="Aktifkan Qrisly untuk deposit"
-              />
-            </div>
-          </div>
-          <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-            <WebhookField
-              id="qrisly-webhook"
-              url={snapshot.qrisly.webhookUrl}
-              headerHint="Tempel URL ini di dashboard RajaOngkir: Webhook > QRISLY > Outbound Webhook."
-              reachable={snapshot.qrisly.webhookUrlReachable}
-              copied={copiedWebhook === snapshot.qrisly.webhookUrl}
-              onCopy={() => void copyWebhookUrl(snapshot.qrisly.webhookUrl)}
-            />
-            <SecretField
-              id="qrisly-webhook-secret"
-              label="Secret callback (opsional)"
-              status={snapshot.qrisly.webhookSecret}
-              value={qrislyWebhookSecret}
-              onChange={setQrislyWebhookSecret}
-              clear={clearSettings.includes('qrislyWebhookSecret')}
-              onClearChange={(checked) => toggleClear('qrislyWebhookSecret', checked)}
-              generating={generatingSecret === 'qrislyWebhookSecret'}
-              onGenerate={async () => {
-                const value = await generateSecretFor('qrislyWebhookSecret');
-                if (value) setQrislyWebhookSecret(value);
-              }}
-            />
-            <p className="text-xs text-slate-500">
-              Qrisly hanya membutuhkan URL webhook, tanpa secret. Isi kolom ini hanya
-              bila Anda menaruh proxy yang menambahkan header{' '}
-              <code>x-webhook-secret</code>; status pembayaran selalu diverifikasi ulang
-              ke Qrisly.
-            </p>
-          </div>
-          <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-            <h4 className="text-sm font-semibold">Unggah QR merchant ke Qrisly</h4>
-            <div className="grid gap-3 sm:grid-cols-2">
+        <Card>
+          <details className="group">
+            <IntegrationSummary title="AutoMutasi" status={vendorStatus({ enabled: snapshot.listener.enabled, configured: snapshot.listener.originStatus.configured && snapshot.listener.apiKey.configured })} />
+            <form onSubmit={handleSave('listener')} className="space-y-5 border-t border-slate-200 p-5">
               <div className="space-y-1.5">
-                <Label htmlFor="qrisly-qr-name">Nama QR</Label>
-                <Input id="qrisly-qr-name" value={qrislyName} onChange={(event) => setQrislyName(event.target.value)} maxLength={100} />
+                <Label htmlFor="listener-environment">Environment AutoMutasi</Label>
+                <p className="text-xs text-slate-500">{sourceText(snapshot.listener.environmentStatus.source)}</p>
+                <select id="listener-environment" className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={listenerEnvironment} onChange={(event) => setListenerEnvironment(event.target.value)} disabled={!snapshot.listener.environmentStatus.editable}>
+                  <option value="sandbox">Sandbox</option><option value="production">Produksi</option>
+                </select>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="qrisly-qr-file">Gambar QR (JPG/PNG, maks. 5 MB)</Label>
-                <Input id="qrisly-qr-file" type="file" accept="image/jpeg,image/png" onChange={(event) => setQrislyQrFile(event.target.files?.[0] ?? null)} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="listener-origin">AutoMutasi origin</Label>
+                    <span className="text-xs text-slate-500">{sourceText(snapshot.listener.originStatus.source)}</span>
+                  </div>
+                  <Input id="listener-origin" value={listenerOrigin} onChange={(event) => setListenerOrigin(event.target.value)} maxLength={2048} disabled={!snapshot.listener.originStatus.editable} />
+                  <p className="text-xs text-slate-500">Origin base API server, misalnya https://qris.angkasaproject.web.id (tanpa path /api).</p>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="listener-qris-id">QRIS ID</Label>
+                    <span className="text-xs text-slate-500">{sourceText(snapshot.listener.qrisIdStatus.source)}</span>
+                  </div>
+                  <Input id="listener-qris-id" value={listenerQrisId} onChange={(event) => setListenerQrisId(event.target.value)} maxLength={200} disabled={!snapshot.listener.qrisIdStatus.editable} />
+                </div>
+                <SecretField id="listener-api-key" label="AutoMutasi API key" status={snapshot.listener.apiKey} value={listenerApiKey} onChange={setListenerApiKey} clear={clearSettings.includes('listenerApiKey')} onClearChange={(checked) => toggleClear('listenerApiKey', checked)} />
+                <div className="space-y-1.5">
+                  <SecretField id="listener-webhook-secret" label="AutoMutasi webhook secret" status={snapshot.listener.webhookSecret} value={listenerWebhookSecret} onChange={setListenerWebhookSecret} clear={clearSettings.includes('listenerWebhookSecret')} onClearChange={(checked) => toggleClear('listenerWebhookSecret', checked)} />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={generatingSecret === 'listenerWebhookSecret' || !snapshot.listener.webhookSecret.editable}
+                    onClick={async () => {
+                      const value = await generateSecretFor('listenerWebhookSecret');
+                      if (value) setListenerWebhookSecret(value);
+                    }}
+                  >
+                    {generatingSecret === 'listenerWebhookSecret' ? 'Membuat…' : 'Generate & simpan secret'}
+                  </Button>
+                  <p className="text-xs text-slate-500">Secret dibuat dan langsung disimpan di PPOB. Salin nilainya saat diminta, lalu masukkan secret yang sama di pengaturan Webhook AutoMutasi.</p>
+                </div>
               </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleQrislyQrUpload}
-              disabled={!qrislyQrFile || !qrislyName.trim() || !snapshot.qrisly.apiKey.configured || isUploadingQrislyQr}
-            >
-              {isUploadingQrislyQr ? 'Mengunggah…' : 'Unggah QR merchant'}
-            </Button>
-            </div>
-            </CardContent>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button type="submit" disabled={savingSections.includes('qrisly')}>
-                {savingSections.includes('qrisly') ? 'Menyimpan…' : 'Simpan Qrisly'}
-              </Button>
-            </div>
-          </form>
-        </details>
-      </Card>
+              <WebhookField id="listener-webhook" url={snapshot.listener.webhookUrl} headerHint="Daftarkan URL ini sebagai webhook AutoMutasi." reachable={snapshot.listener.webhookUrlReachable} copied={copiedWebhook === snapshot.listener.webhookUrl} onCopy={() => void copyWebhookUrl(snapshot.listener.webhookUrl)} />
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-3 text-sm">Aktifkan AutoMutasi<Switch checked={listenerEnabled} onCheckedChange={setListenerEnabled} disabled={!snapshot.listener.enabledStatus.editable} /></label>
+                <label className="flex items-center gap-3 text-sm">Izinkan pesanan tanpa akun<Switch checked={listenerAllowGuestOrders} onCheckedChange={setListenerAllowGuestOrders} disabled={!snapshot.listener.allowGuestOrdersStatus.editable} /></label>
+              </div>
+              <div className="space-y-1.5"><Label htmlFor="listener-payment-gateway">Gateway deposit otomatis</Label><select id="listener-payment-gateway" className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={activePaymentGateway} onChange={(event) => setActivePaymentGateway(event.target.value)} disabled={!snapshot.listener.activePaymentGatewayEditable}><option value="none">Tidak ada</option><option value="listener">AutoMutasi</option></select><p className="text-xs text-slate-500">{sourceText(snapshot.listener.activePaymentGatewaySource)}</p></div>
+              <Button type="submit" disabled={savingSections.includes('listener')}>{savingSections.includes('listener') ? 'Menyimpan…' : 'Simpan AutoMutasi'}</Button>
+            </form>
+          </details>
+        </Card>
       )}
-
       {section === 'integrations' && (
         <p className="text-xs text-slate-500">
           Nilai environment server selalu mengalahkan nilai dashboard. Database

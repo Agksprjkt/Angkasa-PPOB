@@ -14,6 +14,7 @@ import {
   type IntegrationSettingValues,
 } from '@/lib/server/integration-settings';
 import { webhookSecretProblem } from '@/lib/secret-generate';
+import { isListenerApiKey, parseListenerOrigin } from '@/lib/listener-protocol';
 
 export const runtime = 'nodejs';
 
@@ -99,23 +100,22 @@ function snapshotResponse(
       webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
       autoSync,
     },
-    qrisly: {
-      apiKey: status('qrislyApiKey'),
-      qrisId: values.qrislyQrisId ?? '',
-      qrisIdSource: sources.qrislyQrisId,
-      qrisIdEditable: sources.qrislyQrisId !== 'environment',
-      mode: values.qrislyMode ?? 'sandbox',
-      modeSource: sources.qrislyMode,
-      modeEditable: sources.qrislyMode !== 'environment',
-      enabled: values.qrislyEnabled === 'true',
-      enabledSource: sources.qrislyEnabled,
-      enabledEditable: sources.qrislyEnabled !== 'environment',
-      webhookSecret: status('qrislyWebhookSecret'),
-      // Qrisly only registers a URL in its dashboard; there is no secret field
-      // there, so the panel shows the endpoint the admin must paste.
-      webhookUrl: `${webhookBaseUrl}/api/payment-gateway/callback`,
-      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
-      activePaymentGateway: values.activePaymentGateway ?? 'qrisly',
+    listener: {
+      origin: values.listenerOrigin ?? '',
+      originStatus: status('listenerOrigin'),
+      apiKey: status('listenerApiKey'),
+      environment: values.listenerEnvironment ?? 'sandbox',
+      environmentStatus: status('listenerEnvironment'),
+      qrisId: values.listenerQrisId ?? '',
+      qrisIdStatus: status('listenerQrisId'),
+      enabled: values.listenerEnabled === 'true',
+      enabledStatus: status('listenerEnabled'),
+      allowGuestOrders: values.listenerAllowGuestOrders === 'true',
+      allowGuestOrdersStatus: status('listenerAllowGuestOrders'),
+      webhookSecret: status('listenerWebhookSecret'),
+      webhookUrl: `${webhookBaseUrl}/api/listener/webhook`,
+      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl) && webhookBaseUrl.startsWith('https://'),
+      activePaymentGateway: values.activePaymentGateway ?? 'none',
       activePaymentGatewaySource: sources.activePaymentGateway,
       activePaymentGatewayEditable: sources.activePaymentGateway !== 'environment',
     },
@@ -320,24 +320,30 @@ export async function PUT(request: NextRequest) {
         );
       }
     }
-    if (
-      name === 'qrislyWebhookSecret' &&
-      Buffer.byteLength(value, 'utf8') < 32
-    ) {
-      return NextResponse.json(
-        { error: 'QRISLY_WEBHOOK_SECRET_TOO_SHORT' },
-        { status: 400 },
-      );
+    if (name === 'listenerOrigin' && value && !parseListenerOrigin(value)) {
+      return NextResponse.json({ error: 'INVALID_LISTENER_ORIGIN' }, { status: 400 });
+    }
+    if (name === 'listenerApiKey' && value && !/^qpk_(sandbox|live)_[a-f0-9]{64}$/.test(value)) {
+      return NextResponse.json({ error: 'INVALID_LISTENER_API_KEY' }, { status: 400 });
+    }
+    if (name === 'listenerQrisId' && value && !/^\d{4}$/.test(value)) {
+      return NextResponse.json({ error: 'INVALID_LISTENER_QRIS_ID' }, { status: 400 });
+    }
+    if (name === 'listenerWebhookSecret' && Buffer.byteLength(value, 'utf8') < 32) {
+      return NextResponse.json({ error: 'LISTENER_WEBHOOK_SECRET_TOO_SHORT' }, { status: 400 });
+    }
+    if (name === 'listenerEnvironment' && value !== 'sandbox' && value !== 'production') {
+      return NextResponse.json({ error: 'INVALID_LISTENER_ENVIRONMENT' }, { status: 400 });
     }
     if (
-      (name === 'qrislyMode' && value !== 'sandbox' && value !== 'production') ||
-      ((name === 'qrislyEnabled') && value !== 'true' && value !== 'false')
+      ['listenerEnabled', 'listenerAllowGuestOrders'].includes(name) &&
+      value !== 'true' && value !== 'false'
     ) {
-      return NextResponse.json({ error: 'INVALID_QRISLY_SETTING' }, { status: 400 });
+      return NextResponse.json({ error: 'INVALID_LISTENER_SETTING' }, { status: 400 });
     }
     if (
       name === 'activePaymentGateway' &&
-      !['none', 'qrisly'].includes(value)
+      !['none', 'listener'].includes(value)
     ) {
       return NextResponse.json(
         { error: 'PAYMENT_GATEWAY_NOT_IMPLEMENTED' },
@@ -397,24 +403,26 @@ export async function PUT(request: NextRequest) {
         );
       }
     }
-    if (effective.qrislyEnabled === 'true') {
-      if (!effective.qrislyApiKey || !effective.qrislyQrisId) {
-        return NextResponse.json(
-          { error: 'QRISLY_REQUIRES_CREDENTIALS_AND_QRIS_ID' },
-          { status: 400 },
-        );
+    if (effective.listenerEnabled === 'true') {
+      const listenerEnvironment = effective.listenerEnvironment === 'production' ? 'production' : 'sandbox';
+      if (
+        !parseListenerOrigin(effective.listenerOrigin ?? '') ||
+        !isListenerApiKey(effective.listenerApiKey ?? '', listenerEnvironment) ||
+        Buffer.byteLength(effective.listenerWebhookSecret ?? '', 'utf8') < 32
+      ) {
+        return NextResponse.json({ error: 'LISTENER_REQUIRES_COMPLETE_CONFIGURATION' }, { status: 400 });
       }
     }
     if (
-      effective.activePaymentGateway === 'qrisly' &&
-      (!effective.qrislyApiKey || !effective.qrislyQrisId)
+      effective.activePaymentGateway === 'listener' &&
+      (!parseListenerOrigin(effective.listenerOrigin ?? '') ||
+        !isListenerApiKey(
+          effective.listenerApiKey ?? '',
+          effective.listenerEnvironment === 'production' ? 'production' : 'sandbox',
+        ))
     ) {
-      return NextResponse.json(
-        { error: 'QRISLY_CHECKOUT_REQUIRES_CREDENTIALS' },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: 'LISTENER_REQUIRES_CREDENTIALS' }, { status: 400 });
     }
-
     await saveIntegrationSettings(session.user.id, updates, clear);
     const [config, autoSync, tokoVoucherAutoSync] = await Promise.all([
       getIntegrationConfig(),

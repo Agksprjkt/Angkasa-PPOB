@@ -9,7 +9,6 @@ import {
 
 export const INITIAL_PG_SETTINGS: PaymentGatewaySettings = {
   activeGateway: null,
-  qrislyEnabled: false,
   staticQris: {
     enabled: false,
     qrImageUrl: '',

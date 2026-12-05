@@ -141,6 +141,13 @@
       "when": 1796413200000,
       "tag": "0019_manual_product_pricing",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796477200000,
+      "tag": "0020_listener_payments",
+      "breakpoints": true
     }
   ]
 }
