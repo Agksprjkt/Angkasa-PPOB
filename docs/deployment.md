@@ -687,11 +687,35 @@ re-notify.
 
 Configure the AutoMutasi origin, API key, environment, QRIS ID, and webhook
 secret in **Admin → Integrasi API → Pembayaran**. Copy the generated webhook URL
-into AutoMutasi and use the same secret on both sides. The callback is
-`POST /api/payment-gateway/callback/listener`; payment status is confirmed by
-the server before a deposit is credited. The payment reconciler continues to
-check pending deposits if a webhook is delayed or unavailable. Automatic
-product-order checkout is not currently available.
+into AutoMutasi and use the same secret on both sides.
+
+- **URL**: `POST /api/payment-gateway/callback/listener` on the public HTTPS
+  origin. The admin panel builds it from `BETTER_AUTH_URL`, so the value shown in
+  the dashboard is the value to register.
+- **`x-signature`**: lowercase hex HMAC-SHA256 of the exact raw request body,
+  keyed with the webhook secret. A missing or wrong signature is answered `401`
+  and logged; the body is never parsed before the signature check.
+- **`x-event-id`**: must equal the `id` field inside the body. This pairs the
+  request with the body so a replayed body with a fresh header is rejected.
+- **Events**: `payment.succeeded` triggers the status refresh. `payment.pending`,
+  `payment.expired`, `payment.failed`, and `payment.cancelled` are acknowledged
+  with `200` and logged, because a `4xx` makes the provider retry forever. An
+  event name outside that list is answered `400`.
+
+Payment status is always re-read from AutoMutasi before a deposit is credited or
+an order is fulfilled, so a webhook is only a trigger, never the source of
+truth. Duplicate deliveries are deduplicated by `(provider, eventId)` in
+`webhook_events`. The payment reconciler continues to check pending deposits if
+a webhook is delayed or unavailable.
+
+Every callback attempt — including ones rejected for a bad signature or an
+unknown invoice — is written to `webhook_logs`. Download it from
+**Admin → Integrasi API → Pembayaran → Unduh log webhook (.jsonl)**: one JSON
+object per line with `createdAt`, `provider`, `eventId`, `eventType`, `outcome`,
+`httpStatus`, `detail`, and the truncated raw `payload`. Rows older than 30 days
+are pruned when the file is downloaded. `outcome` is one of `processed`,
+`replayed`, `unmatched`, `ignored`, `rejected`, or `failed`; `unmatched` is the
+row that explains a payment the provider reports as delivered but PPOB ignored.
 
 The app is published only on host loopback port 3000. Put a TLS-terminating
 reverse proxy in front of it and expose only HTTPS to users. PostgreSQL and

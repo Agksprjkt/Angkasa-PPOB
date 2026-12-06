@@ -294,6 +294,57 @@ function WebhookField({
   );
 }
 
+function WebhookLogDownload({
+  provider,
+  addToast,
+}: {
+  provider: string;
+  addToast: (title: string, message: string, tone: 'success' | 'warning' | 'error') => void;
+}) {
+  const [downloading, setDownloading] = useState(false);
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const response = await fetch(`/api/admin/webhook-logs?provider=${provider}&days=7`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(body.error ?? 'WEBHOOK_LOG_FAILED');
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') ?? '';
+      const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `webhook-logs-${provider}.jsonl`;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      URL.revokeObjectURL(url);
+      addToast(
+        'Log webhook terunduh',
+        blob.size === 0
+          ? 'Tidak ada callback dalam 7 hari terakhir.'
+          : `${name} (${(blob.size / 1024).toFixed(0)} KB).`,
+        blob.size === 0 ? 'warning' : 'success',
+      );
+    } catch (error) {
+      addToast('Gagal mengunduh log webhook', error instanceof Error ? error.message : 'WEBHOOK_LOG_FAILED', 'error');
+    } finally {
+      setDownloading(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" disabled={downloading} onClick={() => void download()}>
+        {downloading ? 'Menyiapkan…' : 'Unduh log webhook (.jsonl)'}
+      </Button>
+      <p className="text-xs text-slate-500">
+        7 hari terakhir, satu baris JSON per callback. Berguna saat AutoMutasi mengaku sudah
+        mengirim callback tetapi pesanan belum berubah.
+      </p>
+    </div>
+  );
+}
+
 function SecretField({
   id,
   label,
@@ -1943,7 +1994,8 @@ export default function IntegrationSettingsPanel({
                   <p className="text-xs text-slate-500">Secret dibuat dan langsung disimpan di PPOB. Salin nilainya saat diminta, lalu masukkan secret yang sama di pengaturan Webhook AutoMutasi.</p>
                 </div>
               </div>
-              <WebhookField id="listener-webhook" url={snapshot.listener.webhookUrl} headerHint="Daftarkan URL ini sebagai webhook AutoMutasi." reachable={snapshot.listener.webhookUrlReachable} copied={copiedWebhook === snapshot.listener.webhookUrl} onCopy={() => void copyWebhookUrl(snapshot.listener.webhookUrl)} />
+              <WebhookField id="listener-webhook" url={snapshot.listener.webhookUrl} headerHint="Daftarkan URL ini sebagai webhook AutoMutasi. AutoMutasi harus mengirim header x-signature (HMAC-SHA256 hex dari body mentah memakai webhook secret di atas) dan x-event-id yang sama dengan field id di body." reachable={snapshot.listener.webhookUrlReachable} copied={copiedWebhook === snapshot.listener.webhookUrl} onCopy={() => void copyWebhookUrl(snapshot.listener.webhookUrl)} />
+              <WebhookLogDownload provider="listener" addToast={addToast} />
               <div className="flex flex-wrap gap-6">
                 <label className="flex items-center gap-3 text-sm">Aktifkan AutoMutasi<Switch checked={listenerEnabled} onCheckedChange={setListenerEnabled} disabled={!snapshot.listener.enabledStatus.editable} /></label>
                 <label className="flex items-center gap-3 text-sm">Izinkan pesanan tanpa akun<Switch checked={listenerAllowGuestOrders} onCheckedChange={setListenerAllowGuestOrders} disabled={!snapshot.listener.allowGuestOrdersStatus.editable} /></label>

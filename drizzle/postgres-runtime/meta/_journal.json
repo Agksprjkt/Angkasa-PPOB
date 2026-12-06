@@ -148,6 +148,13 @@
       "when": 1796477200000,
       "tag": "0020_listener_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796553600000,
+      "tag": "0021_webhook_logs",
+      "breakpoints": true
     }
   ]
 }

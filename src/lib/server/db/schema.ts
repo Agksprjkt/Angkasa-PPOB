@@ -32,6 +32,7 @@ export const {
   deposits,
   paymentMethods,
   webhookEvents,
+  webhookLogs,
   integrationSettings,
   storeSettings,
   legalDocuments,

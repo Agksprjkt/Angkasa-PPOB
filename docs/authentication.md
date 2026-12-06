@@ -162,8 +162,9 @@ orders, and admin deposit review are server-side. Signed-in customers can pay
 for orders with wallet balance. Manual bank-transfer and static-QR payments
 are deposit-only. Manual deposits create a pending record; the ledger is
 credited only after admin approval. AutoMutasi deposits are credited once,
-after server-side payment confirmation. Listener order creation currently
-returns unavailable; no order checkout method is offered for it. Admin user listing,
+after server-side payment confirmation. Listener order creation is available
+when AutoMutasi is enabled and its origin, API key, and QRIS ID are configured;
+guest checkout is offered only while "Izinkan pesanan tanpa akun" is on. Admin user listing,
 role changes, and balance adjustments are also persisted server-side. The admin
 workspace can search and paginate transaction history and retry a failed
 wallet transaction. A retry debits the user's balance again and records the

@@ -656,6 +656,25 @@ export const webhookEvents = sqliteTable(
   ],
 );
 
+// Every inbound webhook attempt, including the ones rejected before they reach
+// webhook_events (bad signature, unknown invoice). Admins download this to
+// explain a payment the provider says it delivered but PPOB never applied.
+export const webhookLogs = sqliteTable(
+  'webhook_logs',
+  {
+    id: text('id').primaryKey(),
+    provider: text('provider').notNull(),
+    eventId: text('eventId'),
+    eventType: text('eventType'),
+    outcome: text('outcome').notNull(),
+    httpStatus: integer('httpStatus').notNull(),
+    detail: text('detail'),
+    payload: text('payload'),
+    createdAt: createdAt(),
+  },
+  (table) => [index('webhook_logs_created_idx').on(table.createdAt)],
+);
+
 export const integrationSettings = sqliteTable('integration_settings', {
   name: text('name').primaryKey(),
   encryptedValue: text('encryptedValue').notNull(),

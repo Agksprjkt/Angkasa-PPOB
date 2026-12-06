@@ -15,6 +15,7 @@ import {
 } from '@/lib/server/integration-settings';
 import { webhookSecretProblem } from '@/lib/secret-generate';
 import { isListenerApiKey, parseListenerOrigin } from '@/lib/listener-protocol';
+import { LISTENER_WEBHOOK_PATH } from '@/lib/listener-webhook';
 
 export const runtime = 'nodejs';
 
@@ -113,7 +114,7 @@ function snapshotResponse(
       allowGuestOrders: values.listenerAllowGuestOrders === 'true',
       allowGuestOrdersStatus: status('listenerAllowGuestOrders'),
       webhookSecret: status('listenerWebhookSecret'),
-      webhookUrl: `${webhookBaseUrl}/api/listener/webhook`,
+      webhookUrl: `${webhookBaseUrl}${LISTENER_WEBHOOK_PATH}`,
       webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl) && webhookBaseUrl.startsWith('https://'),
       activePaymentGateway: values.activePaymentGateway ?? 'none',
       activePaymentGatewaySource: sources.activePaymentGateway,

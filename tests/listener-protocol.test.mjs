@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readListenerWebhook, verifyListenerWebhook } from '../src/lib/listener-webhook.ts';
 import {
   isListenerApiKey,
@@ -60,4 +61,28 @@ test('webhooks require matching raw-body HMAC, event ID, invoice and environment
   assert.equal(verifyListenerWebhook(raw, signature, `${secret}x`), false);
   assert.equal(readListenerWebhook(raw, 'evt-1')?.invoiceId, 'INV-7');
   assert.equal(readListenerWebhook(raw, 'evt-2'), null);
+});
+
+test('webhooks accept every terminal AutoMutasi event and reject unknown ones', () => {
+  const base = { id: 'evt-1', invoice_id: 'INV-7', environment: 'sandbox', amount: 1250, payment_method: 'qris' };
+  const read = (event) => readListenerWebhook(
+    Buffer.from(JSON.stringify({ ...base, event })),
+    'evt-1',
+  );
+  for (const event of ['payment.succeeded', 'payment.pending', 'payment.expired', 'payment.failed', 'payment.cancelled']) {
+    assert.equal(read(event)?.event, event);
+  }
+  assert.equal(read('payment.refunded'), null);
+  assert.equal(read(''), null);
+});
+
+test('the admin panel and the route handler share one webhook path', async () => {
+  const { LISTENER_WEBHOOK_PATH } = await import('../src/lib/listener-webhook.ts');
+  const route = readFileSync(new URL('../src/app/api/payment-gateway/callback/listener/route.ts', import.meta.url), 'utf8');
+  const settings = readFileSync(new URL('../src/app/api/admin/settings/route.ts', import.meta.url), 'utf8');
+  assert.equal(LISTENER_WEBHOOK_PATH, '/api/payment-gateway/callback/listener');
+  // A stale URL here sends admins to a 405 and the provider never delivers.
+  assert.match(settings, /webhookUrl: `\$\{webhookBaseUrl\}\$\{LISTENER_WEBHOOK_PATH\}`/);
+  assert.equal(settings.includes('/api/listener/webhook'), false);
+  assert.equal(route.includes("from '@/lib/listener-webhook'"), true);
 });
