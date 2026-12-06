@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { usePPOB } from '@/context/PPOBContext';
 import { ClipboardCheck, Home, Megaphone, Plus, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { footerVisibilityEvent } from '@/components/StoreFooter';
+import { pageBottomEvent } from '@/components/StoreFooter';
 
 type ActiveTab = 'home' | 'promo' | 'orders' | 'account';
 
@@ -34,17 +34,18 @@ export default function BottomNav({
   dark = false,
 }: BottomNavProps) {
   const { isGuest, authPending } = usePPOB();
-  // The footer announces when it scrolls into view; the nav then slides out of the
-  // way so it never covers the footer links, and slides back when it leaves.
-  const [footerVisible, setFooterVisible] = useState(false);
+  // The footer announces when the page is scrolled to its very end; the nav then
+  // slides out of the way so it never covers the footer links, and slides back
+  // when the user scrolls up again.
+  const [atBottom, setAtBottom] = useState(false);
 
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<boolean>).detail;
-      setFooterVisible(detail === true);
+      setAtBottom(detail === true);
     };
-    window.addEventListener(footerVisibilityEvent, handler);
-    return () => window.removeEventListener(footerVisibilityEvent, handler);
+    window.addEventListener(pageBottomEvent, handler);
+    return () => window.removeEventListener(pageBottomEvent, handler);
   }, []);
 
   const itemClass = 'liquid-glass-nav-item flex h-full min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:text-[11px]';
@@ -52,12 +53,12 @@ export default function BottomNav({
   return (
     <nav
       aria-label="Navigasi utama"
-      aria-hidden={footerVisible || undefined}
-      inert={footerVisible || undefined}
+      aria-hidden={atBottom || undefined}
+      inert={atBottom || undefined}
       className={cn(
         // Docked flush on mobile; still floating from sm: upwards.
         'liquid-glass-nav fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-none transition-[transform,opacity] duration-300 sm:inset-x-6 sm:bottom-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-xl',
-        footerVisible
+        atBottom
           ? 'pointer-events-none translate-y-[130%] opacity-0'
           : 'translate-y-0 opacity-100',
         dark ? 'liquid-glass-nav-dark' : '',

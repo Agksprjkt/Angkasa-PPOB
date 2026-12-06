@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { Mail, MapPin } from 'lucide-react';
 import SocialIcon from '@/components/ui/social-icon';
 import StoreLogo from '@/components/StoreLogo';
 import type { NormalizedSocialLink } from '@/lib/social-links';
 
-// Published on <html> so the mobile bottom nav can hide itself without either
-// component owning the other. IntersectionObserver is used instead of a scroll
-// listener: it costs nothing per frame and works at any viewport height.
-export const footerVisibilityEvent = 'storefront-footer-visibility';
+// Published on window so the mobile bottom nav can hide itself without either
+// component owning the other. It fires only when the page is scrolled all the way
+// to the end of the footer, not when the footer merely becomes visible: on a short
+// catalog the footer peeks above the fold while there is still content to scroll.
+export const pageBottomEvent = 'storefront-page-bottom';
 
 const linkGroups = [
   {
@@ -53,23 +54,36 @@ export default function StoreFooter({
   contactEmail?: string;
   businessAddress?: string;
 }) {
-  const ref = useRef<HTMLElement>(null);
-
   useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        window.dispatchEvent(
-          new CustomEvent(footerVisibilityEvent, { detail: entry.isIntersecting }),
-        );
-      },
-      { threshold: 0 },
-    );
-    observer.observe(element);
+    let frame = 0;
+    let last: boolean | null = null;
+
+    const measure = () => {
+      frame = 0;
+      const doc = document.documentElement;
+      // Hide only at the very end of the page. A page that cannot scroll at all keeps
+      // the nav: there is no "bottom" the user could have reached.
+      const scrollable = doc.scrollHeight > window.innerHeight + 2;
+      const atBottom =
+        scrollable && window.scrollY + window.innerHeight >= doc.scrollHeight - 2;
+      if (atBottom === last) return;
+      last = atBottom;
+      window.dispatchEvent(new CustomEvent(pageBottomEvent, { detail: atBottom }));
+    };
+
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(measure);
+    };
+
+    measure();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
     return () => {
-      observer.disconnect();
-      window.dispatchEvent(new CustomEvent(footerVisibilityEvent, { detail: false }));
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.dispatchEvent(new CustomEvent(pageBottomEvent, { detail: false }));
     };
   }, []);
 
@@ -80,7 +94,6 @@ export default function StoreFooter({
 
   return (
     <footer
-      ref={ref}
       className="mt-10 border-t border-blue-400/20 bg-gradient-to-b from-fintech-primary via-fintech-dark to-slate-950 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-10 text-slate-300 sm:pb-10 sm:pt-12"
     >
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
