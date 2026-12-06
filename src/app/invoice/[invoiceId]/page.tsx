@@ -37,6 +37,8 @@ interface OrderInvoice {
   paymentStatus: 'unpaid' | 'paid' | 'expired' | 'review';
   transactionStatus: 'pending' | 'processing' | 'success' | 'failed';
   qrString: string | null;
+  listenerMethod: 'qris' | 'account' | null;
+  listenerAccount: { id: string; name: string; bank: string; accountNumber: string } | null;
   expiresAt: string;
   createdAt: string;
 }
@@ -167,7 +169,9 @@ export default function OrderInvoicePage() {
     setInvoice(result.invoice ?? null);
     setTransaction(result.transaction ?? null);
     setPaymentCheckError(result.paymentCheckError
-      ? 'Status pembayaran belum dapat dipastikan. Periksa kembali beberapa saat lagi.'
+      ? result.paymentCheckError === 'PAYMENT_INITIALIZING'
+        ? 'Pembayaran sedang disiapkan. Halaman ini akan diperbarui otomatis.'
+        : 'Status pembayaran belum dapat dipastikan. Periksa kembali beberapa saat lagi.'
       : '');
     setError('');
   }, [accessHeaders, invoiceId]);
@@ -360,7 +364,7 @@ export default function OrderInvoicePage() {
     if (invoice?.paymentStatus === 'paid') {
       return { title: 'Pesanan diproses', needsAdmin: false, icon: Clock3, vendorReason: null, tone: 'info' as const };
     }
-    if (invoice?.qrString) {
+    if (invoice?.qrString || invoice?.listenerMethod === 'account') {
       return { title: 'Menunggu pembayaran', needsAdmin: false, icon: Clock3, vendorReason: null, tone: 'info' as const };
     }
     return { title: 'Menyiapkan pembayaran', needsAdmin: false, icon: Clock3, vendorReason: null, tone: 'neutral' as const };
@@ -611,6 +615,39 @@ export default function OrderInvoicePage() {
                       <XCircle className="mr-2 h-4 w-4" />
                       Batalkan pesanan
                     </Button>
+                  </div>
+                )}
+
+                {invoice?.paymentStatus === 'unpaid' && invoice.listenerMethod === 'account' && invoice.listenerAccount && (
+                  <div className="rounded-2xl border border-slate-200 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Transfer bank
+                    </p>
+                    <dl className="mt-2 space-y-1 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Bank</dt>
+                        <dd className="font-semibold text-slate-900">{invoice.listenerAccount.bank || '-'}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Nomor rekening</dt>
+                        <dd className="font-mono font-semibold text-slate-900">{invoice.listenerAccount.accountNumber}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Atas nama</dt>
+                        <dd className="font-semibold text-slate-900">{invoice.listenerAccount.name}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-slate-500">Nominal</dt>
+                        <dd className="font-bold text-slate-900">{formatCurrency(total)}</dd>
+                      </div>
+                    </dl>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Transfer tepat {formatCurrency(total)} agar pembayaran terverifikasi otomatis.
+                      Berlaku sampai {new Date(invoice.expiresAt).toLocaleTimeString('id-ID', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}.
+                    </p>
                   </div>
                 )}
 

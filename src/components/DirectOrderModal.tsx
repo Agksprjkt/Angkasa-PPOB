@@ -32,6 +32,13 @@ interface DirectOrderModalProps {
 function requestError(code?: string) {
   const messages: Record<string, string> = {
     LISTENER_ORDER_TEMPORARILY_UNAVAILABLE: 'Pembayaran otomatis untuk pesanan belum tersedia. Gunakan saldo atau hubungi admin.',
+    GUEST_ORDER_NOT_ALLOWED: 'Masuk ke akun untuk melanjutkan pembayaran.',
+    PAYMENT_GATEWAY_NOT_ACTIVE: 'Pembayaran otomatis sedang tidak aktif.',
+    INVALID_PAYMENT_METHOD: 'Pilih metode pembayaran terlebih dahulu.',
+    QRIS_NOT_AVAILABLE: 'Pembayaran QRIS otomatis belum tersedia.',
+    INVALID_PAYMENT_ACCOUNT: 'Rekening tujuan tidak valid.',
+    LISTENER_UNIQUE_AMOUNT_UNAVAILABLE: 'Nominal pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.',
+    ORDER_RATE_LIMITED: 'Terlalu banyak percobaan pesanan. Coba lagi beberapa menit lagi.',
     DIGIFLAZZ_NOT_READY: 'Layanan produk belum siap menerima pesanan.',
     VALID_CUSTOMER_NAME_REQUIRED: 'Masukkan nama yang valid.',
     VALID_CUSTOMER_PHONE_REQUIRED: 'Masukkan nomor WhatsApp yang valid.',
@@ -147,7 +154,9 @@ export default function DirectOrderModal({
   const qrisEnabled = listenerEnabled && listener.qrisAvailable;
   const listenerAccounts = listenerEnabled ? listener.accounts : [];
   const listenerAccount = listenerAccounts.find((account) => account.id === listenerAccountId) ?? listenerAccounts[0];
-  const activePaymentMethod = paymentMethod ?? (canPayWithBalance ? 'balance' : qrisEnabled || !listenerAccount ? 'qris' : 'account');
+  const hasAutomaticMethod = qrisEnabled || Boolean(listenerAccount);
+  const activePaymentMethod = paymentMethod ??
+    (canPayWithBalance ? 'balance' : qrisEnabled ? 'qris' : listenerAccount ? 'account' : null);
   const fullDestination = serverZoneId
     ? `${destination} (${serverZoneId})`
     : destination;
@@ -162,13 +171,14 @@ export default function DirectOrderModal({
   const canSubmit = Boolean(
     product &&
     !destinationError &&
+    activePaymentMethod !== null &&
     (activePaymentMethod === 'balance'
       ? canPayWithBalance &&
         (!requiresTransactionPin ||
           (!isPinStatusLoading &&
             pinConfigured !== null &&
             !pinStatusUnavailable))
-      : !requiresLogin && (activePaymentMethod === 'qris' ? qrisEnabled : listenerAccount) &&
+      : !requiresLogin && (activePaymentMethod === 'qris' ? qrisEnabled : Boolean(listenerAccount)) &&
         guestContactValid && (!currentUser || isValidPhone(currentUser.phone))),
   );
 
@@ -351,7 +361,7 @@ export default function DirectOrderModal({
   };
 
   const handleExternalPurchase = async () => {
-    if (!product || !canSubmit || activePaymentMethod === 'balance') return;
+    if (!product || !canSubmit || activePaymentMethod === null || activePaymentMethod === 'balance') return;
     if (!currentUser && (contactName.trim().length < 2 || !isValidPhone(customerPhone))) {
       setStatusError('Nama dan nomor WhatsApp wajib diisi dengan benar.');
       return;
@@ -648,32 +658,39 @@ export default function DirectOrderModal({
                   )}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('qris')}
-                disabled={!qrisEnabled || requiresLogin || isProcessing}
-                aria-pressed={activePaymentMethod === 'qris'}
-                className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
-                  activePaymentMethod === 'qris'
-                    ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-100'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center text-emerald-700">
-                    <CreditCard className="h-5 w-5" />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-900">QRIS</span>
-                    <span className="mt-0.5 block text-xs text-slate-500">
-                      {qrisEnabled ? 'Pembayaran QRIS otomatis' : 'QRIS otomatis belum tersedia'}
+              {qrisEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('qris')}
+                  disabled={requiresLogin || isProcessing}
+                  aria-pressed={activePaymentMethod === 'qris'}
+                  className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                    activePaymentMethod === 'qris'
+                      ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-100'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center text-emerald-700">
+                      <CreditCard className="h-5 w-5" />
+                    </span>
+                    <span>
+                      <span className="block text-sm font-semibold text-slate-900">QRIS</span>
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        Pembayaran QRIS otomatis
+                      </span>
                     </span>
                   </span>
-                </span>
-                {activePaymentMethod === 'qris' && (
-                  <CheckCircle2 className="h-5 w-5 text-sky-600" />
-                )}
-              </button>
+                  {activePaymentMethod === 'qris' && (
+                    <CheckCircle2 className="h-5 w-5 text-sky-600" />
+                  )}
+                </button>
+              )}
+              {!hasAutomaticMethod && !canPayWithBalance && (
+                <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  Pembayaran otomatis belum tersedia. Hubungi admin untuk menyelesaikan pesanan ini.
+                </p>
+              )}
               {listenerAccount && !requiresLogin && (
                 <label className="block space-y-1.5 text-xs font-medium text-slate-700">
                   Transfer rekening otomatis

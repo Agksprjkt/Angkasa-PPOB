@@ -88,11 +88,16 @@ dashboard supports Fonnte, OpenWA, Digiflazz, TokoVoucher, and AutoMutasi
 credentials. Environment values take precedence over dashboard values; the
 dashboard indicates when a setting is locked by the environment. AutoMutasi
 supports automatic deposits, which are credited only after the server confirms
-the payment. Automatic product-order checkout is not currently available.
+the payment. Automatic product-order checkout uses the same LISTENER
+integration: `/api/orders/listener` offers QRIS and/or the automatic transfer
+accounts it publishes, and guest checkout is allowed only when
+`LISTENER_ALLOW_GUEST_ORDERS=true` (Admin â†’ Integrasi API).
 
 Manual bank-transfer and static-QR deposits create a pending record and require
 admin approval before the balance changes. Their payable amount includes a
 unique small offset; only the requested base deposit amount is credited.
+LISTENER deposits are different: the amount the buyer actually pays, unique code
+included, is what gets credited to the balance.
 Merchant QR images and legacy deposit proofs are stored under `.data/uploads`
 on the local filesystem and served through authenticated routes. This is
 development-only storage; use private persistent object storage before a
