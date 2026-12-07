@@ -27,6 +27,7 @@ import {
 import { acquireRedisLease } from '@/lib/server/redis';
 import {
   disableProductsByVendorCodes,
+  removeProductsMissingAtVendor,
   reviveProductsAvailableAtVendor,
 } from '@/lib/server/product-health';
 
@@ -71,10 +72,16 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
 
   const outageAlerts: { name: string; vendorCode: string; reason: string }[] = [];
   const availableVendorCodes: string[] = [];
+  // Every code the vendor returned, including rows that fail validation: a row we
+  // cannot parse is not a row the vendor deleted.
+  const seenVendorCodes: string[] = [];
   const synced = new Map<string, typeof productTable.$inferInsert>();
   let skipped = 0;
 
   for (const source of remote.products) {
+    if (typeof source.code === 'string' && source.code.trim()) {
+      seenVendorCodes.push(source.code.trim());
+    }
     const category = getCategory(source.categoryName, source.jenisName, source.name);
     const operator = source.operatorName.trim();
     if (!category || !operator || source.price <= 0) {
@@ -185,6 +192,13 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
       console.error('[TOKOVOUCHER_OUTAGE_TELEGRAM_FAILED]', error);
     }
   }
+
+  // A product the vendor deleted never comes back in the catalog, so upsert-only
+  // sync would keep selling it forever. An empty response prunes nothing.
+  // Postpaid rows live in the same table but in another price list, so they stay.
+  await removeProductsMissingAtVendor('TokoVoucher', seenVendorCodes, {
+    excludeCategories: ['tagihan'],
+  });
 
   const created = rows.filter((product) => !existingProducts.has(product.vendorCode)).length;
   return {

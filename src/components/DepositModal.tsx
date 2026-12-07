@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { Download } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import type { ManualPaymentMethod } from '@/types/ppob';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/crystal-loader';
 import { Label } from '@/components/ui/label';
 import { normalizePhone } from '@/lib/phone';
+import { downloadQrImage, qrImageFileName } from '@/lib/qris-image';
 
 type DepositItem = {
   id: string;
@@ -355,7 +358,29 @@ export default function DepositModal({ open, onOpenChange }: {
                   </p>
                 )}
                 {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' && activeDeposit.qrCodeUrl && (
-                  <img src={activeDeposit.qrCodeUrl} alt="QR pembayaran AutoMutasi" className="mx-auto w-64 max-w-full" />
+                  <div className="space-y-3">
+                    <Image src={activeDeposit.qrCodeUrl} alt="QR pembayaran AutoMutasi" width={280} height={280} unoptimized className="mx-auto h-64 w-64 max-w-full object-contain" />
+                    {activeDeposit.listenerMethod === 'qris' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => {
+                          try {
+                            downloadQrImage(
+                              activeDeposit.qrCodeUrl,
+                              qrImageFileName('deposit', activeDeposit.id),
+                            );
+                          } catch (error) {
+                            setError(error instanceof Error ? error.message : 'QRIS gagal diunduh.');
+                          }
+                        }}
+                      >
+                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                        Unduh QRIS
+                      </Button>
+                    )}
+                  </div>
                 )}
                 {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' && activeDeposit.listenerMethod === 'qris' && !activeDeposit.qrCodeUrl && (
                   <p className="text-center text-sm text-slate-600">Menyiapkan QRIS…</p>

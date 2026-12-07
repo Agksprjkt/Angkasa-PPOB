@@ -8,6 +8,7 @@ import {
   failureStreakLimit,
   failureWindowMs,
   isVendorOutage,
+  missingVendorCodes,
   shouldAutoEnable,
 } from '../src/lib/product-health.ts';
 
@@ -113,4 +114,27 @@ test('an outage still disables even when the last failure was long ago', () => {
     now,
   );
   assert.equal(next.disable, true);
+});
+
+test('local codes the vendor no longer lists are pruned', () => {
+  assert.deepEqual(
+    missingVendorCodes(['A', 'B'], ['A', 'B', 'C', 'D']),
+    ['C', 'D'],
+  );
+  assert.deepEqual(missingVendorCodes(['A', 'B'], ['A', 'B']), []);
+  assert.deepEqual(missingVendorCodes(['A'], []), []);
+});
+
+test('a vendor list containing every local code prunes nothing', () => {
+  assert.deepEqual(missingVendorCodes(['A', 'B', 'C'], ['A']), []);
+});
+
+test('an empty vendor response prunes nothing', () => {
+  // A failed or truncated price list must never empty the catalog.
+  assert.deepEqual(missingVendorCodes([], ['A', 'B']), []);
+  assert.deepEqual(missingVendorCodes(new Set(), ['A']), []);
+});
+
+test('duplicate local codes are reported once', () => {
+  assert.deepEqual(missingVendorCodes(['A'], ['B', 'B', 'C']), ['B', 'C']);
 });

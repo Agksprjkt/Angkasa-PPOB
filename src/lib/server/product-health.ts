@@ -2,9 +2,15 @@ import 'server-only';
 
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { getDatabase } from '@/lib/server/db/client';
-import { products } from '@/lib/server/db/schema';
+import { flashSaleOffers, products } from '@/lib/server/db/schema';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
-import { afterFailedOrder, afterSuccessfulOrder, type ProductHealth } from '@/lib/product-health';
+import {
+  afterFailedOrder,
+  afterSuccessfulOrder,
+  missingVendorCodes,
+  type ProductHealth,
+} from '@/lib/product-health';
+import type { ProductCategory } from '@/types/ppob';
 
 /**
  * Records the outcome of one order against the product's health.
@@ -143,4 +149,69 @@ export async function reviveProductsAvailableAtVendor(
     .returning({ id: products.id });
   if (revived.length) await invalidateCatalog();
   return revived.length;
+}
+
+/**
+ * Sync-side prune: the vendor no longer lists the product at all, so the row is
+ * removed. A product still used by a flash-sale offer cannot be deleted (the FK
+ * restricts it); that row is deactivated instead so the storefront stops selling it.
+ */
+export async function removeProductsMissingAtVendor(
+  vendor: 'Digiflazz' | 'TokoVoucher',
+  vendorCodesPresentAtVendor: Iterable<string>,
+  // Postpaid rows share the vendor and never appear in a prepaid price list, so
+  // the caller excludes them or they would all be pruned at once.
+  options: { excludeCategories?: readonly ProductCategory[] } = {},
+) {
+  const excluded = new Set<string>(options.excludeCategories ?? []);
+  const local = (await getDatabase()
+    .select({ id: products.id, vendorCode: products.vendorCode, category: products.category })
+    .from(products)
+    .where(eq(products.vendor, vendor)))
+    .filter((product) => !excluded.has(product.category));
+  const missing = missingVendorCodes(
+    vendorCodesPresentAtVendor,
+    local.map((product) => product.vendorCode),
+  );
+  if (!missing.length) return { removed: 0, deactivated: 0 };
+
+  const db = getDatabase();
+  let removed = 0;
+  let deactivated = 0;
+  for (let index = 0; index < missing.length; index += 200) {
+    const batch = missing.slice(index, index + 200);
+    const rows = local.filter((product) => batch.includes(product.vendorCode));
+    const ids = rows.map((product) => product.id);
+    const referenced = await db
+      .select({ productId: flashSaleOffers.productId })
+      .from(flashSaleOffers)
+      .where(inArray(flashSaleOffers.productId, ids));
+    const blocked = new Set(referenced.map((offer) => offer.productId));
+
+    const deletable = ids.filter((id) => !blocked.has(id));
+    if (deletable.length) {
+      const deleted = await db
+        .delete(products)
+        .where(and(eq(products.vendor, vendor), inArray(products.id, deletable)))
+        .returning({ id: products.id });
+      removed += deleted.length;
+    }
+    const kept = ids.filter((id) => blocked.has(id));
+    if (kept.length) {
+      const disabled = await db
+        .update(products)
+        .set({
+          status: 'inactive',
+          disabledBy: 'system',
+          disabledReason: 'Dihapus penyedia (tidak ada di katalog)',
+          disabledAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(products.vendor, vendor), inArray(products.id, kept)))
+        .returning({ id: products.id });
+      deactivated += disabled.length;
+    }
+  }
+  if (removed || deactivated) await invalidateCatalog();
+  return { removed, deactivated };
 }

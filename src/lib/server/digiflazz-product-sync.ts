@@ -26,6 +26,7 @@ import {
 import { acquireRedisLease } from '@/lib/server/redis';
 import {
   disableProductsByVendorCodes,
+  removeProductsMissingAtVendor,
   reviveProductsAvailableAtVendor,
 } from '@/lib/server/product-health';
 import { isVendorOutage } from '@/lib/product-health';
@@ -86,7 +87,9 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
       apiKey: config.apiKey,
       mode: config.mode === 'production' ? 'production' : 'sandbox',
     }),
-    getDatabase().select().from(productTable),
+    // Scoped to this vendor so a TokoVoucher product that happens to share a code
+    // is neither read nor skipped by this sync.
+    getDatabase().select().from(productTable).where(eq(productTable.vendor, 'Digiflazz')),
     getDatabase().select().from(productProviderSettings),
   ]);
   const db = getDatabase();
@@ -101,6 +104,9 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
   );
   const outageAlerts: { name: string; vendorCode: string; reason: string }[] = [];
   const availableVendorCodes: string[] = [];
+  // Every code the vendor returned, including rows that fail validation: a row we
+  // cannot parse is not a row the vendor deleted.
+  const seenVendorCodes: string[] = [];
   const synced = new Map<string, {
     id: string;
     vendorCode: string;
@@ -128,6 +134,9 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
     }
 
     const vendorCode = source.buyer_sku_code;
+    if (typeof vendorCode === 'string' && vendorCode.trim()) {
+      seenVendorCodes.push(vendorCode.trim());
+    }
     const name = source.product_name;
     const operator = source.brand;
     const basePrice = parseDigiflazzPrice(source.price);
@@ -245,6 +254,13 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
       console.error('[DIGIFLAZZ_OUTAGE_TELEGRAM_FAILED]', error);
     }
   }
+
+  // A product the vendor deleted never comes back in the price list, so upsert-only
+  // sync would keep selling it forever. An empty response prunes nothing.
+  // Postpaid rows live in the same table but in another price list, so they stay.
+  await removeProductsMissingAtVendor('Digiflazz', seenVendorCodes, {
+    excludeCategories: ['tagihan'],
+  });
 
   const created = rows.filter((product) => !existingProducts.has(product.vendorCode)).length;
   return {

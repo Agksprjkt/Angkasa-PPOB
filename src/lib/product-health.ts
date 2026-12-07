@@ -103,3 +103,13 @@ export function shouldAutoEnable(
 ) {
   return vendorSaysAvailable && product.status === 'inactive' && product.disabledBy === 'system';
 }
+
+/**
+ * Local rows the vendor no longer lists at all. An empty vendor list means the
+ * response told us nothing, so nothing may be pruned from it.
+ */
+export function missingVendorCodes(presentCodes: Iterable<string>, localCodes: Iterable<string>) {
+  const present = new Set(presentCodes);
+  if (!present.size) return [];
+  return [...new Set(localCodes)].filter((code) => !present.has(code));
+}

@@ -323,8 +323,11 @@ export default function OrderInvoicePage() {
     if (!qrString || invoice?.paymentStatus !== 'unpaid') {
       return;
     }
+    // AutoMutasi already renders the QR server-side and returns a PNG data URL;
+    // only a raw payload needs encoding here.
+    if (qrString.startsWith('data:image/png;base64,')) return;
     let active = true;
-    void toDataURL(qrString, { margin: 2, width: 280 })
+    void toDataURL(qrString, { margin: 2, width: 280, errorCorrectionLevel: 'L' })
       .then((dataUrl) => {
         if (active) setQrImage({ qrString, dataUrl });
       })
@@ -337,6 +340,13 @@ export default function OrderInvoicePage() {
       active = false;
     };
   }, [invoice?.paymentStatus, invoice?.qrString]);
+
+  const qrDataUrl = useMemo(() => {
+    const qrString = invoice?.qrString;
+    if (!qrString) return null;
+    if (qrString.startsWith('data:image/png;base64,')) return qrString;
+    return qrImage?.qrString === qrString ? qrImage.dataUrl : null;
+  }, [invoice?.qrString, qrImage]);
 
   const total = invoice
     ? invoice.payableAmount ?? invoice.totalPay
@@ -657,9 +667,9 @@ export default function OrderInvoicePage() {
                     tabIndex={-1}
                     className="scroll-mt-4 rounded-2xl border border-slate-200 p-4 text-center outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
                   >
-                    {qrImage?.qrString === invoice.qrString ? (
+                    {qrDataUrl ? (
                       <Image
-                      src={qrImage.dataUrl}
+                        src={qrDataUrl}
                         alt="QRIS pembayaran pesanan"
                         width={280}
                         height={280}
@@ -685,10 +695,10 @@ export default function OrderInvoicePage() {
                         type="button"
                         variant="outline"
                         onClick={() => {
-                          if (qrImage?.qrString !== invoice.qrString) return;
+                          if (!qrDataUrl) return;
                           try {
                             setQrActionMessage(downloadQrImage(
-                              qrImage.dataUrl,
+                              qrDataUrl,
                               qrImageFileName('pesanan', invoice.invoiceNumber),
                             ));
                           } catch (downloadError) {
@@ -699,7 +709,7 @@ export default function OrderInvoicePage() {
                             );
                           }
                         }}
-                        disabled={qrImage?.qrString !== invoice.qrString}
+                        disabled={!qrDataUrl}
                       >
                         <Download className="mr-2 h-4 w-4" aria-hidden="true" />
                         Unduh QRIS
@@ -708,9 +718,9 @@ export default function OrderInvoicePage() {
                         type="button"
                         variant="outline"
                         onClick={() => {
-                          if (qrImage?.qrString !== invoice.qrString) return;
+                          if (!qrDataUrl) return;
                           void shareQrImage(
-                            qrImage.dataUrl,
+                            qrDataUrl,
                             qrImageFileName('pesanan', invoice.invoiceNumber),
                             `QRIS ${invoice.invoiceNumber} sebesar ${formatCurrency(total)}`,
                           )
@@ -724,7 +734,7 @@ export default function OrderInvoicePage() {
                               );
                             });
                         }}
-                        disabled={qrImage?.qrString !== invoice.qrString}
+                        disabled={!qrDataUrl}
                       >
                         <Share2 className="mr-2 h-4 w-4" aria-hidden="true" />
                         Bagikan
