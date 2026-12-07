@@ -23,6 +23,7 @@ import {
   refreshListenerDeposit,
 } from '@/lib/server/listener-deposits';
 import { refreshListenerOrder } from '@/lib/server/listener-orders';
+import { reconcileListenerOrder } from '@/lib/server/orders/reconcile-listener-order';
 import { deposits, invoices, transactions } from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
@@ -118,6 +119,16 @@ async function runReconciliation() {
   ) => {
     try {
       if (type === 'listener-order') {
+        // A paid QRIS invoice is settled by the provider status query, not by the
+        // payment check. Routing it here (instead of through refreshListenerOrder,
+        // which swallows the error) is what lets a failed query be counted.
+        const invoice = await getDatabase()
+          .select({ paymentStatus: invoices.paymentStatus })
+          .from(invoices)
+          .where(eq(invoices.id, id))
+          .limit(1)
+          .then((rows) => rows[0]);
+        if (invoice?.paymentStatus === 'paid') return await reconcileListenerOrder(id);
         return await refreshListenerOrder(id);
       }
       if (type === 'listener-deposit') {
@@ -163,6 +174,17 @@ async function runReconciliation() {
           .set({ pendingAttempts: sql`${transactions.pendingAttempts} + 1` })
           .where(and(
             eq(transactions.id, id),
+            eq(transactions.status, 'pending'),
+          ));
+      }
+      // A QRIS order is counted on its transaction too, so an order the provider
+      // never answers is eventually swept instead of sitting on "Menunggu".
+      if (type === 'listener-order') {
+        await getDatabase()
+          .update(transactions)
+          .set({ pendingAttempts: sql`${transactions.pendingAttempts} + 1` })
+          .where(and(
+            eq(transactions.invoiceId, id),
             eq(transactions.status, 'pending'),
           ));
       }

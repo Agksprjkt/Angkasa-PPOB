@@ -13,6 +13,7 @@ import {
   ChevronRight,
   CircleAlert,
   FileCode2,
+  RefreshCw,
   RotateCw,
   Search,
 } from 'lucide-react';
@@ -57,6 +58,15 @@ const reviewErrorMessages: Record<string, string> = {
   BALANCE_OUT_OF_RANGE: 'Saldo hasil refund di luar batas yang aman.',
 };
 
+const syncErrorMessages: Record<string, string> = {
+  FORBIDDEN: 'Akses admin diperlukan.',
+  TRANSACTION_NOT_FOUND: 'Transaksi tidak ditemukan.',
+  SYNC_REQUIRES_A_LISTENER_ORDER: 'Sinkronisasi hanya untuk transaksi pembayaran otomatis.',
+  ONLY_PENDING_TRANSACTIONS_CAN_BE_SYNCED: 'Hanya transaksi yang masih menunggu yang dapat disinkronkan.',
+  SYNC_ALREADY_RUNNING: 'Sinkronisasi sedang berjalan. Coba lagi sebentar.',
+  TRANSACTION_SYNC_FAILED: 'Status vendor belum dapat dibaca. Coba lagi nanti.',
+};
+
 function formatCurrency(value: number) {
   return `Rp ${value.toLocaleString('id-ID')}`;
 }
@@ -78,6 +88,7 @@ export default function AdminTransactionsPanel({
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [transactionToRetry, setTransactionToRetry] = useState<AdminTransaction | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
   const [transactionToFlag, setTransactionToFlag] = useState<AdminTransaction | null>(null);
   const [transactionToRefund, setTransactionToRefund] = useState<AdminTransaction | null>(null);
 
@@ -153,6 +164,52 @@ export default function AdminTransactionsPanel({
       );
     } finally {
       setRetryingId(null);
+    }
+  };
+
+  const syncTransaction = async (transaction: AdminTransaction) => {
+    setSyncingId(transaction.id);
+    try {
+      const response = await fetch(
+        `/api/admin/transactions/${encodeURIComponent(transaction.id)}/sync-status`,
+        { method: 'POST' },
+      );
+      const result = await response.json() as {
+        error?: string;
+        transaction?: AdminTransaction;
+      };
+      if (!response.ok && response.status !== 202) {
+        throw new Error(
+          result.error
+            ? syncErrorMessages[result.error] ?? result.error
+            : 'Sinkronisasi status gagal.',
+        );
+      }
+
+      const status = result.transaction?.status;
+      addToast(
+        status === 'success'
+          ? 'Transaksi Sukses'
+          : status === 'failed'
+            ? 'Transaksi Gagal'
+            : 'Masih Menunggu',
+        status === 'success'
+          ? 'Vendor sudah menyelesaikan transaksi ini.'
+          : status === 'failed'
+            ? 'Vendor menolak transaksi. Refund dicatat sesuai metode pembayaran.'
+            : syncErrorMessages[result.error ?? ''] ??
+              'Vendor belum memberi status final. Coba lagi beberapa saat.',
+        status === 'success' ? 'success' : status === 'failed' ? 'error' : 'warning',
+      );
+      refresh();
+    } catch (error) {
+      addToast(
+        'Sinkronisasi Gagal',
+        error instanceof Error ? error.message : 'Status vendor tidak dapat dibaca.',
+        'error',
+      );
+    } finally {
+      setSyncingId(null);
     }
   };
 
@@ -392,6 +449,24 @@ export default function AdminTransactionsPanel({
                               ? <RotateCw className="mr-1.5 h-3.5 w-3.5 animate-spin" />
                               : <RotateCw className="mr-1.5 h-3.5 w-3.5" />}
                             Retry
+                          </Button>
+                        )}
+                      {transaction.status === 'pending' &&
+                        transaction.paymentMethod !== 'balance' &&
+                        transaction.invoiceId && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={syncingId === transaction.id}
+                            onClick={() => void syncTransaction(transaction)}
+                            className="h-8 border-sky-300 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+                            aria-label={`Sinkronkan status transaksi ${transaction.referenceId}`}
+                          >
+                            {syncingId === transaction.id
+                              ? <RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                              : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+                            Sinkronkan status
                           </Button>
                         )}
                       {transaction.status === 'pending' &&

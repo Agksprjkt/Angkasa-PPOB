@@ -7,6 +7,7 @@ import { applyBalanceDelta } from '@/lib/server/wallet';
 import { settleFlashSaleForTransaction } from '@/lib/server/flash-sales';
 import { settleVoucherForTransaction } from '@/lib/server/vouchers';
 import { mapDigiflazzStatus, type DigiflazzTransactionResponse } from '@/lib/digiflazz-protocol';
+import { decideProviderRefundTarget } from '@/lib/orders/listener-reconciliation-core';
 import { recordProductOutcome } from '@/lib/server/product-health';
 import {
   sendWhatsAppTransactionFailed,
@@ -153,34 +154,45 @@ async function applyProviderTransactionStatus(
         .where(eq(invoices.id, updated.invoiceId));
     }
 
-    if (status === 'failed' && updated.paymentMethod === 'balance') {
-      if (!updated.userId) throw new Error('Pending balance order has no owner to refund.');
-      const refundKey = `refund:${updated.referenceId}`;
-      const existingRefund = await tx
-        .select({ id: balanceLedger.id })
-        .from(balanceLedger)
-        .where(eq(balanceLedger.idempotencyKey, refundKey))
-        .limit(1);
-      if (existingRefund[0]) return true;
-
-      const walletResult = await applyBalanceDelta(tx, {
-        idempotencyKey: refundKey,
+    if (status === 'failed') {
+      const refundTarget = decideProviderRefundTarget({
+        paymentMethod: updated.paymentMethod,
         userId: updated.userId,
-        type: 'credit',
-        amount: updated.amount,
-        reference: updated.referenceId,
-        note: `Refund gagal ${response.vendorLabel} ${updated.productName}`,
       });
-      if ('error' in walletResult) throw new Error(walletResult.error);
-    }
+      if (refundTarget === 'none') {
+        throw new Error('Pending balance order has no owner to refund.');
+      }
+      if (refundTarget === 'wallet' && updated.userId) {
+        // A wallet order is refunded to the wallet it came from; a paid QRIS order
+        // of a registered buyer is credited instead of waiting for a bank transfer.
+        const refundKey = updated.paymentMethod === 'balance'
+          ? `refund:${updated.referenceId}`
+          : `listener-refund:${updated.referenceId}`;
+        const existingRefund = await tx
+          .select({ id: balanceLedger.id })
+          .from(balanceLedger)
+          .where(eq(balanceLedger.idempotencyKey, refundKey))
+          .limit(1);
+        if (existingRefund[0]) return true;
 
-    // A QRIS order was already paid at the gateway, so its refund is a manual
-    // bank transfer. Flag the invoice so an admin settles it by hand.
-    if (status === 'failed' && updated.paymentMethod !== 'balance' && updated.invoiceId) {
-      await tx
-        .update(invoices)
-        .set({ paymentStatus: 'review', updatedAt: new Date() })
-        .where(eq(invoices.id, updated.invoiceId));
+        const walletResult = await applyBalanceDelta(tx, {
+          idempotencyKey: refundKey,
+          userId: updated.userId,
+          type: 'credit',
+          amount: updated.amount,
+          reference: updated.referenceId,
+          note: `Refund gagal ${response.vendorLabel} ${updated.productName}`,
+        });
+        if ('error' in walletResult) throw new Error(walletResult.error);
+      }
+      // A guest QRIS order was paid at the gateway and has no wallet to credit,
+      // so its refund is a manual bank transfer. Flag the invoice for an admin.
+      if (refundTarget === 'manual-bank' && updated.invoiceId) {
+        await tx
+          .update(invoices)
+          .set({ paymentStatus: 'review', updatedAt: new Date() })
+          .where(eq(invoices.id, updated.invoiceId));
+      }
     }
 
     return true;

@@ -155,6 +155,8 @@ export interface Transaction {
   profit: number;
   status: TransactionStatus;
   paymentMethod: 'balance' | 'midtrans' | 'xendit' | 'doku' | 'listener' | 'manual_bank' | 'static_qris';
+  // Set for a QRIS order: the invoice carries the payment, the transaction the fulfilment.
+  invoiceId?: string | null;
   needsManualReview?: boolean;
   manualReviewAt?: string | Date | null;
   sn?: string; // SN atau Token / Kode Voucher

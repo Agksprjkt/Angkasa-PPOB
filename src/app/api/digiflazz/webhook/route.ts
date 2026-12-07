@@ -10,6 +10,7 @@ import {
 } from '@/lib/digiflazz-protocol';
 import { reconcileBalanceOrder } from '@/lib/server/orders/reconcile-balance-order';
 import { applyDigiflazzTransactionStatus } from '@/lib/server/orders/apply-digiflazz-status';
+import { reconcileListenerOrder } from '@/lib/server/orders/reconcile-listener-order';
 import { claimWebhookEvent, markWebhookEventProcessed } from '@/lib/server/webhook-events';
 import { clientAddress, consumeRateLimit } from '@/lib/server/rate-limit';
 
@@ -100,6 +101,7 @@ export async function POST(request: NextRequest) {
       id: transactions.id,
       status: transactions.status,
       paymentMethod: transactions.paymentMethod,
+      invoiceId: transactions.invoiceId,
       createdAt: transactions.createdAt,
       productVendorCode: products.vendorCode,
     })
@@ -161,6 +163,10 @@ export async function POST(request: NextRequest) {
           }
         }
       }
+    } else if (transaction.invoiceId) {
+      // A QRIS order whose callback carried no readable status: ask the provider
+      // directly instead of leaving the buyer on "Menunggu" until the cron runs.
+      await reconcileListenerOrder(transaction.invoiceId, { force: true });
     }
   } catch (error) {
     console.error(

@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
           profit: transactions.profit,
           status: transactions.status,
           paymentMethod: transactions.paymentMethod,
+          invoiceId: transactions.invoiceId,
           needsManualReview: transactions.needsManualReview,
           manualReviewAt: transactions.manualReviewAt,
           sn: transactions.sn,

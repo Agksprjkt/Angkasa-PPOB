@@ -100,10 +100,12 @@ export async function settleStuckOrder(row: {
         .update(invoices)
         .set({
           transactionStatus: 'failed',
-          // A QRIS customer already paid at the gateway; the money is not in the
-          // wallet, so the invoice needs an admin decision even when the balance
-          // was credited.
-          ...(row.paymentMethod === 'balance' ? {} : { paymentStatus: 'review' as const }),
+          // Only an anonymous QRIS buyer still needs a human: the money is at the
+          // gateway and there is no wallet to credit. A registered buyer was
+          // already credited, so the invoice stays paid.
+          ...(action === 'manual-review' && row.paymentMethod !== 'balance'
+            ? { paymentStatus: 'review' as const }
+            : {}),
           updatedAt: now,
         })
         .where(eq(invoices.id, row.invoiceId));

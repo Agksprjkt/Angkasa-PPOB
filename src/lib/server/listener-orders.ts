@@ -11,6 +11,7 @@ import {
 import { getDatabase } from '@/lib/server/db/client';
 import { getDigiflazzConfig, getListenerConfig } from '@/lib/server/integration-settings';
 import { checkListenerPayment } from '@/lib/server/listener-payment';
+import { reconcileListenerOrder } from '@/lib/server/orders/reconcile-listener-order';
 import { invoices, transactions } from '@/lib/server/db/schema';
 import { createOrderCode } from '@/lib/order-codes';
 import {
@@ -28,6 +29,25 @@ export async function refreshListenerOrder(invoiceId: string) {
   let invoice = await db.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1).then((rows) => rows[0]);
   if (!invoice || invoice.paymentMethod !== 'listener') return null;
   let transaction = await db.select().from(transactions).where(eq(transactions.invoiceId, invoice.id)).limit(1).then((rows) => rows[0]);
+  if (invoice.paymentStatus === 'paid' && transaction?.status === 'pending') {
+    // The QRIS payment landed but the vendor has not settled the order yet. Ask
+    // the provider for the final status instead of leaving the buyer on
+    // "Menunggu" forever; the cooldown inside keeps polling cheap.
+    try {
+      await reconcileListenerOrder(invoice.id);
+    } catch (error) {
+      console.error(
+        '[LISTENER_ORDER_RECONCILIATION_FAILED]',
+        invoice.id,
+        error instanceof Error ? error.message : 'Unknown reconciliation error',
+      );
+    }
+    invoice = await db.select().from(invoices).where(eq(invoices.id, invoice.id)).limit(1)
+      .then((rows) => rows[0]) ?? invoice;
+    transaction = await db.select().from(transactions).where(eq(transactions.invoiceId, invoice.id)).limit(1)
+      .then((rows) => rows[0]);
+    return { invoice, transaction, paymentCheckError: null, listenerPayment: null };
+  }
   if (invoice.paymentStatus !== 'unpaid' || !invoice.providerReference) {
     return { invoice, transaction, paymentCheckError: null, listenerPayment: null };
   }
