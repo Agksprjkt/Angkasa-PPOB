@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
         id, userId, amount, payableAmount: amount + randomInt(1, 1_000),
         type: 'listener', providerReference: id, idempotencyKey,
         paymentMethodId: selectedAccountId,
-        paymentMethodLabel: paymentMethod === 'qris' ? 'QRIS Otomatis (LISTENER)' : 'Transfer Bank (LISTENER)',
+        paymentMethodLabel: paymentMethod === 'qris' ? 'QRIS Otomatis (AutoMutasi)' : 'Transfer Bank (AutoMutasi)',
         listenerMethod: paymentMethod, listenerEnvironment: config.environment, proofUrl: '',
       }).onConflictDoNothing({ target: deposits.idempotencyKey }).returning();
       reservedNow = !!reserved;
@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
         (error.code === 'LISTENER_REJECTED' || error.code === 'LISTENER_ACCOUNT_REQUIRED')) {
         const now = new Date();
         const [rejected] = await db.update(deposits).set({
-          status: 'rejected', adminNote: 'Pembuatan pembayaran ditolak oleh LISTENER.', reviewedAt: now, updatedAt: now,
+          status: 'rejected', adminNote: 'Pembuatan pembayaran ditolak oleh AutoMutasi.', reviewedAt: now, updatedAt: now,
         }).where(and(
           eq(deposits.id, deposit.id), eq(deposits.type, 'listener'), eq(deposits.status, 'pending'), isNull(deposits.expiresAt),
         )).returning();

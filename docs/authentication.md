@@ -88,15 +88,15 @@ dashboard supports Fonnte, OpenWA, Digiflazz, TokoVoucher, and AutoMutasi
 credentials. Environment values take precedence over dashboard values; the
 dashboard indicates when a setting is locked by the environment. AutoMutasi
 supports automatic deposits, which are credited only after the server confirms
-the payment. Automatic product-order checkout uses the same LISTENER
+the payment. Automatic product-order checkout uses the same AutoMutasi
 integration: `/api/orders/listener` offers QRIS and/or the automatic transfer
 accounts it publishes, and guest checkout is allowed only when
-`LISTENER_ALLOW_GUEST_ORDERS=true` (Admin â†’ Integrasi API).
+`LISTENER_ALLOW_GUEST_ORDERS=true` (Admin → Integrasi API).
 
 Manual bank-transfer and static-QR deposits create a pending record and require
 admin approval before the balance changes. Their payable amount includes a
 unique small offset; only the requested base deposit amount is credited.
-LISTENER deposits are different: the amount the buyer actually pays, unique code
+AutoMutasi deposits are different: the amount the buyer actually pays, unique code
 included, is what gets credited to the balance.
 Merchant QR images and legacy deposit proofs are stored under `.data/uploads`
 on the local filesystem and served through authenticated routes. This is
@@ -149,7 +149,7 @@ lower than both regular customer and member prices; the sale price is the same
 for both roles. An empty quota means unlimited availability. Reserved payment
 orders count against quota so simultaneous purchases cannot exceed the limit.
 Wallet orders count as sold after the provider confirms success; failed orders
-release their reservation. Listener orders release their reservation when the
+release their reservation. AutoMutasi orders release their reservation when the
 invoice expires or enters review, and count as sold once payment is confirmed.
 The SQLite and PostgreSQL runtime migrations must be applied before using these
 features.
@@ -162,7 +162,7 @@ orders, and admin deposit review are server-side. Signed-in customers can pay
 for orders with wallet balance. Manual bank-transfer and static-QR payments
 are deposit-only. Manual deposits create a pending record; the ledger is
 credited only after admin approval. AutoMutasi deposits are credited once,
-after server-side payment confirmation. Listener order creation is available
+after server-side payment confirmation. AutoMutasi order creation is available
 when AutoMutasi is enabled and its origin, API key, and QRIS ID are configured;
 guest checkout is offered only while "Izinkan pesanan tanpa akun" is on. Admin user listing,
 role changes, and balance adjustments are also persisted server-side. The admin
@@ -182,7 +182,7 @@ PIN is salted and hashed server-side using a key derived from
 verified. Five incorrect PIN attempts lock verification for 15 minutes. Admins
 are not subject to this check.
 
-The Listener payment callback validates its webhook secret and payment status;
+The AutoMutasi payment callback validates its webhook secret and payment status;
 other generic payment-gateway callbacks remain unavailable. Wallet orders
 require a verified account, an active database product, and server-side
 Digiflazz credentials. Provider timeouts leave a wallet checkout pending for

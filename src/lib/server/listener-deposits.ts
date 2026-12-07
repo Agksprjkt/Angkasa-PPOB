@@ -55,11 +55,11 @@ async function saveListenerPayment(deposit: ListenerDeposit, payment: ListenerPa
       ...(paid ? {
         status: 'approved',
         adminNote: payment.environment === 'sandbox'
-          ? 'Pembayaran sandbox LISTENER terverifikasi. Saldo tidak ditambahkan.'
-          : 'Pembayaran diverifikasi otomatis oleh LISTENER.',
+          ? 'Pembayaran sandbox AutoMutasi terverifikasi. Saldo tidak ditambahkan.'
+          : 'Pembayaran diverifikasi otomatis oleh AutoMutasi.',
         reviewedAt: now,
       } : expired ? {
-        status: 'rejected', adminNote: 'Pembayaran LISTENER kedaluwarsa.', reviewedAt: now,
+        status: 'rejected', adminNote: 'Pembayaran AutoMutasi kedaluwarsa.', reviewedAt: now,
       } : {}),
       updatedAt: now,
     }).where(and(
@@ -73,7 +73,7 @@ async function saveListenerPayment(deposit: ListenerDeposit, payment: ListenerPa
         type: 'credit',
         amount: payment.amount,
         reference: deposit.id,
-        note: 'Deposit LISTENER terverifikasi',
+        note: 'Deposit AutoMutasi terverifikasi',
         updatedAt: now,
       });
       if ('error' in result) throw new Error(result.error);
@@ -182,7 +182,7 @@ export async function refreshListenerDeposit(id: string, force = false) {
   // ponytail: LISTENER TTL is at most 24 hours; only reject missing orders after 25 hours without a create attempt and a fresh 404.
   const now = new Date();
   const [expired] = await db.update(deposits).set({
-    status: 'rejected', adminNote: 'Pembuatan pembayaran LISTENER kedaluwarsa.', reviewedAt: now, updatedAt: now,
+    status: 'rejected', adminNote: 'Pembuatan pembayaran AutoMutasi kedaluwarsa.', reviewedAt: now, updatedAt: now,
   }).where(and(
     pendingListenerDeposit(deposit),
     isNull(deposits.expiresAt),

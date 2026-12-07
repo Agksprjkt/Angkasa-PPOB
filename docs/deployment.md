@@ -777,7 +777,7 @@ proof endpoint remains available for deposits that already have a stored
 receipt; include local uploads in backups while those records are retained.
 
 AutoMutasi is implemented for automatic deposits. The Compose payment worker
-reconciles pending Listener deposits and pending Digiflazz wallet transactions.
+reconciles pending AutoMutasi deposits and pending Digiflazz wallet transactions.
 Keep live payment
 activation disabled until provider connectivity, reconciliation, deposit
 review, backup/restore, and the complete database migration path have passed

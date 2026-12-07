@@ -160,7 +160,7 @@ export async function GET(
   } catch (error) {
     console.error(
       '[LISTENER_ORDER_STATUS_FAILED]',
-      error instanceof Error ? error.message : 'Unknown Listener order error',
+      error instanceof Error ? error.message : 'Unknown AutoMutasi order error',
     );
     return NextResponse.json(
       { error: 'ORDER_STATUS_UNAVAILABLE' },
@@ -251,7 +251,7 @@ export async function POST(
   } catch (error) {
     console.error(
       '[LISTENER_ORDER_ACTION_FAILED]',
-      error instanceof Error ? error.message : 'Unknown Listener order error',
+      error instanceof Error ? error.message : 'Unknown AutoMutasi order error',
     );
     return NextResponse.json({ error: 'ORDER_ACTION_UNAVAILABLE' }, { status: 502 });
   }

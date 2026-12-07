@@ -359,7 +359,7 @@ export default function AdminTransactionsPanel({
                         {transaction.referenceId}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        {transaction.paymentMethod.replaceAll('_', ' ')}
+                        {transaction.paymentMethod === 'listener' ? 'AutoMutasi' : transaction.paymentMethod === 'balance' ? 'Saldo' : transaction.paymentMethod === 'manual_bank' ? 'Bank Manual' : transaction.paymentMethod.replaceAll('_', ' ')}
                       </div>
                     </td>
                     <td className="px-4 py-3">
