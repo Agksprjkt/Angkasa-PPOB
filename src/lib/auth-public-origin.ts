@@ -27,5 +27,15 @@ export function publicAuthRequest(request: Request, origin: string) {
   headers.delete('forwarded');
   headers.delete(authPublicOriginHeader);
   headers.delete('x-frontend-api-secret');
-  return new Request(url, new Request(request, { headers }));
+  const init: RequestInit & { duplex?: 'half' } = {
+    method: request.method,
+    headers,
+    redirect: request.redirect,
+    signal: request.signal,
+  };
+  if (request.body) {
+    init.body = request.body;
+    init.duplex = 'half';
+  }
+  return new Request(url, init);
 }

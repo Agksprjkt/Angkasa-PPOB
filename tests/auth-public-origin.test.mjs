@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { betterAuth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
+import { NextRequest } from 'next/server.js';
 import { publicAuthRequest, resolveAuthPublicOrigin } from '../src/lib/auth-public-origin.ts';
 
 const backend = 'https://srva.cloud';
@@ -14,13 +15,20 @@ test('public origin requires exact allowlist and authenticated proxy; raw forwar
   assert.throws(() => resolveAuthPublicOrigin(headers, backend, [], secret));
   assert.throws(() => resolveAuthPublicOrigin(headers, backend, [frontend], 'wrong'));
   assert.equal(resolveAuthPublicOrigin(new Headers({ 'x-forwarded-host': 'evil.test' }), backend, [frontend]), backend);
-  const req = publicAuthRequest(new Request(`${backend}/api/auth/sign-in/social`, {
+  const req = publicAuthRequest(new NextRequest(`${backend}/api/auth/sign-in/social`, {
     method: 'POST', headers, body: JSON.stringify({ provider: 'google' }),
   }), frontend);
   assert.equal(new URL(req.url).origin, frontend);
   assert.equal(req.headers.get('host'), 'semart.web.id');
   assert.equal(req.headers.get('x-frontend-api-secret'), null);
   assert.deepEqual(await req.json(), { provider: 'google' });
+
+  const sessionRequest = publicAuthRequest(new NextRequest(`${backend}/api/auth/get-session`, {
+    headers,
+  }), frontend);
+  assert.equal(sessionRequest.method, 'GET');
+  assert.equal(new URL(sessionRequest.url).origin, frontend);
+  assert.equal(sessionRequest.headers.get('x-ppob-auth-origin'), null);
 });
 
 for (const origin of [frontend, backend]) {
