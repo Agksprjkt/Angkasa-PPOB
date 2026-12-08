@@ -402,10 +402,11 @@ secret but a bad signature answers `401`. A `500` means something else is wrong.
 ### 8. Backups
 
 `scripts/vps-backup.sh` in the repository dumps Postgres and archives the
-`ppob-data` volume into `/opt/ppob/backups`, verifies the archive, sends it to
-Telegram, and keeps the seven most recent local copies. It resolves the real
-volume name through `docker compose config`, so it works regardless of the
-Compose project name.
+`ppob-data` volume into `/opt/ppob/backups`, verifies the archive, and sends it
+to Telegram. Once Telegram returns a message ID, the script deletes that
+uploaded archive from the VPS. If Telegram is unavailable, the upload fails, or
+no message ID is returned, the local archive is kept; fallback archives are
+pruned to the seven most recent copies.
 
 The maintenance scripts share one Telegram configuration with the dashboard.
 Create the bot with `@BotFather`, send it a message, then read the chat id from
@@ -438,6 +439,8 @@ Run each script once by hand before trusting the schedule. `backup.sh` must end
 with `backup finished` in the log and the archive must appear in the Telegram
 chat. A missing `TELEGRAM_BOT_TOKEN` only skips the upload; the local archive is
 still written. A failed upload exits non-zero so cron records it in `backup.log`.
+Successful uploads are removed from local storage, so keep the Telegram copy
+available and verify it before relying on remote-only retention.
 
 The three jobs are:
 

@@ -3,8 +3,8 @@
 #
 # Dumps Postgres and archives the ppob-data volume (uploads, system-config, the
 # SQLite fallback) into one tarball per run, verifies the archive, sends it to
-# Telegram, then prunes everything beyond the retention count. Run from
-# /opt/ppob, where docker-compose.yml lives.
+# Telegram, removes it locally after confirmed delivery, then prunes any
+# retained fallback archives. Run from /opt/ppob, where docker-compose.yml lives.
 #
 # Install:
 #   install -m 750 scripts/vps-backup.sh /opt/ppob/backup.sh
@@ -100,6 +100,8 @@ if telegram_ready; then
     if [ -n "$message_id" ]; then
       echo "[$(date -u +%FT%TZ)] sent to telegram (message $message_id)"
       echo "$message_id" >> "$telegram_ids"
+      rm -f "$archive"
+      echo "[$(date -u +%FT%TZ)] removed local archive after confirmed telegram upload"
       # Prune the oldest messages first; the file name order is not the message
       # order once a retry re-sends an older archive.
       sent=$(wc -l < "$telegram_ids")
