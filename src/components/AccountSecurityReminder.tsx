@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
+import { hasVerifiedAccountContact } from '@/lib/account-verification';
 
 export default function AccountSecurityReminder() {
   const { currentUser, authPending } = usePPOB();
@@ -14,7 +15,7 @@ export default function AccountSecurityReminder() {
     authPending ||
     !currentUser ||
     currentUser.role !== 'user' ||
-    (currentUser.phoneNumberVerified && currentUser.emailVerified) ||
+    hasVerifiedAccountContact(currentUser) ||
     dismissed
   ) {
     return null;
@@ -37,11 +38,7 @@ export default function AccountSecurityReminder() {
         Lengkapi verifikasi akun
       </p>
       <p className="mt-1 text-xs leading-5 text-slate-600">
-        {!currentUser.emailVerified && !currentUser.phoneNumberVerified
-          ? 'Verifikasi email dan nomor WhatsApp di pengaturan sebelum bertransaksi atau mengajukan deposit.'
-          : currentUser.emailVerified
-            ? 'Email sudah terverifikasi. Tambahkan dan verifikasi nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.'
-            : 'WhatsApp sudah terverifikasi. Verifikasi email sebelum bertransaksi atau mengajukan deposit.'}
+        Verifikasi email atau nomor WhatsApp di pengaturan sebelum bertransaksi atau mengajukan deposit.
       </p>
       <Link
         href="/dashboard/settings"

@@ -157,7 +157,7 @@ export async function PUT(request: NextRequest) {
 
   try {
     saveSystemConfig({ ...storedConfig, auth: nextAuth });
-    if (baseUrlChanged) refreshAuthConfig();
+    if (baseUrlChanged || 'trustedOrigins' in input) refreshAuthConfig();
     return NextResponse.json(await snapshotResponse());
   } catch (error) {
     console.error(

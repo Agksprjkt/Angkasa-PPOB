@@ -249,9 +249,10 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
   );
   if (disabledCount && outageAlerts.length) {
     try {
-      await sendTelegramMessage(buildProductOutageMessage('Digiflazz', outageAlerts));
+      const sent = await sendTelegramMessage(buildProductOutageMessage('Digiflazz', outageAlerts));
+      if (!sent) console.warn('[DIGIFLAZZ_OUTAGE_TELEGRAM_SKIPPED] Telegram bot token or chat ID is not configured');
     } catch (error) {
-      console.error('[DIGIFLAZZ_OUTAGE_TELEGRAM_FAILED]', error);
+      console.error('[DIGIFLAZZ_OUTAGE_TELEGRAM_FAILED]', error instanceof Error ? error.message : 'Unknown Telegram delivery error');
     }
   }
 

@@ -11,6 +11,7 @@ import { usePPOB } from '@/context/PPOBContext';
 import type { ListenerPaymentOptions, Product } from '@/types/ppob';
 import { validateOrderDestination } from '@/lib/order-input-validation';
 import { voucherErrorMessage, type VoucherErrorCode } from '@/lib/voucher-core';
+import { hasVerifiedAccountContact } from '@/lib/account-verification';
 
 interface StoredOrderAccess {
   id: string;
@@ -33,7 +34,7 @@ function requestError(code?: string) {
   const messages: Record<string, string> = {
     LISTENER_ORDER_TEMPORARILY_UNAVAILABLE: 'Pembayaran otomatis untuk pesanan belum tersedia. Gunakan saldo atau hubungi admin.',
     GUEST_ORDER_NOT_ALLOWED: 'Masuk ke akun untuk melanjutkan pembayaran.',
-    ACCOUNT_VERIFICATION_REQUIRED: 'Verifikasi email dan nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.',
+    ACCOUNT_VERIFICATION_REQUIRED: 'Verifikasi email atau nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.',
     PAYMENT_GATEWAY_NOT_ACTIVE: 'Pembayaran otomatis sedang tidak aktif.',
     INVALID_PAYMENT_METHOD: 'Pilih metode pembayaran terlebih dahulu.',
     QRIS_NOT_AVAILABLE: 'Pembayaran QRIS otomatis belum tersedia.',
@@ -153,7 +154,7 @@ export default function DirectOrderModal({
   const listenerEnabled = listener?.available === true;
   const requiresLogin = !currentUser && listenerEnabled && listener.allowGuestOrders !== true;
   const requiresContactVerification = Boolean(
-    currentUser && (!currentUser.emailVerified || !currentUser.phoneNumberVerified),
+    currentUser && !hasVerifiedAccountContact(currentUser),
   );
   const qrisEnabled = listenerEnabled && listener.qrisAvailable;
   const listenerAccounts = listenerEnabled ? listener.accounts : [];
@@ -568,7 +569,7 @@ export default function DirectOrderModal({
 
             {requiresContactVerification && (
               <div className="space-y-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-                <p>Verifikasi email dan nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.</p>
+                <p>Verifikasi email atau nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.</p>
                 <Button type="button" variant="outline" onClick={() => {
                   setDrawerOpen(false);
                   router.push('/dashboard/settings');

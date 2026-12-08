@@ -180,9 +180,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       }
       if (data?.url) window.location.assign(data.url);
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Login Google tidak dapat dimulai.',
-      );
+      setErrorMessage(error instanceof Error ? error.message : 'Login Google tidak dapat dimulai.');
     } finally {
       setIsLoading(false);
     }

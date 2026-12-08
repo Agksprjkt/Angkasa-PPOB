@@ -26,6 +26,11 @@ export default function CustomerAccountSettings({
   phoneVerified,
 }: CustomerAccountSettingsProps) {
   const { currentUser } = usePPOB();
+  const accountEmail = currentUser?.email ?? email;
+  const accountEmailVerified = currentUser?.emailVerified ?? emailVerified;
+  const accountPhone = currentUser?.phone ?? initialPhone;
+  const [verifiedPhoneOverride, setVerifiedPhoneOverride] = useState<string | null>(null);
+  const accountPhoneVerified = (currentUser?.phoneNumberVerified ?? phoneVerified) || verifiedPhoneOverride === accountPhone;
   const [name, setName] = useState(initialName);
   const [savedName, setSavedName] = useState(initialName);
   const [nameMessage, setNameMessage] = useState('');
@@ -39,7 +44,10 @@ export default function CustomerAccountSettings({
   const [phoneError, setPhoneError] = useState('');
   const [isSendingPhoneCode, setIsSendingPhoneCode] = useState(false);
   const [isVerifyingPhone, setIsVerifyingPhone] = useState(false);
-  const [newEmail, setNewEmail] = useState('');
+  const [newEmail, setNewEmail] = useState(isSyntheticEmail(accountEmail) ? '' : accountEmail);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const displayedEmailVerified = accountEmailVerified && newEmail.trim().toLowerCase() === accountEmail.toLowerCase() && !isSyntheticEmail(accountEmail);
+  const displayedPhoneVerified = (accountPhoneVerified && normalizePhone(phone) === normalizePhone(accountPhone)) || (verifiedPhoneOverride !== null && normalizePhone(phone) === verifiedPhoneOverride);
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
   const [isChangingEmail, setIsChangingEmail] = useState(false);
@@ -155,7 +163,7 @@ export default function CustomerAccountSettings({
       setPhoneError('Masukkan nomor HP Indonesia yang valid.');
       return;
     }
-    if (normalized === currentUser?.phone) {
+    if (normalized === normalizePhone(accountPhone) && accountPhoneVerified) {
       setPhoneError('Nomor HP tersebut sudah terpasang di akun ini.');
       return;
     }
@@ -191,6 +199,8 @@ export default function CustomerAccountSettings({
         updatePhoneNumber: true,
       });
       if (error) throw new Error(error.message ?? 'Nomor HP gagal diperbarui.');
+      setVerifiedPhoneOverride(pendingPhone);
+      await authClient.getSession({ query: { disableCookieCache: true } });
       setPhone(pendingPhone);
       setPendingPhone('');
       setPhoneCode('');
@@ -202,25 +212,40 @@ export default function CustomerAccountSettings({
     }
   };
 
-  const requestEmailChange = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const requestEmailChange = async () => {
     setEmailError('');
     setEmailMessage('');
     const normalizedEmail = newEmail.trim().toLowerCase();
-    if (!normalizedEmail || normalizedEmail === email.toLowerCase()) {
-      setEmailError('Masukkan alamat email baru yang berbeda.');
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      setEmailError('Masukkan alamat email yang valid.');
+      return;
+    }
+    if (
+      normalizedEmail === accountEmail.toLowerCase() &&
+      accountEmailVerified &&
+      !isSyntheticEmail(accountEmail)
+    ) {
+      setEmailError('Email ini sudah terverifikasi. Masukkan email baru jika ingin menggantinya.');
       return;
     }
 
+    if (!emailDeliveryEnabled) {
+      setEmailError('Pengiriman email belum dikonfigurasi. Hubungi admin toko.');
+      return;
+    }
     setIsChangingEmail(true);
     try {
-      const { error } = await authClient.changeEmail({
-        newEmail: normalizedEmail,
-        callbackURL: `${window.location.origin}/dashboard/settings`,
-      });
-      if (error) throw new Error(error.message ?? 'Email gagal diperbarui.');
-      setNewEmail('');
-      setEmailMessage(`Tautan verifikasi dikirim ke ${normalizedEmail}.`);
+      const callbackURL = `${window.location.origin}${currentUser?.role === 'agent' ? '/agent/settings' : '/dashboard/settings'}`;
+      if (normalizedEmail === accountEmail.toLowerCase()) {
+        const { error } = await authClient.sendVerificationEmail({ email: normalizedEmail, callbackURL });
+        if (error) throw new Error(error.message ?? 'Email verifikasi gagal dikirim.');
+      } else {
+        const { error } = await authClient.changeEmail({ newEmail: normalizedEmail, callbackURL });
+        if (error) throw new Error(error.message ?? 'Email gagal diperbarui.');
+      }
+      await authClient.getSession({ query: { disableCookieCache: true } });
+      setPendingEmail(normalizedEmail);
+      setEmailMessage(`Tautan verifikasi dikirim ke ${normalizedEmail}. Buka tautan untuk mengonfirmasi email.`);
     } catch (error) {
       setEmailError(error instanceof Error ? error.message : 'Email gagal diperbarui.');
     } finally {
@@ -234,14 +259,12 @@ export default function CustomerAccountSettings({
     try {
       const { data, error } = await authClient.linkSocial({
         provider: 'google',
-        callbackURL: `${window.location.origin}/dashboard/settings`,
+        callbackURL: `${window.location.origin}${currentUser?.role === 'agent' ? '/agent/settings' : '/dashboard/settings'}`,
       });
       if (error) throw new Error(error.message ?? 'Google gagal dihubungkan.');
       if (data?.url) window.location.assign(data.url);
     } catch (error) {
-      setGoogleLinkError(
-        error instanceof Error ? error.message : 'Google gagal dihubungkan.',
-      );
+      setGoogleLinkError(error instanceof Error ? error.message : 'Google gagal dihubungkan.');
     } finally {
       setIsLinkingGoogle(false);
     }
@@ -321,28 +344,12 @@ export default function CustomerAccountSettings({
     }
   };
 
-  const displayedEmail = isSyntheticEmail(email) ? 'Belum diatur' : email;
-  const verifyCurrentEmail = async () => {
-    setEmailError('');
-    setEmailMessage('');
-    try {
-      const { error } = await authClient.sendVerificationEmail({
-        email,
-        callbackURL: `${window.location.origin}/dashboard/settings`,
-      });
-      if (error) throw new Error(error.message ?? 'Email verifikasi gagal dikirim.');
-      setEmailMessage(`Tautan verifikasi dikirim ke ${email}.`);
-    } catch (error) {
-      setEmailError(error instanceof Error ? error.message : 'Email verifikasi gagal dikirim.');
-    }
-  };
-
   return (
     <div className="dashboard-content space-y-5">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Profil akun</CardTitle>
-          <CardDescription>Verifikasi email dan nomor WhatsApp sebelum transaksi dan deposit.</CardDescription>
+          <CardDescription>Verifikasi email atau nomor WhatsApp sebelum transaksi dan deposit.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <form onSubmit={saveName} className="space-y-3">
@@ -377,59 +384,54 @@ export default function CustomerAccountSettings({
               <label htmlFor="account-email" className="block text-sm font-medium text-slate-700">
                 Email
               </label>
-              <input
-                id="account-email"
-                value={displayedEmail}
-                readOnly
-                disabled
-                className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500"
-              />
-              <p className="mt-1.5 text-xs text-slate-500">
-                {emailVerified
-                  ? 'Email ini sudah terverifikasi.'
-                  : 'Verifikasi email dari Google atau buka tautan verifikasi email sebelum transaksi dan deposit.'}
-              </p>
-              {!emailVerified && !isSyntheticEmail(email) ? (
-                <button
-                  type="button"
-                  onClick={() => void verifyCurrentEmail()}
-                  disabled={!emailDeliveryEnabled}
-                  className="mt-2 min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
-                >
-                  {emailDeliveryEnabled ? 'Kirim ulang tautan verifikasi' : 'Email belum dikonfigurasi'}
-                </button>
-              ) : null}
-              <form onSubmit={requestEmailChange} className="mt-3 space-y-2">
+              <div className="mt-2 flex items-center gap-2">
                 <input
+                  id="account-email"
                   type="email"
                   value={newEmail}
-                  onChange={(event) => setNewEmail(event.target.value)}
+                  onChange={(event) => {
+                    setNewEmail(event.target.value);
+                    setPendingEmail(null);
+                    setEmailMessage('');
+                    setEmailError('');
+                  }}
                   autoComplete="email"
-                  placeholder="Email untuk pemulihan akun"
+                  placeholder="nama@contoh.com"
                   required
-                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  maxLength={254}
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
-                <button
-                  type="submit"
-                  disabled={isChangingEmail || !emailDeliveryEnabled || !emailVerified}
-                  className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {isChangingEmail
-                    ? 'Mengirim verifikasi…'
-                    : !emailVerified
-                      ? 'Verifikasi email ini terlebih dahulu'
-                      : emailDeliveryEnabled
-                        ? 'Atur email pemulihan'
-                        : 'Email belum dikonfigurasi'}
-                </button>
-                {emailMessage && <p role="status" className="text-xs text-emerald-700">{emailMessage}</p>}
-                {emailError && <p role="alert" className="text-xs text-rose-700">{emailError}</p>}
-              </form>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${displayedEmailVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                  {displayedEmailVerified ? 'Terverifikasi' : pendingEmail ? 'Menunggu verifikasi' : 'Belum terverifikasi'}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">
+                {accountEmailVerified
+                  ? 'Email terverifikasi. Ubah alamat lalu verifikasi lewat tautan email untuk menggantinya.'
+                  : pendingEmail
+                    ? `Menunggu konfirmasi tautan yang dikirim ke ${pendingEmail}.`
+                    : 'Masukkan email lalu kirim tautan verifikasi. Email yang sama digunakan untuk pemulihan akun.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => void requestEmailChange()}
+                disabled={isChangingEmail || !emailDeliveryEnabled || (displayedEmailVerified)}
+                className="mt-2 min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
+              >
+                {isChangingEmail ? 'Mengirim tautan…' : !emailDeliveryEnabled ? 'Email belum dikonfigurasi' : displayedEmailVerified ? 'Email terverifikasi' : pendingEmail && pendingEmail === newEmail.trim().toLowerCase() ? 'Kirim ulang tautan verifikasi' : 'Kirim tautan verifikasi'}
+              </button>
+              {emailMessage && <p role="status" className="mt-2 text-xs text-emerald-700">{emailMessage}</p>}
+              {emailError && <p role="alert" className="mt-2 text-xs text-rose-700">{emailError}</p>}
             </div>
             <div>
-              <label htmlFor="account-phone" className="block text-sm font-medium text-slate-700">
-                Nomor HP
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="account-phone" className="block text-sm font-medium text-slate-700">
+                  Nomor HP
+                </label>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${displayedPhoneVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                  {displayedPhoneVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}
+                </span>
+              </div>
               <div className="mt-2 flex gap-2">
                 <input
                   id="account-phone"
@@ -443,7 +445,7 @@ export default function CustomerAccountSettings({
                 <button
                   type="button"
                   onClick={() => void requestPhoneCode()}
-                  disabled={isSendingPhoneCode}
+                  disabled={isSendingPhoneCode || displayedPhoneVerified}
                   className="min-h-11 shrink-0 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   {isSendingPhoneCode ? 'Mengirim…' : 'Kirim OTP'}
@@ -454,13 +456,9 @@ export default function CustomerAccountSettings({
               </p>
             </div>
           </div>
-          {!phoneVerified || !emailVerified ? (
+          {!accountPhoneVerified && !accountEmailVerified ? (
             <p className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-xs text-blue-800">
-              {!phoneVerified && !emailVerified
-                ? 'Verifikasi email dan nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.'
-                : !phoneVerified
-                  ? 'Verifikasi nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.'
-                  : 'Verifikasi email sebelum bertransaksi atau mengajukan deposit.'}
+              Verifikasi email atau nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.
             </p>
           ) : null}
           {googleEnabled ? (

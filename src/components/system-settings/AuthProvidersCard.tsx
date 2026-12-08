@@ -86,7 +86,7 @@ export default function AuthProvidersCard({
         </div>
         <Field
           label="Authorized redirect URI"
-          hint="Tambahkan URL ini pada Google Cloud Console. Gunakan URL backend publik HTTPS."
+          hint="Tambahkan URL ini dan URL /api/auth/callback/google pada setiap origin frontend tepercaya ke Google Cloud Console."
         >
           <Input readOnly value={callbackUrl} />
         </Field>

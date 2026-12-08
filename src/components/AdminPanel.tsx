@@ -1835,8 +1835,8 @@ export default function AdminPanel() {
                 <article key={u.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
                   <div>
                     <h3 className="font-semibold text-slate-900">{u.name}</h3>
-                    <p className="mt-1 break-all text-xs text-slate-600">{u.email}</p>
-                    <p className="mt-0.5 font-mono text-xs text-slate-500">{u.phone}</p>
+                    <p className="mt-1 break-all text-xs text-slate-600">{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></p>
+                    <p className="mt-0.5 font-mono text-xs text-slate-500">{u.phone} <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}</Badge></p>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
                     <div className="space-y-1">
@@ -1937,8 +1937,8 @@ export default function AdminPanel() {
                     <tr key={u.id} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{u.name}</td>
                       <td className="py-2.5 px-3">
-                        <div>{u.email}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">{u.phone}</div>
+                        <div>{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></div>
+                        <div className="text-[10px] text-slate-400 font-mono">{u.phone} <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}</Badge></div>
                       </td>
                       <td className="py-2.5 px-3">
                         <select

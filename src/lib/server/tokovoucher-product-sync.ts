@@ -187,9 +187,10 @@ export async function syncTokoVoucherProducts(): Promise<DigiflazzAutoSyncResult
   );
   if (disabledCount && outageAlerts.length) {
     try {
-      await sendTelegramMessage(buildProductOutageMessage('TokoVoucher', outageAlerts));
+      const sent = await sendTelegramMessage(buildProductOutageMessage('TokoVoucher', outageAlerts));
+      if (!sent) console.warn('[TOKOVOUCHER_OUTAGE_TELEGRAM_SKIPPED] Telegram bot token or chat ID is not configured');
     } catch (error) {
-      console.error('[TOKOVOUCHER_OUTAGE_TELEGRAM_FAILED]', error);
+      console.error('[TOKOVOUCHER_OUTAGE_TELEGRAM_FAILED]', error instanceof Error ? error.message : 'Unknown Telegram delivery error');
     }
   }
 

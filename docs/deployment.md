@@ -55,6 +55,16 @@ authentication. This secret does not replace user sessions or webhook
 signatures. PPOB-Frontend adds the header in its own server-side proxy
 (`src/proxy.ts`), so browser code never sees it.
 
+### Google OAuth through a frontend proxy
+
+Add the backend callback URI shown in the backend's Login dan pemulihan akun
+settings and `https://semart.web.id/api/auth/callback/google` (plus the
+equivalent URI for any other trusted frontend origin) to the Google OAuth
+client's authorized redirect URIs. The frontend proxy routes both OAuth
+initiation and callback through the frontend's public origin, preserving the
+state cookie on that browser origin. Keep the backend callback URI registered
+for sign-in started directly on the backend domain.
+
 ### Logout fails with `INVALID_ORIGIN`
 
 `authClient.signOut()` is a `POST` that carries the session cookie, so Better

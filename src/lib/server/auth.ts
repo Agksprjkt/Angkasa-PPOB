@@ -21,7 +21,11 @@ const createAuth = (secret: string) => {
   const google = getGoogleOAuthSettings();
   return betterAuth({
     appName: DEFAULT_STORE_NAME,
-    baseURL: settings.baseUrl,
+    baseURL: {
+      allowedHosts: resolveTrustedOrigins(settings.baseUrl, settings.trustedOrigins).map((origin) => new URL(origin).host),
+      fallback: settings.baseUrl,
+    },
+    advanced: { trustedProxyHeaders: false, useSecureCookies: settings.baseUrl.startsWith('https:') },
     trustedOrigins: async () => {
       const current = getAuthSettings();
       return resolveTrustedOrigins(current.baseUrl, current.trustedOrigins);
@@ -41,6 +45,22 @@ const createAuth = (secret: string) => {
         allowDifferentEmails: true,
       },
     },
+    plugins: [
+      phoneNumber({
+        requireVerification: true,
+        phoneNumberValidator: (phoneNumber) =>
+          /^\+[1-9]\d{7,14}$/.test(phoneNumber),
+        signUpOnVerification: {
+          getTempEmail: (phoneNumber) => syntheticEmailForPhone(phoneNumber),
+          getTempName: () => `Pengguna ${DEFAULT_STORE_NAME}`,
+        },
+        sendOTP: ({ phoneNumber, code }) =>
+          sendWhatsAppOtp(phoneNumber, code),
+        // Without this hook the plugin stores the reset code but never sends it.
+        sendPasswordResetOTP: ({ phoneNumber, code }) =>
+          sendWhatsAppRecoveryOtp('password', phoneNumber, code),
+      }),
+    ],
     // Explicit rather than inherited: better-auth only enables rate limiting in
     // production by default, and a staging box must not be brute-forceable.
     rateLimit: {
@@ -124,23 +144,6 @@ const createAuth = (secret: string) => {
         },
       },
     },
-    plugins: [
-      phoneNumber({
-        requireVerification: true,
-        phoneNumberValidator: (phoneNumber) =>
-          /^\+[1-9]\d{7,14}$/.test(phoneNumber),
-        signUpOnVerification: {
-          getTempEmail: (phoneNumber) => syntheticEmailForPhone(phoneNumber),
-          getTempName: () => `Pengguna ${DEFAULT_STORE_NAME}`,
-        },
-        sendOTP: ({ phoneNumber, code }) =>
-          sendWhatsAppOtp(phoneNumber, code),
-        // Without this hook the plugin stores the reset code but never sends it,
-        // so "Lupa kata sandi" waits for a message that never arrives.
-        sendPasswordResetOTP: ({ phoneNumber, code }) =>
-          sendWhatsAppRecoveryOtp('password', phoneNumber, code),
-      }),
-    ],
   });
 };
 

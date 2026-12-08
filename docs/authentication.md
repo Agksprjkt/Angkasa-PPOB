@@ -89,10 +89,13 @@ Configure these values in **Admin → Pengaturan → Sistem → Login dan pemuli
 akun**:
 
 - Enable Google login and enter the Google OAuth Client ID and Client Secret.
-- Copy the **Authorized redirect URI** shown in the panel into the Web
-  application OAuth client in Google Cloud Console. It is the backend URL ending
-  in `/api/auth/callback/google`; the user-facing frontend URL is not the Google
-  callback URL.
+- Add the **Authorized redirect URI** shown in the panel to the Web application
+  OAuth client in Google Cloud Console. Also add
+  `https://semart.web.id/api/auth/callback/google` (and the equivalent URI for
+  any other trusted frontend origin that proxies OAuth requests). Direct backend
+  sign-in uses the backend callback; proxied frontend sign-in uses that
+  frontend's callback so the OAuth state cookie stays on the same browser origin
+  through the callback.
 - Enter a Resend API key and a sender address on a domain verified by Resend.
   Resend is used for email verification and password-reset links.
 
@@ -104,10 +107,9 @@ value overrides and locks that dashboard field. Leave them empty to manage the
 values in the dashboard.
 
 Google sign-in can create a new account. Before placing orders or making
-deposits, both the account email and WhatsApp number must be verified. Google
-email verification alone is not enough: users must complete email verification
-and verify a WhatsApp number in account settings. If email delivery is configured,
-users can request a verification link from settings; WhatsApp is verified by OTP.
+deposits, verify either the account email or WhatsApp number. If email delivery
+is configured, users can request a verification link from settings; WhatsApp is
+verified by OTP.
 Existing accounts can link Google while signed in. Google identities are not
 silently merged into an existing account during sign-in.
 
