@@ -1,8 +1,11 @@
 # Authentication setup
 
 PAYKU authentication uses Better Auth and a local SQLite database.
-Customers sign in with their WhatsApp number and password; new numbers must be
-verified by OTP. Password recovery also uses a WhatsApp OTP.
+Customers can sign in with Google, email and password, or a WhatsApp number and
+password. New WhatsApp numbers must be verified by OTP. Orders and deposits
+require either a verified email or a verified WhatsApp number. Password recovery
+is available through Resend email for real email addresses and through WhatsApp
+OTP for phone accounts.
 Passwords must contain at least 8 characters.
 
 ## Local setup
@@ -80,6 +83,32 @@ different origin. The backend rebuilds the auth instance from this list on
 change, so no deploy is needed; the error `Invalid origin: <value>` in the
 server log prints the value that was compared.
 
+## Google OAuth and email recovery
+
+Configure these values in **Admin → Pengaturan → Sistem → Login dan pemulihan
+akun**:
+
+- Enable Google login and enter the Google OAuth Client ID and Client Secret.
+- Copy the **Authorized redirect URI** shown in the panel into the Web
+  application OAuth client in Google Cloud Console. It is the backend URL ending
+  in `/api/auth/callback/google`; the user-facing frontend URL is not the Google
+  callback URL.
+- Enter a Resend API key and a sender address on a domain verified by Resend.
+  Resend is used for email verification and password-reset links.
+
+The Client Secret and Resend API key are encrypted at rest using
+`BETTER_AUTH_SECRET` and are never returned to the browser. The dashboard only
+shows whether each secret is configured. A non-empty `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, or `RESEND_FROM_EMAIL` environment
+value overrides and locks that dashboard field. Leave them empty to manage the
+values in the dashboard.
+
+WhatsApp remains available but is not mandatory when the account has a verified
+email. Existing phone-only accounts can add a real recovery email from account
+settings; they must open the verification link sent by Resend. They can also
+link Google while signed in to the existing account. Google identities are not
+silently merged into an existing account during sign-in.
+
 ## WhatsApp providers
 
 Set the selected provider and credentials in the server environment, or leave
@@ -95,9 +124,9 @@ accounts it publishes, and guest checkout is allowed only when
 
 Manual bank-transfer and static-QR deposits create a pending record and require
 admin approval before the balance changes. Their payable amount includes a
-unique small offset; only the requested base deposit amount is credited.
-AutoMutasi deposits are different: the amount the buyer actually pays, unique code
-included, is what gets credited to the balance.
+unique code, and the full payable amount—including that code—is credited after
+approval. AutoMutasi deposits are credited only after the server confirms the
+payment; the credited amount also includes the unique code paid by the buyer.
 Merchant QR images and legacy deposit proofs are stored under `.data/uploads`
 on the local filesystem and served through authenticated routes. This is
 development-only storage; use private persistent object storage before a

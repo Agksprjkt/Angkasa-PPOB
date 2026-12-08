@@ -16,6 +16,8 @@ export const systemConfigPath = () =>
 // Secrets live in the same file but are stored as AES-GCM ciphertext. The field
 // name is the AAD, so a ciphertext cannot be moved to a different field.
 const secretFields = [
+  'auth.google.clientSecret',
+  'email.resendApiKey',
   'database.password',
   'database.neon.apiKey',
   'redis.password',

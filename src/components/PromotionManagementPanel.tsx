@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { PromotionalBanner } from '@/types/ppob';
+import {
+  compressImageForUpload,
+  formatImageSize,
+  imageCompressionProfiles,
+} from '@/lib/client-image-compression';
 import { isPromotionPlacement, type PromotionPlacement } from '@/lib/promotion-placement';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -219,16 +224,22 @@ export default function PromotionManagementPanel({
     // Let the same file be chosen again after a failed upload.
     event.target.value = '';
     if (!file) return;
-    if (file.size > 5_000_000) {
-      setActionError('Gambar terlalu besar. Maksimal 5 MB.');
-      return;
-    }
 
     setIsUploadingImage(true);
     setActionError('');
+    setSuccessMessage('');
     try {
+      const compression = await compressImageForUpload(
+        file,
+        imageCompressionProfiles.promotionBanner,
+      );
+      if (compression.file.size > imageCompressionProfiles.promotionBanner.maxBytes) {
+        throw new Error(
+          `Gambar masih terlalu besar setelah optimasi. Maksimum ${formatImageSize(imageCompressionProfiles.promotionBanner.maxBytes)}.`,
+        );
+      }
       const body = new FormData();
-      body.append('file', file);
+      body.append('file', compression.file);
       const response = await fetch('/api/admin/promotions/assets', { method: 'POST', body });
       const result = await response.json() as { imageUrl?: string; error?: string };
       if (!response.ok || typeof result.imageUrl !== 'string') {
@@ -236,6 +247,11 @@ export default function PromotionManagementPanel({
       }
       const previous = form.imageUrl;
       setForm((current) => ({ ...current, imageUrl: result.imageUrl as string }));
+      setSuccessMessage(compression.status === 'compressed'
+        ? `Gambar banner dioptimalkan dari ${formatImageSize(compression.originalBytes)} menjadi ${formatImageSize(compression.uploadedBytes)}.`
+        : compression.status === 'fallback'
+          ? 'Gambar banner diunggah tanpa optimasi; file asli dipertahankan.'
+          : '');
       // Drop the replaced file so storage does not fill up with orphans.
       if (previous.startsWith('/api/promotion-assets/')) {
         void fetch(`/api/admin/promotions/assets?url=${encodeURIComponent(previous)}`, {
@@ -552,7 +568,7 @@ export default function PromotionManagementPanel({
                         >
                           <Upload className="mr-2 h-4 w-4" />
                           {isUploadingImage
-                            ? 'Mengunggah...'
+                            ? 'Mengoptimalkan & mengunggah...'
                             : form.imageUrl ? 'Ganti gambar' : 'Unggah gambar'}
                         </Button>
                         {form.imageUrl && (

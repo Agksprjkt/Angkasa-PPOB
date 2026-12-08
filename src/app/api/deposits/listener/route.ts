@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseDepositAmount } from '@/lib/deposit-validation';
+import { hasVerifiedAccountContact } from '@/lib/account-verification';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { deposits, users } from '@/lib/server/db/schema';
@@ -45,10 +46,13 @@ export async function POST(request: NextRequest) {
   }
   const userId = session.user.id;
   const db = getDatabase();
-  const [owner] = await db.select({ phoneNumberVerified: users.phoneNumberVerified })
+  const [owner] = await db.select({
+    emailVerified: users.emailVerified,
+    phoneNumberVerified: users.phoneNumberVerified,
+  })
     .from(users).where(eq(users.id, userId)).limit(1);
-  if (!owner?.phoneNumberVerified) {
-    return NextResponse.json({ error: 'PHONE_VERIFICATION_REQUIRED' }, { status: 403, headers });
+  if (!owner || !hasVerifiedAccountContact(owner)) {
+    return NextResponse.json({ error: 'ACCOUNT_VERIFICATION_REQUIRED' }, { status: 403, headers });
   }
 
   let payload: unknown;

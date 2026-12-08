@@ -91,65 +91,119 @@ export async function verifyRecoveryOtp(
   purpose: RecoveryPurpose,
   rawPhoneNumber: string,
   otp: string,
+  address: string,
 ): Promise<RecoveryResult<{ phoneNumber: string; grant: string }>> {
   const phoneNumber = normalizePhone(rawPhoneNumber);
   if (!phoneNumber) return { ok: false, status: 400, error: 'INVALID_PHONE_NUMBER' };
   if (!isValidTransactionPin(otp)) return { ok: false, status: 400, error: 'INVALID_OTP' };
+
+  const perAddress = await consumeRateLimit(
+    `ppob:rate:recovery-verify:ip:${address}`,
+    20,
+    10 * 60_000,
+  );
+  if (!perAddress) return { ok: false, status: 429, error: 'RATE_LIMITED' };
+  const perPhone = await consumeRateLimit(
+    `ppob:rate:recovery-verify:phone:${phoneNumber}`,
+    6,
+    10 * 60_000,
+  );
+  if (!perPhone) return { ok: false, status: 429, error: 'RATE_LIMITED' };
 
   const user = await findVerifiedUser(phoneNumber);
   if (!user) return { ok: false, status: 400, error: 'INVALID_OTP' };
 
   const db = getDatabase();
   const identifier = recoveryOtpIdentifier(purpose, phoneNumber);
-  const [saved] = await db
-    .select()
-    .from(verifications)
-    .where(and(
-      eq(verifications.identifier, identifier),
-      gt(verifications.expiresAt, new Date()),
-    ))
-    .limit(1);
+  const verification = await db.transaction(async (tx) => {
+    while (true) {
+      const now = new Date();
+      const [saved] = await tx
+        .select()
+        .from(verifications)
+        .where(and(
+          eq(verifications.identifier, identifier),
+          gt(verifications.expiresAt, now),
+        ))
+        .limit(1);
+      if (!saved) return { status: 'missing' as const };
 
-  const check = evaluateRecoveryOtp({
-    storedValue: saved?.value ?? null,
-    expiresAt: saved?.expiresAt ?? null,
-    purpose,
-    phoneNumber,
-    code: otp,
-    now: new Date(),
+      const check = evaluateRecoveryOtp({
+        storedValue: saved.value,
+        expiresAt: saved.expiresAt,
+        purpose,
+        phoneNumber,
+        code: otp,
+        now,
+      });
+
+      if (check.status === 'missing' || check.status === 'expired') {
+        return { status: 'missing' as const };
+      }
+
+      if (check.status === 'too_many_attempts') {
+        const [deleted] = await tx
+          .delete(verifications)
+          .where(and(
+            eq(verifications.id, saved.id),
+            eq(verifications.value, saved.value),
+            gt(verifications.expiresAt, now),
+          ))
+          .returning({ id: verifications.id });
+        if (deleted) return { status: 'too_many_attempts' as const };
+        continue;
+      }
+
+      if (check.status === 'mismatch') {
+        const [updated] = await tx
+          .update(verifications)
+          .set({
+            value: `${saved.value.split(':')[0]}:${check.attempts}`,
+            updatedAt: now,
+          })
+          .where(and(
+            eq(verifications.id, saved.id),
+            eq(verifications.value, saved.value),
+            gt(verifications.expiresAt, now),
+          ))
+          .returning({ id: verifications.id });
+        if (updated) return { status: 'mismatch' as const };
+        continue;
+      }
+
+      const [consumed] = await tx
+        .delete(verifications)
+        .where(and(
+          eq(verifications.id, saved.id),
+          eq(verifications.value, saved.value),
+          gt(verifications.expiresAt, now),
+        ))
+        .returning({ id: verifications.id });
+      if (!consumed) continue;
+
+      const grant = randomUUID();
+      await tx.insert(verifications).values({
+        id: randomUUID(),
+        identifier: recoveryGrantIdentifier(purpose, recoveryGrantHash(grant)),
+        value: phoneNumber,
+        expiresAt: new Date(now.getTime() + RECOVERY_GRANT_TTL_MS),
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { status: 'valid' as const, grant };
+    }
   });
 
-  if (check.status === 'missing' || check.status === 'expired') {
+  if (verification.status === 'missing') {
     return { ok: false, status: 400, error: 'OTP_NOT_FOUND' };
   }
-  if (check.status === 'too_many_attempts') {
-    await db.delete(verifications).where(eq(verifications.identifier, identifier));
+  if (verification.status === 'too_many_attempts') {
     return { ok: false, status: 429, error: 'TOO_MANY_ATTEMPTS' };
   }
-  if (check.status === 'mismatch') {
-    const [digest] = (saved?.value ?? '').split(':');
-    await db
-      .update(verifications)
-      .set({ value: `${digest}:${check.attempts}`, updatedAt: new Date() })
-      .where(eq(verifications.identifier, identifier));
+  if (verification.status === 'mismatch') {
     return { ok: false, status: 400, error: 'INVALID_OTP' };
   }
-
-  // Spend the OTP so the same code cannot mint a second grant.
-  await db.delete(verifications).where(eq(verifications.identifier, identifier));
-
-  const grant = randomUUID();
-  const now = new Date();
-  await db.insert(verifications).values({
-    id: randomUUID(),
-    identifier: recoveryGrantIdentifier(purpose, recoveryGrantHash(grant)),
-    value: phoneNumber,
-    expiresAt: new Date(now.getTime() + RECOVERY_GRANT_TTL_MS),
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  return { ok: true, value: { phoneNumber, grant } };
+  return { ok: true, value: { phoneNumber, grant: verification.grant } };
 }
 
 // Spends the grant. Returns the phone number it was issued for, or null when it
@@ -158,17 +212,14 @@ async function consumeRecoveryGrant(purpose: RecoveryPurpose, grant: string) {
   if (typeof grant !== 'string' || !grant) return null;
   const db = getDatabase();
   const identifier = recoveryGrantIdentifier(purpose, recoveryGrantHash(grant));
-  const [saved] = await db
-    .select()
-    .from(verifications)
+  const [consumed] = await db
+    .delete(verifications)
     .where(and(
       eq(verifications.identifier, identifier),
       gt(verifications.expiresAt, new Date()),
     ))
-    .limit(1);
-  if (!saved) return null;
-  await db.delete(verifications).where(eq(verifications.identifier, identifier));
-  return saved.value;
+    .returning({ value: verifications.value });
+  return consumed?.value ?? null;
 }
 
 type AuthInternal = {

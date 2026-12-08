@@ -11,6 +11,11 @@ import { LoadingState } from '@/components/ui/crystal-loader';
 import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2 } from 'lucide-react';
 import {
+  compressImageForUpload,
+  formatImageSize,
+  imageCompressionProfiles,
+} from '@/lib/client-image-compression';
+import {
   parseSocialLinks,
   socialLinkLabels,
   socialLinkPlaceholders,
@@ -76,6 +81,13 @@ const assetMeta: Record<AssetKind, {
     previewClass: 'h-24 w-full rounded-lg object-cover',
   },
 };
+
+const assetCompressionProfiles = {
+  logo: imageCompressionProfiles.storeLogo,
+  icon: imageCompressionProfiles.storeIcon,
+  favicon: imageCompressionProfiles.storeFavicon,
+  og: imageCompressionProfiles.storeOgImage,
+} satisfies Record<AssetKind, typeof imageCompressionProfiles.storeLogo>;
 
 const emptySettings: StoreSettings = {
   storeName: '',
@@ -193,9 +205,15 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
     if (!file) return;
     setUploadingKind(kind);
     try {
+      const compression = await compressImageForUpload(file, assetCompressionProfiles[kind]);
+      if (compression.file.size > assetCompressionProfiles[kind].maxBytes) {
+        throw new Error(
+          `Gambar masih terlalu besar setelah optimasi. Maksimum ${formatImageSize(assetCompressionProfiles[kind].maxBytes)}.`,
+        );
+      }
       const form = new FormData();
       form.set('kind', kind);
-      form.set('file', file);
+      form.set('file', compression.file);
       const response = await fetch('/api/admin/store-settings/assets', {
         method: 'POST',
         body: form,
@@ -206,7 +224,16 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
       }
       updateSetting(assetMeta[kind].field, body.filename);
       await refreshStoreIdentity().catch(() => {});
-      addToast('Berkas diperbarui', `${assetMeta[kind].title} berhasil diunggah.`, 'success');
+      const compressionNote = compression.status === 'compressed'
+        ? `Ukuran ${formatImageSize(compression.originalBytes)} menjadi ${formatImageSize(compression.uploadedBytes)}.`
+        : compression.status === 'fallback'
+          ? 'File asli dipertahankan karena browser tidak dapat mengoptimalkannya.'
+          : '';
+      addToast(
+        'Berkas diperbarui',
+        [`${assetMeta[kind].title} berhasil diunggah.`, compressionNote].filter(Boolean).join(' '),
+        'success',
+      );
     } catch (error) {
       addToast(
         'Berkas gagal diunggah',
@@ -386,7 +413,7 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
                       />
                       <p className="text-[11px] text-slate-500">
                         {meta.hint}
-                        {uploadingKind === kind ? ' Mengunggah…' : ''}
+                        {uploadingKind === kind ? ' Mengoptimalkan dan mengunggah…' : ''}
                       </p>
                       {filename && (
                         <Button
@@ -738,7 +765,7 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
                     />
                     <p className="text-[11px] text-slate-500">
                       {assetMeta.og.hint}
-                      {uploadingKind === 'og' ? ' Mengunggah…' : ''}
+                      {uploadingKind === 'og' ? ' Mengoptimalkan dan mengunggah…' : ''}
                     </p>
                     {settings.ogImageFile && (
                       <Button

@@ -17,6 +17,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const secretFields = [
+  'auth.google.clientSecret',
+  'email.resendApiKey',
   'database.password',
   'database.neon.apiKey',
   'redis.password',
@@ -40,6 +42,8 @@ function redact(config: SystemConfig) {
 
 function secretsPresent(config: SystemConfig) {
   return {
+    googleClientSecret: Boolean(config.auth.google.clientSecret),
+    resendApiKey: Boolean(config.email.resendApiKey),
     databasePassword: Boolean(config.database.password),
     neonApiKey: Boolean(config.database.neon.apiKey),
     redisPassword: Boolean(config.redis.password),
@@ -138,6 +142,22 @@ export async function PUT(request: NextRequest) {
     if (process.env.BETTER_AUTH_TRUSTED_ORIGINS?.trim()) {
       next.auth.trustedOrigins = stored.auth.trustedOrigins;
     }
+    if (process.env.GOOGLE_CLIENT_ID?.trim()) {
+      next.auth.google.clientId = stored.auth.google.clientId;
+    }
+    if (process.env.GOOGLE_CLIENT_SECRET?.trim()) {
+      next.auth.google.clientSecret = stored.auth.google.clientSecret;
+    } else if (!next.auth.google.clientSecret) {
+      next.auth.google.clientSecret = stored.auth.google.clientSecret;
+    }
+    if (process.env.RESEND_API_KEY?.trim()) {
+      next.email.resendApiKey = stored.email.resendApiKey;
+    } else if (!next.email.resendApiKey) {
+      next.email.resendApiKey = stored.email.resendApiKey;
+    }
+    if (process.env.RESEND_FROM_EMAIL?.trim()) {
+      next.email.fromAddress = stored.email.fromAddress;
+    }
     // Empty secret fields mean "keep the stored value"; the UI cannot echo them back.
     if (!next.database.password) next.database.password = current.database.password;
     if (!next.database.neon.apiKey) next.database.neon.apiKey = current.database.neon.apiKey;
@@ -154,9 +174,15 @@ export async function PUT(request: NextRequest) {
 
     validateConfig(next);
     saveSystemConfig(next);
+    const googleSettingsChanged =
+      JSON.stringify(stored.auth.google) !== JSON.stringify(next.auth.google);
     if (
-      !process.env.BETTER_AUTH_URL?.trim() &&
-      next.auth.baseUrl !== stored.auth.baseUrl
+      (!process.env.BETTER_AUTH_URL?.trim() &&
+        next.auth.baseUrl !== stored.auth.baseUrl) ||
+      (!process.env.BETTER_AUTH_TRUSTED_ORIGINS?.trim() &&
+        JSON.stringify(next.auth.trustedOrigins) !==
+          JSON.stringify(stored.auth.trustedOrigins)) ||
+      googleSettingsChanged
     ) {
       refreshAuthConfig();
     }
@@ -183,7 +209,7 @@ function clearSecret(config: SystemConfig, field: string) {
 }
 
 function validateConfig(config: SystemConfig) {
-  const { auth, database, storage, redis } = config;
+  const { auth, email, database, storage, redis } = config;
   if (!process.env.BETTER_AUTH_URL?.trim()) {
     try {
       auth.baseUrl = normalizeAuthBaseUrl(auth.baseUrl);
@@ -197,6 +223,23 @@ function validateConfig(config: SystemConfig) {
     } catch {
       throw new Error('INVALID_FRONTEND_ORIGINS');
     }
+  }
+  const googleClientId =
+    process.env.GOOGLE_CLIENT_ID?.trim() || auth.google.clientId;
+  const googleClientSecret =
+    process.env.GOOGLE_CLIENT_SECRET?.trim() || auth.google.clientSecret;
+  if (auth.google.enabled && (!googleClientId || !googleClientSecret)) {
+    throw new Error('INVALID_GOOGLE_OAUTH_CREDENTIALS');
+  }
+  const resendApiKey = process.env.RESEND_API_KEY?.trim() || email.resendApiKey;
+  const resendFromAddress =
+    process.env.RESEND_FROM_EMAIL?.trim() || email.fromAddress;
+  const senderAddress = /<([^<>]+)>/.exec(resendFromAddress)?.[1] ?? resendFromAddress;
+  if (
+    (resendApiKey || resendFromAddress) &&
+    (!resendApiKey || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderAddress))
+  ) {
+    throw new Error('INVALID_RESEND_EMAIL_SETTINGS');
   }
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(database.schema)) {
     throw new Error('INVALID_DATABASE_SCHEMA');

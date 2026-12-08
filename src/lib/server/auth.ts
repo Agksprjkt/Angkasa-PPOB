@@ -6,14 +6,19 @@ import { phoneNumber } from 'better-auth/plugins';
 import { accounts, sessions, users, verifications } from './db/schema';
 import { getDatabase } from './db/client';
 import { databaseMode } from './db/database-mode';
-import { getAuthSettings } from './system-config';
+import {
+  getAuthSettings,
+  getGoogleOAuthSettings,
+} from './system-config';
 import { resolveTrustedOrigins } from '@/lib/frontend-integration';
+import { sendEmail } from './email-delivery';
 import { sendWhatsAppOtp, sendWhatsAppRecoveryOtp } from './whatsapp';
 import { DEFAULT_STORE_NAME } from '@/lib/store-branding';
 import { syntheticEmailForPhone } from '@/lib/synthetic-email';
 
 const createAuth = (secret: string) => {
   const settings = getAuthSettings();
+  const google = getGoogleOAuthSettings();
   return betterAuth({
     appName: DEFAULT_STORE_NAME,
     baseURL: settings.baseUrl,
@@ -22,6 +27,20 @@ const createAuth = (secret: string) => {
       return resolveTrustedOrigins(current.baseUrl, current.trustedOrigins);
     },
     secret,
+    socialProviders: google.enabled && google.clientId && google.clientSecret
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+          },
+        }
+      : {},
+    account: {
+      accountLinking: {
+        disableImplicitLinking: true,
+        allowDifferentEmails: true,
+      },
+    },
     // Explicit rather than inherited: better-auth only enables rate limiting in
     // production by default, and a staging box must not be brute-forceable.
     rateLimit: {
@@ -31,6 +50,8 @@ const createAuth = (secret: string) => {
       customRules: {
         '/sign-in/phone-number': { window: 300, max: 10 },
         '/sign-in/email': { window: 300, max: 10 },
+        '/sign-in/social': { window: 300, max: 10 },
+        '/link-social': { window: 600, max: 5 },
         '/sign-up/email': { window: 300, max: 5 },
         '/phone-number/send-otp': { window: 600, max: 3 },
         '/phone-number/verify': { window: 600, max: 10 },
@@ -53,11 +74,33 @@ const createAuth = (secret: string) => {
       enabled: true,
       requireEmailVerification: false,
       minPasswordLength: 8,
+      sendResetPassword: async ({ user, url }) => {
+        await sendEmail({
+          to: user.email,
+          subject: `Reset kata sandi ${DEFAULT_STORE_NAME}`,
+          text: `Gunakan tautan berikut untuk mengatur ulang kata sandi akun Anda:\n\n${url}\n\nJika Anda tidak meminta reset, abaikan email ini.`,
+        });
+      },
       // A phone-number reset means the buyer lost control of the account, so
       // every existing session must be revoked.
       revokeSessionsOnPasswordReset: true,
     },
+    emailVerification: {
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendEmail({
+          to: user.email,
+          subject: `Verifikasi email ${DEFAULT_STORE_NAME}`,
+          text: `Verifikasi alamat email Anda dengan membuka tautan berikut:\n\n${url}\n\nJika Anda tidak meminta verifikasi, abaikan email ini.`,
+        });
+      },
+    },
     user: {
+      changeEmail: {
+        enabled: true,
+        // Phone-only accounts start with an unverified synthetic email; the new
+        // address still needs to pass the verification link before it qualifies.
+        updateEmailWithoutVerification: true,
+      },
       additionalFields: {
         role: {
           type: 'string',

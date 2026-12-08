@@ -19,6 +19,17 @@ test('sign-in is limited per IP', () => {
   assert.deepEqual(rule?.rule, { max: 10, windowMs: 300_000 });
 });
 
+test('social sign-in and explicit account linking are rate limited', () => {
+  assert.deepEqual(
+    authLimitRuleFor('/api/auth/sign-in/social')?.rule,
+    { max: 10, windowMs: 300_000 },
+  );
+  assert.deepEqual(
+    authLimitRuleFor('/api/auth/link-social')?.rule,
+    { max: 5, windowMs: 600_000 },
+  );
+});
+
 test('OTP sending is the tightest rule because it costs money', () => {
   const send = authLimitRuleFor('/api/auth/phone-number/send-otp');
   const verify = authLimitRuleFor('/api/auth/phone-number/verify');

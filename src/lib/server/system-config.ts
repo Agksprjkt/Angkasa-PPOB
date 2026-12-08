@@ -6,6 +6,7 @@ import {
   resolveAuthSettings,
   type DatabaseConfig,
   type FeaturedMode,
+  type AuthOriginsConfig,
   type SystemConfig,
 } from '@/lib/system-config-core';
 import { readSystemConfig, readSystemConfigWithoutSecrets, writeSystemConfig } from './system-config-store';
@@ -17,6 +18,10 @@ export type SystemConfigSnapshot = {
   sources: {
     authBaseUrl: SystemConfigSource;
     trustedOrigins: SystemConfigSource;
+    googleClientId: SystemConfigSource;
+    googleClientSecret: SystemConfigSource;
+    resendApiKey: SystemConfigSource;
+    resendFromAddress: SystemConfigSource;
     databaseProvider: SystemConfigSource;
     databaseUrl: SystemConfigSource;
     redisUrl: SystemConfigSource;
@@ -37,10 +42,26 @@ function environmentDatabaseUrl() {
 export function getSystemConfig(): SystemConfig {
   const stored = readSystemConfig();
   const provider = process.env.DATABASE_PROVIDER?.trim().toLowerCase();
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const resendApiKey = process.env.RESEND_API_KEY?.trim();
+  const resendFromAddress = process.env.RESEND_FROM_EMAIL?.trim();
 
   return {
     ...stored,
-    auth: getAuthSettingsFrom(stored.auth),
+    auth: {
+      ...getAuthSettingsFrom(stored.auth),
+      google: {
+        ...stored.auth.google,
+        clientId: googleClientId || stored.auth.google.clientId,
+        clientSecret: googleClientSecret || stored.auth.google.clientSecret,
+      },
+    },
+    email: {
+      ...stored.email,
+      resendApiKey: resendApiKey || stored.email.resendApiKey,
+      fromAddress: resendFromAddress || stored.email.fromAddress,
+    },
     database: {
       ...stored.database,
       provider: provider === 'postgres' || provider === 'sqlite'
@@ -54,7 +75,7 @@ export function getSystemConfig(): SystemConfig {
   };
 }
 
-function getAuthSettingsFrom(stored: SystemConfig['auth']) {
+function getAuthSettingsFrom(stored: AuthOriginsConfig): AuthOriginsConfig {
   return resolveAuthSettings(
     stored,
     process.env.BETTER_AUTH_URL,
@@ -62,8 +83,18 @@ function getAuthSettingsFrom(stored: SystemConfig['auth']) {
   );
 }
 
-export function getAuthSettings(): SystemConfig['auth'] {
-  return getAuthSettingsFrom(readSystemConfigWithoutSecrets().auth);
+export function getAuthSettings(): AuthOriginsConfig {
+  const config = readSystemConfigWithoutSecrets();
+  return getAuthSettingsFrom(config.auth);
+}
+
+export function getGoogleOAuthSettings() {
+  const { auth } = getSystemConfig();
+  return auth.google;
+}
+
+export function getEmailSettings() {
+  return getSystemConfig().email;
 }
 
 export function getDatabaseConfig(): DatabaseConfig {
@@ -105,6 +136,14 @@ export function getSystemConfigSnapshot(
     sources: {
       authBaseUrl: process.env.BETTER_AUTH_URL?.trim() ? 'environment' : 'dashboard',
       trustedOrigins: process.env.BETTER_AUTH_TRUSTED_ORIGINS?.trim()
+        ? 'environment'
+        : 'dashboard',
+      googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() ? 'environment' : 'dashboard',
+      googleClientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim()
+        ? 'environment'
+        : 'dashboard',
+      resendApiKey: process.env.RESEND_API_KEY?.trim() ? 'environment' : 'dashboard',
+      resendFromAddress: process.env.RESEND_FROM_EMAIL?.trim()
         ? 'environment'
         : 'dashboard',
       databaseProvider:

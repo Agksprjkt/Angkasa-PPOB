@@ -1,7 +1,11 @@
+import { eq } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
+import { getDatabase } from '@/lib/server/db/client';
+import { users } from '@/lib/server/db/schema';
 import { createBalanceOrder } from '@/lib/server/orders/create-balance-order';
 import { clientAddress, consumeRateLimit } from '@/lib/server/rate-limit';
+import { hasVerifiedAccountContact } from '@/lib/account-verification';
 
 export const runtime = 'nodejs';
 
@@ -22,9 +26,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
   }
 
-  if (!session.user.phoneNumberVerified) {
+  const [owner] = await getDatabase()
+    .select({
+      emailVerified: users.emailVerified,
+      phoneNumberVerified: users.phoneNumberVerified,
+    })
+    .from(users)
+    .where(eq(users.id, session.user.id))
+    .limit(1);
+  if (!owner || !hasVerifiedAccountContact(owner)) {
     return NextResponse.json(
-      { error: 'PHONE_VERIFICATION_REQUIRED' },
+      {
+        error: 'ACCOUNT_VERIFICATION_REQUIRED',
+        message: 'Verifikasi email atau nomor WhatsApp sebelum melakukan pesanan.',
+      },
       { status: 403 },
     );
   }

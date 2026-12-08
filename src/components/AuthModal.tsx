@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { LockKeyhole, ShieldCheck } from 'lucide-react';
 import {
   Dialog,
@@ -24,6 +25,9 @@ interface AuthModalProps {
 
 type AuthTab = 'login' | 'register';
 
+const authInputClassName =
+  'h-11 rounded-xl border-border bg-background text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
+
 function toInternationalPhoneNumber(phone: string) {
   const digits = phone.replace(/\D/g, '');
   if (digits.startsWith('0')) return `+62${digits.slice(1)}`;
@@ -36,45 +40,35 @@ function getErrorMessage(error: { message?: string } | null | undefined) {
   return error?.message ?? 'Terjadi kesalahan. Silakan coba kembali.';
 }
 
-async function setNewPassword(password: string) {
-  const response = await fetch('/api/auth/set-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ newPassword: password }),
-  });
-
-  if (!response.ok) {
-    const result: unknown = await response.json();
-    const message =
-      typeof result === 'object' &&
-      result !== null &&
-      'message' in result &&
-      typeof result.message === 'string'
-        ? result.message
-        : 'Tidak dapat menyimpan kata sandi.';
-    throw new Error(message);
+function getSocialErrorMessage(error: { message?: string } | null | undefined) {
+  const message = error?.message ?? '';
+  if (message.toLowerCase().includes('account_not_linked')) {
+    return 'Email Google ini terkait akun lama. Masuk ke akun lama terlebih dahulu, lalu hubungkan Google dari Pengaturan.';
   }
+  return message || 'Login Google tidak berhasil. Silakan coba kembali.';
 }
 
 export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const [storeName, setStoreName] = useState('');
   const [storeIdentityError, setStoreIdentityError] = useState('');
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
-  const [loginPhone, setLoginPhone] = useState('');
+  const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [resetMode, setResetMode] = useState(false);
-  const [resetOtpSent, setResetOtpSent] = useState(false);
-  const [resetCode, setResetCode] = useState('');
-  const [resetPassword, setResetPassword] = useState('');
   const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('');
+  const [confirmRegPassword, setConfirmRegPassword] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [verifiedPhone, setVerifiedPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
+  const [registrationCreated, setRegistrationCreated] = useState(false);
+  const [registrationNotice, setRegistrationNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [emailRecoveryEnabled, setEmailRecoveryEnabled] = useState(false);
+  const [providerStatusError, setProviderStatusError] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -110,6 +104,31 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     return () => controller.abort();
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    void fetch('/api/auth/providers', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json() as { google?: unknown; email?: unknown };
+        if (
+          !response.ok ||
+          typeof result.google !== 'boolean' ||
+          typeof result.email !== 'boolean'
+        ) {
+          throw new Error('AUTH_PROVIDERS_UNAVAILABLE');
+        }
+        setGoogleEnabled(result.google);
+        setEmailRecoveryEnabled(result.email);
+        setProviderStatusError('');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error('[AUTH_PROVIDER_STATUS_LOAD_FAILED]', error);
+        setProviderStatusError('Pilihan login tambahan belum dapat dimuat.');
+      });
+    return () => controller.abort();
+  }, [open]);
+
   const handleTabChange = (value: string) => {
     if (value !== 'login' && value !== 'register') return;
     setActiveTab(value);
@@ -122,10 +141,15 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     setErrorMessage('');
 
     try {
-      const { error } = await authClient.signIn.phoneNumber({
-        phoneNumber: toInternationalPhoneNumber(loginPhone),
-        password: loginPassword,
-      });
+      const { error } = loginIdentifier.includes('@')
+        ? await authClient.signIn.email({
+            email: loginIdentifier.trim().toLowerCase(),
+            password: loginPassword,
+          })
+        : await authClient.signIn.phoneNumber({
+            phoneNumber: toInternationalPhoneNumber(loginIdentifier),
+            password: loginPassword,
+          });
 
       if (error) {
         setErrorMessage(getErrorMessage(error));
@@ -142,72 +166,95 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     }
   };
 
-  const handleRequestPasswordReset = async () => {
+  const handleGoogleSignIn = async () => {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const { error } = await authClient.phoneNumber.requestPasswordReset({
-        phoneNumber: toInternationalPhoneNumber(loginPhone),
+      const { data, error } = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: window.location.origin,
       });
       if (error) {
-        setErrorMessage(getErrorMessage(error));
+        setErrorMessage(getSocialErrorMessage(error));
         return;
       }
-      setResetOtpSent(true);
+      if (data?.url) window.location.assign(data.url);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : 'Tidak dapat mengirim kode reset.',
+        error instanceof Error ? error.message : 'Login Google tidak dapat dimulai.',
       );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handlePasswordReset = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
+  const requestRegistrationOtp = async (phoneNumber: string) => {
+    const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber });
+    if (error) throw new Error(getErrorMessage(error));
+    setVerifiedPhone(phoneNumber);
+    setOtpSent(true);
+    setVerificationCode('');
+  };
+
+  const handleRegister = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setIsLoading(true);
     setErrorMessage('');
+    setRegistrationNotice('');
+    if (regPassword !== confirmRegPassword) {
+      setErrorMessage('Konfirmasi kata sandi tidak cocok.');
+      return;
+    }
+
+    setIsLoading(true);
+    let accountCreated = false;
     try {
-      const { error } = await authClient.phoneNumber.resetPassword({
-        phoneNumber: toInternationalPhoneNumber(loginPhone),
-        otp: resetCode.trim(),
-        newPassword: resetPassword,
+      const email = regEmail.trim().toLowerCase();
+      const { error } = await authClient.signUp.email({
+        email,
+        name: regName.trim(),
+        password: regPassword,
       });
-      if (error) {
-        setErrorMessage(getErrorMessage(error));
-        return;
+      if (error) throw new Error(getErrorMessage(error));
+      accountCreated = true;
+      setRegistrationCreated(true);
+
+      if (emailRecoveryEnabled) {
+        try {
+          const { error: verificationError } = await authClient.sendVerificationEmail({
+            email,
+            callbackURL: `${window.location.origin}/dashboard/settings`,
+          });
+          if (verificationError) throw new Error(getErrorMessage(verificationError));
+        } catch {
+          setRegistrationNotice(
+            'Akun dibuat, tetapi tautan verifikasi email belum terkirim. Anda tetap bisa lanjut setelah nomor WhatsApp diverifikasi.',
+          );
+        }
+      } else {
+        setRegistrationNotice(
+          'Email belum dapat diverifikasi. Setelah WhatsApp diverifikasi, akun tetap bisa digunakan untuk transaksi.',
+        );
       }
-      setResetMode(false);
-      setResetOtpSent(false);
-      setLoginPassword('');
-      setResetCode('');
-      setResetPassword('');
+
+      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone));
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : 'Tidak dapat mengatur kata sandi.',
+        accountCreated
+          ? 'Akun sudah dibuat, tetapi OTP WhatsApp gagal dikirim. Coba kirim ulang atau masuk dengan email dan kata sandi.'
+          : error instanceof Error
+            ? error.message
+            : 'Pendaftaran gagal. Silakan coba kembali.',
       );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleSendOtp = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const retryRegistrationOtp = async () => {
     setIsLoading(true);
     setErrorMessage('');
-    const phoneNumber = toInternationalPhoneNumber(regPhone);
-
     try {
-      const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber });
-      if (error) {
-        setErrorMessage(getErrorMessage(error));
-        return;
-      }
-
-      setVerifiedPhone(phoneNumber);
-      setOtpSent(true);
+      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone));
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'OTP WhatsApp tidak dapat dikirim.',
@@ -217,11 +264,14 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     }
   };
 
-  const finishRegistration = async () => {
-    await setNewPassword(regPassword);
-    const { error } = await authClient.updateUser({ name: regName.trim() });
-    if (error) throw new Error(getErrorMessage(error));
-    onOpenChange(false);
+  const clearRegistrationState = () => {
+    setRegistrationCreated(false);
+    setRegistrationNotice('');
+    setOtpSent(false);
+    setVerifiedPhone('');
+    setVerificationCode('');
+    setRegPassword('');
+    setConfirmRegPassword('');
   };
 
   const handleVerifyOtp = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -232,14 +282,16 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       const { error } = await authClient.phoneNumber.verify({
         phoneNumber: verifiedPhone,
         code: verificationCode.trim(),
+        updatePhoneNumber: true,
       });
       if (error) {
         setErrorMessage(getErrorMessage(error));
         return;
       }
 
-      setOtpVerified(true);
-      await finishRegistration();
+      clearRegistrationState();
+      setActiveTab('login');
+      onOpenChange(false);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Verifikasi akun gagal.',
@@ -249,25 +301,11 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     }
   };
 
-  const handleFinishRegistration = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
-    event.preventDefault();
-    setIsLoading(true);
-    setErrorMessage('');
-    try {
-      await finishRegistration();
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Tidak dapat menyelesaikan akun.',
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) setErrorMessage('');
+    if (!nextOpen) {
+      setErrorMessage('');
+      clearRegistrationState();
+    }
     onOpenChange(nextOpen);
   };
 
@@ -276,66 +314,62 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     <Dialog open={open} onOpenChange={handleOpenChange} wide>
       <DialogContent
         onClose={() => handleOpenChange(false)}
-        className="max-h-[92vh] max-w-4xl overflow-hidden border-0 bg-white p-0 shadow-2xl sm:rounded-2xl"
+        className="mx-auto max-h-[92vh] max-w-[32rem] overflow-hidden border border-border bg-card p-0 text-card-foreground shadow-2xl sm:rounded-[28px] lg:mx-0 lg:max-w-5xl"
       >
-        <div className="grid max-h-[92vh] overflow-y-auto md:grid-cols-[0.85fr_1.15fr]">
-          <aside className="relative hidden flex-col justify-between overflow-hidden bg-slate-950 p-8 text-white md:flex lg:p-10">
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-600/35 via-slate-950 to-slate-950"
-            />
-            <div aria-hidden="true" className="absolute -bottom-32 -left-24 h-80 w-80 rounded-full border border-white/10" />
-            <div aria-hidden="true" className="absolute -bottom-16 -left-6 h-56 w-56 rounded-full border border-white/10" />
-
+        <div className="grid max-h-[92vh] overflow-y-auto lg:grid-cols-[0.84fr_1.16fr]">
+          <aside className="hidden min-h-[620px] flex-col justify-between bg-fintech-dark px-8 py-9 text-white lg:flex lg:px-10 lg:py-10">
             <StoreLogo
-              imageClassName="relative z-10 max-h-12 max-w-48"
-              textClassName="relative z-10 max-w-48 truncate text-lg font-semibold text-white"
+              onDark
+              imageClassName="max-h-10 max-w-48"
+              textClassName="max-w-48 truncate text-lg font-semibold text-white"
             />
 
-            <div className="relative z-10 space-y-4">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
-                <ShieldCheck className="h-5 w-5 text-blue-200" aria-hidden="true" />
+            <div className="max-w-sm">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200">
+                <ShieldCheck className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                Belanja produk digital
               </div>
-              <p className="text-2xl font-semibold leading-tight tracking-tight lg:text-3xl">
-                {activeTab === 'register' && !otpSent
-                  ? 'Mulai langkah baru Anda.'
+              <h2 className="text-3xl font-semibold leading-tight tracking-tight lg:text-[2.1rem]">
+                {activeTab === 'register'
+                  ? registrationCreated
+                    ? 'Verifikasi nomor Anda.'
+                    : 'Semua kebutuhan digital, satu akun.'
                   : 'Senang bertemu kembali.'}
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-slate-300">
+                Akses layanan dan pantau transaksi dari satu tempat.
               </p>
-              <p className="max-w-sm text-sm leading-6 text-slate-300">
-                Belanja produk digital, bayar dengan saldo, dan pantau pesanan dalam satu akun.
-              </p>
+              <ul className="mt-7 space-y-3 border-t border-white/10 pt-5 text-sm text-slate-200">
+                <li>Pulsa dan paket data</li>
+                <li>Pembayaran tagihan</li>
+                <li>Riwayat transaksi akun Anda</li>
+              </ul>
             </div>
 
-            <div className="relative z-10 flex items-center gap-2 text-xs text-slate-300">
-              <LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />
-              Akses akun dilindungi dan hanya untuk Anda.
+            <div className="flex items-center gap-2 border-t border-white/10 pt-5 text-xs text-slate-300">
+              <LockKeyhole className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+              Verifikasi keamanan sebelum transaksi.
             </div>
           </aside>
 
-          <section className="min-w-0 p-5 sm:p-8 lg:p-9">
-            <div className="mb-6 md:hidden">
+          <section className="min-w-0 p-5 sm:p-8 lg:border-l lg:border-border lg:px-10 lg:py-9">
+            <div className="mb-7 flex items-center pr-10 lg:hidden">
               <StoreLogo
-                imageClassName="max-h-9 max-w-40"
-                textClassName="max-w-40 truncate text-base font-semibold text-slate-900"
+                imageClassName="max-h-8 max-w-36"
+                textClassName="max-w-40 truncate text-base font-semibold text-card-foreground"
               />
             </div>
 
             <DialogHeader className="mb-5 border-0 p-0">
-              <DialogTitle className="text-2xl tracking-tight">
-                {resetMode
-                  ? 'Pulihkan kata sandi'
-                  : activeTab === 'register'
-                    ? 'Buat akun baru'
-                    : 'Masuk ke akun'}
+              <DialogTitle className="text-[1.65rem] font-semibold leading-tight tracking-[-0.03em] text-card-foreground">
+                {activeTab === 'register' ? 'Buat akun baru' : 'Masuk ke akun'}
               </DialogTitle>
-              <DialogDescription className="mt-1 text-sm text-slate-600">
-                {resetMode
-                  ? 'Atur ulang akses akun menggunakan nomor WhatsApp.'
-                  : activeTab === 'register'
-                    ? 'Daftar dengan nomor WhatsApp untuk mulai menggunakan layanan.'
-                    : storeName
-                      ? `Masuk untuk melanjutkan ke ${storeName}.`
-                      : 'Masuk menggunakan nomor WhatsApp dan kata sandi Anda.'}
+              <DialogDescription className="mt-1 text-sm leading-6 text-muted-foreground">
+                {activeTab === 'register'
+                  ? 'Daftar dengan nama, email, WhatsApp, dan kata sandi.'
+                  : storeName
+                    ? `Masuk untuk melanjutkan ke ${storeName}.`
+                    : 'Masuk menggunakan Google, email, atau nomor WhatsApp.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -346,146 +380,98 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
             )}
 
             <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className="mb-5 grid h-11 w-full grid-cols-2 rounded-xl bg-slate-100 p-1">
-                <TabsTrigger value="login" className="h-9 text-sm font-semibold">Masuk</TabsTrigger>
-                <TabsTrigger value="register" className="h-9 text-sm font-semibold">Daftar</TabsTrigger>
+              <TabsList className="mb-5 grid h-12 w-full grid-cols-2 rounded-xl bg-muted p-1.5 text-muted-foreground">
+                <TabsTrigger
+                  value="login"
+                  className="h-10 text-sm font-semibold"
+                >
+                  Masuk
+                </TabsTrigger>
+                <TabsTrigger
+                  value="register"
+                  className="h-10 text-sm font-semibold"
+                >
+                  Daftar
+                </TabsTrigger>
               </TabsList>
 
+              {googleEnabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isLoading}
+                  className="h-12 w-full rounded-xl border-border bg-card font-semibold text-card-foreground shadow-none hover:bg-muted"
+                  onClick={() => void handleGoogleSignIn()}
+                >
+                  <span aria-hidden="true" className="mr-2 font-bold text-blue-700">G</span>
+                  {isLoading ? 'Menghubungkan…' : 'Lanjutkan dengan Google'}
+                </Button>
+              ) : null}
+              {providerStatusError ? (
+                <p role="status" className="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-800">{providerStatusError}</p>
+              ) : null}
+              {googleEnabled ? (
+                <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+                  <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                  atau dengan email / WhatsApp
+                  <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                </div>
+              ) : null}
+
               <TabsContent value="login">
-                {resetMode ? (
-                  <div className="space-y-4">
-                    {!resetOtpSent ? (
-                      <>
-                        <p className="text-sm text-slate-600">
-                          Kami akan mengirim kode pemulihan ke nomor WhatsApp akun Anda.
-                        </p>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="reset-phone">Nomor WhatsApp</Label>
-                          <Input
-                            id="reset-phone"
-                            type="tel"
-                            autoComplete="tel"
-                            placeholder="08xxxxxxxxxx"
-                            required
-                            value={loginPhone}
-                            onChange={(event) => setLoginPhone(event.target.value)}
-                          />
-                        </div>
-                        {errorMessage && (
-                          <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                            {errorMessage}
-                          </p>
-                        )}
-                        <Button
-                          type="button"
-                          disabled={isLoading || !loginPhone}
-                          className="h-11 w-full rounded-xl"
-                          onClick={() => void handleRequestPasswordReset()}
-                        >
-                          {isLoading ? 'Mengirim kode…' : 'Kirim kode reset'}
-                        </Button>
-                      </>
-                    ) : (
-                      <form onSubmit={handlePasswordReset} className="space-y-4">
-                        <div className="space-y-1.5">
-                          <Label htmlFor="reset-code">Kode reset</Label>
-                          <Input
-                            id="reset-code"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            pattern="[0-9]{6}"
-                            maxLength={6}
-                            required
-                            value={resetCode}
-                            onChange={(event) =>
-                              setResetCode(event.target.value.replace(/\D/g, ''))
-                            }
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="reset-password">Kata sandi baru</Label>
-                          <PasswordInput
-                            id="reset-password"
-                            autoComplete="new-password"
-                            minLength={8}
-                            required
-                            value={resetPassword}
-                            onChange={(event) => setResetPassword(event.target.value)}
-                          />
-                        </div>
-                        {errorMessage && (
-                          <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                            {errorMessage}
-                          </p>
-                        )}
-                        <Button type="submit" disabled={isLoading} className="h-11 w-full rounded-xl">
-                          {isLoading ? 'Menyimpan…' : 'Atur kata sandi baru'}
-                        </Button>
-                      </form>
-                    )}
-                    <button
-                      type="button"
-                      className="w-full text-sm font-medium text-slate-600 hover:text-slate-900"
-                      onClick={() => {
-                        setResetMode(false);
-                        setResetOtpSent(false);
-                        setErrorMessage('');
-                      }}
-                    >
-                      Kembali ke halaman masuk
-                    </button>
+                <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-identifier">Email atau nomor WhatsApp</Label>
+                    <Input
+                      id="login-identifier"
+                      type="text"
+                      autoComplete="username"
+                      placeholder="nama@email.com atau 08xxxxxxxxxx"
+                      required
+                      value={loginIdentifier}
+                      onChange={(event) => setLoginIdentifier(event.target.value)}
+                      className={authInputClassName}
+                    />
                   </div>
-                ) : (
-                  <form onSubmit={handleLoginSubmit} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="login-phone">Nomor WhatsApp</Label>
-                      <Input
-                        id="login-phone"
-                        type="tel"
-                        autoComplete="tel"
-                        placeholder="08xxxxxxxxxx"
-                        required
-                        value={loginPhone}
-                        onChange={(event) => setLoginPhone(event.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="login-password">Kata sandi</Label>
-                      <PasswordInput
-                        id="login-password"
-                        autoComplete="current-password"
-                        required
-                        value={loginPassword}
-                        onChange={(event) => setLoginPassword(event.target.value)}
-                      />
-                    </div>
-                    {errorMessage && (
-                      <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                        {errorMessage}
-                      </p>
-                    )}
-                    <Button type="submit" disabled={isLoading} className="h-11 w-full rounded-xl">
-                      {isLoading ? 'Memverifikasi…' : 'Masuk'}
-                    </Button>
-                    <button
-                      type="button"
-                      className="w-full text-sm font-medium text-slate-600 hover:text-slate-900"
-                      onClick={() => {
-                        setResetMode(true);
-                        setErrorMessage('');
-                      }}
-                    >
-                      Lupa kata sandi?
-                    </button>
-                  </form>
-                )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-password">Kata sandi</Label>
+                    <PasswordInput
+                      id="login-password"
+                      autoComplete="current-password"
+                      required
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      className={authInputClassName}
+                    />
+                  </div>
+                  {errorMessage && (
+                    <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      {errorMessage}
+                    </p>
+                  )}
+                  <Button
+                    type="submit"
+                    variant="emerald"
+                    disabled={isLoading}
+                    className="h-11 w-full rounded-xl font-semibold"
+                  >
+                    {isLoading ? 'Memverifikasi…' : 'Masuk'}
+                  </Button>
+                  <Link
+                    href={loginIdentifier.includes('@') ? '/lupa-sandi?method=email' : '/lupa-sandi?method=whatsapp'}
+                    onClick={() => onOpenChange(false)}
+                    className="block text-center text-sm font-medium text-emerald-700 underline underline-offset-4 hover:text-emerald-800"
+                  >
+                    Lupa kata sandi?
+                  </Link>
+                </form>
               </TabsContent>
 
               <TabsContent value="register">
-                {!otpSent ? (
-                  <form onSubmit={handleSendOtp} className="space-y-4">
+                {!registrationCreated ? (
+                  <form onSubmit={handleRegister} className="space-y-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="reg-name">Nama lengkap</Label>
+                      <Label htmlFor="reg-name">Nama</Label>
                       <Input
                         id="reg-name"
                         autoComplete="name"
@@ -493,10 +479,23 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         maxLength={100}
                         value={regName}
                         onChange={(event) => setRegName(event.target.value)}
+                        className={authInputClassName}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="reg-phone">Nomor WhatsApp</Label>
+                      <Label htmlFor="reg-email">Email</Label>
+                      <Input
+                        id="reg-email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={regEmail}
+                        onChange={(event) => setRegEmail(event.target.value)}
+                        className={authInputClassName}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-phone">WhatsApp</Label>
                       <Input
                         id="reg-phone"
                         type="tel"
@@ -505,10 +504,8 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         required
                         value={regPhone}
                         onChange={(event) => setRegPhone(event.target.value)}
+                        className={authInputClassName}
                       />
-                      <p className="text-xs text-slate-500">
-                        Kami akan mengirim kode verifikasi ke nomor ini.
-                      </p>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-password">Kata sandi</Label>
@@ -519,39 +516,62 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         required
                         value={regPassword}
                         onChange={(event) => setRegPassword(event.target.value)}
+                        className={authInputClassName}
                       />
-                      <p className="text-xs text-slate-500">Minimal 8 karakter.</p>
                     </div>
-                    <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500">
-                      Akun baru terdaftar sebagai pelanggan. Akses member ditetapkan setelah persetujuan admin.
-                    </p>
-                    {errorMessage && (
-                      <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                        {errorMessage}
-                      </p>
-                    )}
-                    <Button type="submit" disabled={isLoading} className="h-11 w-full rounded-xl">
-                      {isLoading ? 'Mengirim kode…' : 'Kirim kode verifikasi'}
-                    </Button>
-                  </form>
-                ) : otpVerified ? (
-                  <form onSubmit={handleFinishRegistration} className="space-y-4">
-                    <p className="text-sm text-slate-600">
-                      Nomor WhatsApp berhasil diverifikasi. Selesaikan pembuatan akun untuk mulai menggunakan {storeName || 'layanan ini'}.
-                    </p>
-                    {errorMessage && (
-                      <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                        {errorMessage}
-                      </p>
-                    )}
-                    <Button type="submit" disabled={isLoading} className="h-11 w-full rounded-xl">
-                      {isLoading ? 'Menyimpan akun…' : 'Selesaikan pembuatan akun'}
-                    </Button>
-                  </form>
-                ) : (
-                  <form onSubmit={handleVerifyOtp} className="space-y-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="verification-code">Kode verifikasi</Label>
+                      <Label htmlFor="reg-password-confirm">Konfirmasi kata sandi</Label>
+                      <PasswordInput
+                        id="reg-password-confirm"
+                        autoComplete="new-password"
+                        minLength={8}
+                        required
+                        value={confirmRegPassword}
+                        onChange={(event) => setConfirmRegPassword(event.target.value)}
+                        className={authInputClassName}
+                      />
+                    </div>
+                    <p className="rounded-xl border border-border bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                      Nomor WhatsApp perlu diverifikasi sebelum transaksi. Akses member ditetapkan setelah persetujuan admin.
+                    </p>
+                    {errorMessage && (
+                      <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {errorMessage}
+                      </p>
+                    )}
+                    <Button
+                      type="submit"
+                      variant="emerald"
+                      disabled={isLoading}
+                      className="h-11 w-full rounded-xl font-semibold"
+                    >
+                      {isLoading ? 'Membuat akun…' : 'Daftar'}
+                    </Button>
+                  </form>
+                ) : otpSent ? (
+                  <form onSubmit={handleVerifyOtp} className="space-y-4">
+                    {registrationNotice && (
+                      <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        {registrationNotice}
+                      </p>
+                    )}
+                    <p className="text-sm text-muted-foreground">
+                      Masukkan kode 6 digit yang dikirim ke {verifiedPhone}.
+                    </p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-phone-verify">Nomor WhatsApp</Label>
+                      <Input
+                        id="reg-phone-verify"
+                        type="tel"
+                        autoComplete="tel"
+                        required
+                        value={regPhone}
+                        onChange={(event) => setRegPhone(event.target.value)}
+                        className={authInputClassName}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="verification-code">Kode verifikasi WhatsApp</Label>
                       <Input
                         id="verification-code"
                         inputMode="numeric"
@@ -563,32 +583,79 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         onChange={(event) =>
                           setVerificationCode(event.target.value.replace(/\D/g, ''))
                         }
+                        className={authInputClassName}
                       />
-                      <p className="text-xs text-slate-500">
-                        Masukkan kode 6 digit yang dikirim ke {verifiedPhone}.
-                      </p>
                     </div>
                     {errorMessage && (
-                      <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                         {errorMessage}
                       </p>
                     )}
-                    <Button type="submit" disabled={isLoading} className="h-11 w-full rounded-xl">
-                      {isLoading ? 'Memverifikasi…' : 'Verifikasi & buat akun'}
+                    <Button
+                      type="submit"
+                      variant="emerald"
+                      disabled={isLoading}
+                      className="h-11 w-full rounded-xl font-semibold"
+                    >
+                      {isLoading ? 'Memverifikasi…' : 'Verifikasi WhatsApp'}
                     </Button>
                     <button
                       type="button"
-                      className="w-full text-sm font-medium text-slate-600 hover:text-slate-900"
-                      onClick={() => {
-                        setOtpSent(false);
-                        setOtpVerified(false);
-                        setVerificationCode('');
-                        setErrorMessage('');
-                      }}
+                      disabled={isLoading}
+                      className="w-full text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                      onClick={() => void retryRegistrationOtp()}
                     >
-                      Ganti nomor WhatsApp
+                      Kirim ulang kode
                     </button>
                   </form>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                      Akun email sudah dibuat. Kirim ulang kode WhatsApp untuk menyelesaikan verifikasi, atau masuk dengan email dan kata sandi lalu tambahkan WhatsApp di Pengaturan.
+                    </p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="reg-phone-retry">Nomor WhatsApp</Label>
+                      <Input
+                        id="reg-phone-retry"
+                        type="tel"
+                        autoComplete="tel"
+                        required
+                        value={regPhone}
+                        onChange={(event) => setRegPhone(event.target.value)}
+                        className={authInputClassName}
+                      />
+                    </div>
+                    {registrationNotice && (
+                      <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        {registrationNotice}
+                      </p>
+                    )}
+                    {errorMessage && (
+                      <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {errorMessage}
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      variant="emerald"
+                      disabled={isLoading}
+                      className="h-11 w-full rounded-xl font-semibold"
+                      onClick={() => void retryRegistrationOtp()}
+                    >
+                      {isLoading ? 'Mengirim kode…' : 'Kirim kode WhatsApp'}
+                    </Button>
+                    <button
+                      type="button"
+                      className="w-full text-sm font-medium text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        setLoginIdentifier(regEmail);
+                        setLoginPassword(regPassword);
+                        setActiveTab('login');
+                      }}
+                    >
+                      Masuk dengan email
+                    </button>
+                  </div>
                 )}
               </TabsContent>
             </Tabs>

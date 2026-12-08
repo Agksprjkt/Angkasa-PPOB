@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStoreSettings } from '@/lib/server/store-settings';
+import { getImageMimeType } from '@/lib/server/uploaded-image';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,7 @@ export async function GET() {
     const iconUrl = iconFile
       ? `/api/store-assets/${encodeURIComponent(iconFile)}`
       : null;
+    const iconMimeType = iconFile ? getImageMimeType(iconFile) : 'image/png';
 
     return NextResponse.json({
       name,
@@ -29,8 +31,8 @@ export async function GET() {
       orientation: 'portrait-primary',
       icons: iconUrl
         ? [
-            { src: iconUrl, sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: iconUrl, sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: iconUrl, sizes: '192x192', type: iconMimeType, purpose: 'any' },
+            { src: iconUrl, sizes: '512x512', type: iconMimeType, purpose: 'any' },
           ]
         : [
             { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },

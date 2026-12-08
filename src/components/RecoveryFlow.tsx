@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, KeyRound, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, KeyRound, LockKeyhole, Mail } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,9 +20,14 @@ const errorMessages: Record<string, string> = {
   RATE_LIMITED: 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.',
   WHATSAPP_UNAVAILABLE: 'Kode gagal dikirim lewat WhatsApp. Coba lagi nanti.',
   RECOVERY_GRANT_INVALID: 'Sesi reset sudah berakhir. Mulai ulang dari awal.',
+  EMAIL_DELIVERY_NOT_CONFIGURED: 'Pemulihan email belum dikonfigurasi. Hubungi admin atau gunakan WhatsApp.',
+  INVALID_TOKEN: 'Tautan reset tidak valid atau sudah kedaluwarsa. Minta tautan baru.',
 };
 
 function messageFor(code?: string) {
+  if (code?.startsWith('RESEND_EMAIL_SEND_FAILED_')) {
+    return 'Email gagal dikirim. Coba lagi nanti atau gunakan pemulihan lewat WhatsApp.';
+  }
   return code ? errorMessages[code] ?? code : 'Permintaan gagal. Coba lagi.';
 }
 
@@ -31,6 +36,9 @@ export function RecoveryFlow({ purpose }: { purpose: RecoveryPurpose }) {
   const isPassword = purpose === 'password';
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [email, setEmail] = useState('');
+  const [method, setMethod] = useState<'whatsapp' | 'email'>('whatsapp');
+  const [emailRequested, setEmailRequested] = useState(false);
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -91,6 +99,26 @@ export function RecoveryFlow({ purpose }: { purpose: RecoveryPurpose }) {
     }
   };
 
+  const requestEmailReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    setIsBusy(true);
+    try {
+      const { error: requestError } = await authClient.requestPasswordReset({
+        email: email.trim().toLowerCase(),
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (requestError) throw new Error(requestError.message ?? 'EMAIL_RESET_FAILED');
+      setEmailRequested(true);
+      setMessage('Jika email terdaftar, tautan reset kata sandi akan segera dikirim.');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? messageFor(requestError.message) : messageFor());
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 px-5 py-10">
       <Link
@@ -110,30 +138,77 @@ export function RecoveryFlow({ purpose }: { purpose: RecoveryPurpose }) {
             {isPassword ? 'Lupa kata sandi' : 'Lupa PIN transaksi'}
           </h1>
           <p className="text-xs text-slate-500">
-            Kode verifikasi dikirim ke WhatsApp yang terdaftar di akun Anda.
+            {method === 'email'
+              ? 'Tautan reset akan dikirim ke email akun yang sudah terverifikasi.'
+              : 'Kode verifikasi dikirim ke WhatsApp yang terdaftar di akun Anda.'}
           </p>
         </div>
       </div>
 
-      <form onSubmit={requestOtp} className="space-y-4">
-        <label className="block space-y-1.5 text-sm font-medium text-slate-700">
-          Nomor WhatsApp
-          <Input
-            type="tel"
-            autoComplete="tel"
-            value={phoneNumber}
-            onChange={(event) => setPhoneNumber(event.target.value)}
-            placeholder="08xxxxxxxxxx"
-            required
-            disabled={isBusy || step === 'otp'}
-          />
-        </label>
-        <Button type="submit" className="w-full" disabled={isBusy || step === 'otp'}>
-          {isBusy && step === 'phone' ? 'Mengirim…' : 'Kirim kode verifikasi'}
-        </Button>
-      </form>
+      {isPassword ? (
+        <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1">
+          {(['whatsapp', 'email'] as const).map((nextMethod) => (
+            <button
+              key={nextMethod}
+              type="button"
+              aria-pressed={method === nextMethod}
+              onClick={() => {
+                setMethod(nextMethod);
+                setError('');
+                setMessage('');
+                setEmailRequested(false);
+              }}
+              className={`min-h-9 rounded-md text-xs font-semibold ${
+                method === nextMethod ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              {nextMethod === 'whatsapp' ? 'WhatsApp' : 'Email'}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-      {step === 'otp' && (
+      {method === 'email' && isPassword ? (
+        emailRequested ? null : (
+          <form onSubmit={requestEmailReset} className="space-y-4">
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+              Email akun
+              <Input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="nama@email.com"
+                required
+                disabled={isBusy}
+              />
+            </label>
+            <Button type="submit" className="w-full" disabled={isBusy}>
+              {isBusy ? 'Mengirim…' : 'Kirim tautan reset'}
+            </Button>
+          </form>
+        )
+      ) : (
+        <form onSubmit={requestOtp} className="space-y-4">
+          <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+            Nomor WhatsApp
+            <Input
+              type="tel"
+              autoComplete="tel"
+              value={phoneNumber}
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              placeholder="08xxxxxxxxxx"
+              required
+              disabled={isBusy || step === 'otp'}
+            />
+          </label>
+          <Button type="submit" className="w-full" disabled={isBusy || step === 'otp'}>
+            {isBusy && step === 'phone' ? 'Mengirim…' : 'Kirim kode verifikasi'}
+          </Button>
+        </form>
+      )}
+
+      {method === 'whatsapp' && step === 'otp' && (
         <form onSubmit={verifyOtp} className="space-y-4">
           <label className="block space-y-1.5 text-sm font-medium text-slate-700">
             Kode verifikasi WhatsApp
@@ -180,6 +255,101 @@ export function RecoveryFlow({ purpose }: { purpose: RecoveryPurpose }) {
       )}
 
       {isBusy && <LoadingOverlay message={step === 'phone' ? 'Mengirim kode…' : 'Memeriksa kode…'} />}
+    </main>
+  );
+}
+
+export function EmailPasswordResetForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = searchParams.get('token');
+  const tokenError = searchParams.get('error');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [error, setError] = useState(
+    tokenError ? messageFor(tokenError) : '',
+  );
+  const [isBusy, setIsBusy] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    if (!token) {
+      setError(messageFor('INVALID_TOKEN'));
+      return;
+    }
+    if (password.length < 8) {
+      setError('Kata sandi minimal 8 karakter.');
+      return;
+    }
+    if (password !== confirmation) {
+      setError('Konfirmasi kata sandi tidak cocok.');
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const { error: resetError } = await authClient.resetPassword({
+        newPassword: password,
+        token,
+      });
+      if (resetError) throw new Error(resetError.message ?? 'INVALID_TOKEN');
+      router.replace('/');
+    } catch (resetError) {
+      setError(resetError instanceof Error ? messageFor(resetError.message) : messageFor());
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-6 px-5 py-10">
+      <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-sky-700">
+        <ArrowLeft className="h-4 w-4" />
+        Kembali ke toko
+      </Link>
+      <div className="flex items-center gap-3">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+          <Mail className="h-5 w-5" />
+        </span>
+        <div>
+          <h1 className="text-lg font-bold text-slate-900">Atur ulang kata sandi</h1>
+          <p className="text-xs text-slate-500">Tautan reset dikirim ke email akun Anda.</p>
+        </div>
+      </div>
+      <form onSubmit={submit} className="space-y-4">
+        <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+          Kata sandi baru
+          <PasswordInput
+            autoComplete="new-password"
+            minLength={8}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            disabled={isBusy}
+          />
+        </label>
+        <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+          Konfirmasi kata sandi baru
+          <PasswordInput
+            autoComplete="new-password"
+            minLength={8}
+            value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)}
+            required
+            disabled={isBusy}
+          />
+        </label>
+        <Button type="submit" className="w-full" disabled={isBusy || !token}>
+          {isBusy ? 'Menyimpan…' : 'Simpan kata sandi'}
+        </Button>
+      </form>
+      {error ? (
+        <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error}
+        </p>
+      ) : null}
+      {isBusy ? <LoadingOverlay message="Menyimpan…" /> : null}
     </main>
   );
 }

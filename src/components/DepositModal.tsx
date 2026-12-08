@@ -39,8 +39,8 @@ type DepositItem = {
 };
 
 function requestError(code: string) {
-  if (code === 'PHONE_VERIFICATION_REQUIRED') {
-    return 'Verifikasi nomor HP melalui OTP sebelum mengajukan deposit.';
+  if (code === 'ACCOUNT_VERIFICATION_REQUIRED') {
+    return 'Verifikasi email atau nomor WhatsApp sebelum mengajukan deposit.';
   }
   if (code === 'PAYMENT_METHOD_UNAVAILABLE') return 'Metode pembayaran ini sudah tidak aktif.';
   if (code === 'NO_UNIQUE_PAYMENT_AMOUNT_AVAILABLE') return 'Semua kode pembayaran untuk metode ini sedang digunakan. Coba lagi.';
@@ -192,7 +192,7 @@ export default function DepositModal({ open, onOpenChange }: {
         if (active) setError(cause instanceof Error ? cause.message : 'Status deposit gagal diperiksa.');
       }
     };
-    const intervalId = window.setInterval(() => void refresh(), 5_000);
+    const intervalId = window.setInterval(() => void refresh(), 60_000);
     void refresh();
     return () => {
       active = false;

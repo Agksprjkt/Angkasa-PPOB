@@ -4,6 +4,7 @@ import { cache } from 'react';
 import './globals.css';
 import { PPOBProvider } from '@/context/PPOBContext';
 import ToastContainer from '@/components/ToastContainer';
+import AccountSecurityReminder from '@/components/AccountSecurityReminder';
 import CookieConsent from '@/components/CookieConsent';
 import ChatSupportButton from '@/components/ChatSupportButton';
 import { getStoreSettings, getStoreSocialLinks } from '@/lib/server/store-settings';
@@ -160,6 +161,7 @@ export default async function RootLayout({
           businessAddress: settings.businessAddress,
         }}>
           {children}
+          <AccountSecurityReminder />
           <ToastContainer />
           <CookieConsent />
           <ChatSupportButton />

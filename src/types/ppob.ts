@@ -129,7 +129,9 @@ export interface UserAccount {
   id: string;
   name: string;
   email: string;
+  emailVerified?: boolean;
   phone: string;
+  phoneNumberVerified?: boolean;
   password?: string;
   role: UserRole;
   balance: number;

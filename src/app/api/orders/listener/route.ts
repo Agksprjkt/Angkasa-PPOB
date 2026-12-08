@@ -27,6 +27,7 @@ import {
   reserveFlashSaleCapacity,
 } from '@/lib/server/flash-sales';
 import { clientAddress, consumeRateLimit } from '@/lib/server/rate-limit';
+import { readRedisJson, writeRedisJson } from '@/lib/server/redis';
 import { claimVoucherSlot, previewVoucherForOrder } from '@/lib/server/vouchers';
 
 export const runtime = 'nodejs';
@@ -38,6 +39,22 @@ const headers = { 'Cache-Control': 'private, no-store' };
 const orderCreateRateLimit = 10;
 const orderCreateRateWindowMs = 10 * 60_000;
 const uniqueCodeAttempts = 5;
+const listenerAccountsCacheTtlSeconds = 60;
+const listenerAccountsFailureCacheTtlMs = 10_000;
+
+type ListenerAccounts = Awaited<ReturnType<typeof listListenerAccounts>>;
+type ListenerAccountsCacheEntry = {
+  key: string;
+  accounts: ListenerAccounts;
+  expiresAt: number;
+};
+type ListenerAccountsRequest = {
+  key: string;
+  promise: Promise<ListenerAccounts> | null;
+};
+
+let listenerAccountsCache: ListenerAccountsCacheEntry | null = null;
+let listenerAccountsRequest: ListenerAccountsRequest | null = null;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -45,6 +62,70 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function hash(value: string) {
   return createHash('sha256').update(value).digest('hex');
+}
+
+async function getCachedListenerAccounts(config: ListenerConfig): Promise<ListenerAccounts> {
+  const cacheKey = `ppob:orders:listener-accounts:${hash(
+    `${config.environment}:${config.origin}:${config.apiKey}`,
+  )}`;
+  const now = Date.now();
+  if (listenerAccountsCache?.key === cacheKey && listenerAccountsCache.expiresAt > now) {
+    return listenerAccountsCache.accounts;
+  }
+  if (listenerAccountsRequest?.key === cacheKey && listenerAccountsRequest.promise) {
+    return listenerAccountsRequest.promise;
+  }
+
+  const requestState: ListenerAccountsRequest = { key: cacheKey, promise: null };
+  const pending = (async () => {
+    let redisAccounts: ListenerAccounts | null = null;
+    try {
+      redisAccounts = await readRedisJson<ListenerAccounts>(cacheKey);
+    } catch (error) {
+      console.error(
+        '[LISTENER_ACCOUNT_CACHE_READ_FAILED]',
+        error instanceof Error ? error.message : 'Unknown Redis error',
+      );
+    }
+    if (Array.isArray(redisAccounts)) {
+      listenerAccountsCache = {
+        key: cacheKey,
+        accounts: redisAccounts,
+        expiresAt: Date.now() + listenerAccountsCacheTtlSeconds * 1_000,
+      };
+      return redisAccounts;
+    }
+
+    try {
+      const accounts = await listListenerAccounts(config);
+      listenerAccountsCache = {
+        key: cacheKey,
+        accounts,
+        expiresAt: Date.now() + listenerAccountsCacheTtlSeconds * 1_000,
+      };
+      try {
+        await writeRedisJson(cacheKey, accounts, listenerAccountsCacheTtlSeconds);
+      } catch (error) {
+        console.error(
+          '[LISTENER_ACCOUNT_CACHE_WRITE_FAILED]',
+          error instanceof Error ? error.message : 'Unknown Redis error',
+        );
+      }
+      return accounts;
+    } catch (error) {
+      listenerAccountsCache = {
+        key: cacheKey,
+        accounts: [],
+        expiresAt: Date.now() + listenerAccountsFailureCacheTtlMs,
+      };
+      throw error;
+    }
+  })().finally(() => {
+    if (listenerAccountsRequest === requestState) listenerAccountsRequest = null;
+  });
+  requestState.promise = pending;
+  listenerAccountsRequest = requestState;
+  return pending;
 }
 
 function presentInvoice(invoice: typeof invoices.$inferSelect) {
@@ -131,7 +212,15 @@ async function attachListenerPayment(
   return current;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  if (await consumeRateLimit(
+    `ppob:rate:listener-options:ip:${clientAddress(request)}`,
+    60,
+    60_000,
+  ) === false) {
+    return NextResponse.json({ error: 'RATE_LIMITED' }, { status: 429, headers });
+  }
+
   try {
     const [gatewayActive, config] = await Promise.all([
       getActivePaymentGateway().then((gateway) => gateway === 'listener').catch(() => false),
@@ -141,7 +230,7 @@ export async function GET() {
       return NextResponse.json(unavailableListenerOrderOptions, { headers });
     }
     const usable = config.enabled && config.origin && config.apiKey ? config : null;
-    const accounts = usable ? await listListenerAccounts(usable).catch(() => []) : [];
+    const accounts = usable ? await getCachedListenerAccounts(usable).catch(() => []) : [];
     return NextResponse.json(
       buildListenerOrderOptions({ gatewayActive, config: usable, accounts }),
       { headers },

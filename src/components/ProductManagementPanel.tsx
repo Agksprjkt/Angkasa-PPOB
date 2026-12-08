@@ -2,6 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Product, ProductCategory } from '@/types/ppob';
+import {
+  compressImageForUpload,
+  formatImageSize,
+  imageCompressionProfiles,
+} from '@/lib/client-image-compression';
 import { vendorLabelOf } from '@/lib/vendor-registry';
 import { resolveStoredVariant } from '@/lib/product-variant';
 import {
@@ -384,11 +389,20 @@ function ProviderDetailPanel({
     if (!file) return;
     setIsUploading(kind);
     try {
+      const profile = kind === 'icon'
+        ? imageCompressionProfiles.providerIcon
+        : imageCompressionProfiles.providerCover;
+      const compression = await compressImageForUpload(file, profile);
+      if (compression.file.size > profile.maxBytes) {
+        throw new Error(
+          `Gambar masih terlalu besar setelah optimasi. Maksimum ${formatImageSize(profile.maxBytes)}.`,
+        );
+      }
       const form = new FormData();
       form.set('category', group.category);
       form.set('operator', selectedSourceOperator);
       form.set('kind', kind);
-      form.set('file', file);
+      form.set('file', compression.file);
       const response = await fetch('/api/admin/product-providers/assets', {
         method: 'POST',
         body: form,
@@ -410,11 +424,16 @@ function ProviderDetailPanel({
           'warning',
         );
       }
+      const compressionNote = compression.status === 'compressed'
+        ? ` Ukuran ${formatImageSize(compression.originalBytes)} menjadi ${formatImageSize(compression.uploadedBytes)}.`
+        : compression.status === 'fallback'
+          ? ' File asli dipertahankan karena browser tidak dapat mengoptimalkannya.'
+          : '';
       addToast(
         'Gambar diunggah',
-        kind === 'icon'
+        `${kind === 'icon'
           ? 'Ikon provider diperbarui untuk semua produknya.'
-          : 'Cover provider berhasil diperbarui.',
+          : 'Cover provider berhasil diperbarui.'}${compressionNote}`,
         'success',
       );
     } catch (error) {
@@ -1620,11 +1639,20 @@ export default function ProductManagementPanel({
 
     setIsUploadingGroupIcon(true);
     try {
+      const compression = await compressImageForUpload(
+        file,
+        imageCompressionProfiles.providerIcon,
+      );
+      if (compression.file.size > imageCompressionProfiles.providerIcon.maxBytes) {
+        throw new Error(
+          `Gambar masih terlalu besar setelah optimasi. Maksimum ${formatImageSize(imageCompressionProfiles.providerIcon.maxBytes)}.`,
+        );
+      }
       const form = new FormData();
       form.set('category', groupIconTarget.category);
       form.set('operators', JSON.stringify(operators));
       form.set('kind', 'icon');
-      form.set('file', file);
+      form.set('file', compression.file);
       const response = await fetch('/api/admin/product-providers/assets', {
         method: 'POST',
         body: form,
@@ -1645,7 +1673,11 @@ export default function ProductManagementPanel({
       }
       addToast(
         'Ikon provider diperbarui',
-        `Ikon diterapkan ke ${operators.length} sumber produk di etalase.`,
+        `Ikon diterapkan ke ${operators.length} sumber produk di etalase.${compression.status === 'compressed'
+          ? ` Ukuran ${formatImageSize(compression.originalBytes)} menjadi ${formatImageSize(compression.uploadedBytes)}.`
+          : compression.status === 'fallback'
+            ? ' File asli dipertahankan karena browser tidak dapat mengoptimalkannya.'
+            : ''}`,
         'success',
       );
     } catch (error) {
@@ -2151,7 +2183,7 @@ export default function ProductManagementPanel({
               disabled={isUploadingGroupIcon}
               onClick={() => groupIconFileInput.current?.click()}
             >
-              {isUploadingGroupIcon ? 'Mengunggah…' : 'Ya, pilih ikon'}
+              {isUploadingGroupIcon ? 'Mengoptimalkan & mengunggah…' : 'Ya, pilih ikon'}
             </Button>
             <Button
               type="button"

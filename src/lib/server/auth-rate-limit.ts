@@ -20,6 +20,8 @@ export const authLimitRules: Array<{ path: string; rule: AuthLimitRule }> = [
   // Password guessing is the expensive attack: ten tries per five minutes per IP.
   { path: '/sign-in/phone-number', rule: { max: 10, windowMs: 5 * minute } },
   { path: '/sign-in/email', rule: { max: 10, windowMs: 5 * minute } },
+  { path: '/sign-in/social', rule: { max: 10, windowMs: 5 * minute } },
+  { path: '/link-social', rule: { max: 5, windowMs: 10 * minute } },
   { path: '/sign-up/email', rule: { max: 5, windowMs: 5 * minute } },
   { path: '/sign-up/phone-number', rule: { max: 5, windowMs: 5 * minute } },
   // Every OTP costs money and can spam a real phone, so it is the tightest rule.

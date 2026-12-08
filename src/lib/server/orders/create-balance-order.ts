@@ -677,8 +677,27 @@ export async function createBalanceOrder(
       reconciliation: createdTransaction.vendorResponse?.reconciliation,
     };
 
+    let appliedProviderStatus = false;
     if (status === 'failed') {
-      createdTransaction = await getDatabase().transaction(async (tx) => {
+      const settlement = await getDatabase().transaction(async (tx) => {
+        const [updated] = await tx
+          .update(transactions)
+          .set({ status: 'failed', vendorResponse, updatedAt: new Date() })
+          .where(and(
+            eq(transactions.id, createdTransaction!.id),
+            eq(transactions.status, 'pending'),
+          ))
+          .returning();
+        if (!updated) {
+          const [current] = await tx
+            .select()
+            .from(transactions)
+            .where(eq(transactions.id, createdTransaction!.id))
+            .limit(1);
+          if (!current) throw new Error('Order transaction no longer exists');
+          return { transaction: current, applied: false };
+        }
+
         const refundKey = `refund:${referenceId}`;
         const existingRefund = await tx
           .select({ id: balanceLedger.id })
@@ -696,13 +715,6 @@ export async function createBalanceOrder(
           });
           if ('error' in walletResult) throw new Error(walletResult.error);
         }
-        const updated = await tx
-          .update(transactions)
-          .set({ status: 'failed', vendorResponse, updatedAt: new Date() })
-          .where(eq(transactions.id, createdTransaction!.id))
-          .returning()
-          .then((rows) => rows[0]);
-        if (!updated) throw new Error('Failed to update order status');
         await settleFlashSaleReservation(
           tx,
           { transactionId: updated.id },
@@ -710,10 +722,12 @@ export async function createBalanceOrder(
           new Date(),
         );
         await settleVoucherForTransaction(tx, updated.id, 'released', new Date());
-        return updated;
+        return { transaction: updated, applied: true };
       });
+      createdTransaction = settlement.transaction;
+      appliedProviderStatus = settlement.applied;
     } else {
-      createdTransaction = await getDatabase().transaction(async (tx) => {
+      const settlement = await getDatabase().transaction(async (tx) => {
         const updated = await tx
           .update(transactions)
           .set({
@@ -722,10 +736,22 @@ export async function createBalanceOrder(
             vendorResponse,
             updatedAt: new Date(),
           })
-          .where(eq(transactions.id, createdTransaction!.id))
+          .where(and(
+            eq(transactions.id, createdTransaction!.id),
+            eq(transactions.status, 'pending'),
+          ))
           .returning()
           .then((rows) => rows[0]);
-        if (updated && status === 'success') {
+        if (!updated) {
+          const [current] = await tx
+            .select()
+            .from(transactions)
+            .where(eq(transactions.id, createdTransaction!.id))
+            .limit(1);
+          if (!current) throw new Error('Order transaction no longer exists');
+          return { transaction: current, applied: false };
+        }
+        if (status === 'success') {
           await settleFlashSaleReservation(
             tx,
             { transactionId: updated.id },
@@ -734,16 +760,18 @@ export async function createBalanceOrder(
           );
           await settleVoucherForTransaction(tx, updated.id, 'consumed', new Date());
         }
-        return updated;
+        return { transaction: updated, applied: true };
       });
+      createdTransaction = settlement.transaction;
+      appliedProviderStatus = settlement.applied;
     }
 
     const balance = await getDatabaseBalance(input.user.id);
     // A definitive failure is the health signal; pending stays neutral because
     // the provider has not decided yet.
-    if (status === 'success') {
+    if (appliedProviderStatus && status === 'success') {
       await recordProductOutcome(product.id, { ok: true }).catch(() => undefined);
-    } else if (status === 'failed') {
+    } else if (appliedProviderStatus && status === 'failed') {
       await recordProductOutcome(product.id, {
         ok: false,
         rc: vendorCode,
@@ -751,7 +779,11 @@ export async function createBalanceOrder(
       }).catch(() => undefined);
     }
     return {
-      status: status === 'pending' ? 202 : status === 'failed' ? 502 : 200,
+      status: createdTransaction.status === 'pending'
+        ? 202
+        : createdTransaction.status === 'failed'
+          ? 502
+          : 200,
       body: { transaction: createdTransaction, balance },
     };
   } catch (error) {

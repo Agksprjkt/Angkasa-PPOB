@@ -5,6 +5,7 @@ import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { deposits, paymentMethods, users } from '@/lib/server/db/schema';
 import { parseDepositAmount } from '@/lib/deposit-validation';
+import { hasVerifiedAccountContact } from '@/lib/account-verification';
 
 export const runtime = 'nodejs';
 
@@ -60,13 +61,16 @@ export async function POST(request: NextRequest) {
   }
 
   const owner = await getDatabase()
-    .select({ phoneNumberVerified: users.phoneNumberVerified })
+    .select({
+      emailVerified: users.emailVerified,
+      phoneNumberVerified: users.phoneNumberVerified,
+    })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1)
     .then((rows) => rows[0]);
-  if (!owner?.phoneNumberVerified) {
-    return NextResponse.json({ error: 'PHONE_VERIFICATION_REQUIRED' }, { status: 403 });
+  if (!owner || !hasVerifiedAccountContact(owner)) {
+    return NextResponse.json({ error: 'ACCOUNT_VERIFICATION_REQUIRED' }, { status: 403 });
   }
 
   let payload: unknown;

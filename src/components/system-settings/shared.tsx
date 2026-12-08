@@ -8,10 +8,26 @@ import type { SystemConfig } from '@/lib/system-config-core';
 export type SystemSnapshot = {
   config: SystemConfig;
   secretsPresent: Record<
-    'databasePassword' | 'neonApiKey' | 'redisPassword' | 's3AccessKeyId' | 's3SecretAccessKey',
+    | 'googleClientSecret'
+    | 'resendApiKey'
+    | 'databasePassword'
+    | 'neonApiKey'
+    | 'redisPassword'
+    | 's3AccessKeyId'
+    | 's3SecretAccessKey',
     boolean
   >;
-  sources: Record<'databaseProvider' | 'databaseUrl' | 'redisUrl' | 'storageDriver', 'environment' | 'dashboard'>;
+  sources: Record<
+    | 'databaseProvider'
+    | 'databaseUrl'
+    | 'redisUrl'
+    | 'storageDriver'
+    | 'googleClientId'
+    | 'googleClientSecret'
+    | 'resendApiKey'
+    | 'resendFromAddress',
+    'environment' | 'dashboard'
+  >;
   running: { provider: 'sqlite' | 'postgres'; storageDriver: 'local' | 's3' };
   restartRequired: boolean;
   redisConnected?: boolean | null;
@@ -26,6 +42,8 @@ const errorLabels: Record<string, string> = {
   INVALID_S3_ENDPOINT: 'Endpoint S3 tidak valid.',
   INVALID_S3_ENDPOINT_PROTOCOL: 'Endpoint S3 wajib https (http hanya untuk host lokal).',
   INVALID_STORAGE_PATH: 'Path penyimpanan tidak boleh mengandung "..".',
+  INVALID_GOOGLE_OAUTH_CREDENTIALS: 'Google OAuth perlu Client ID dan Client Secret.',
+  INVALID_RESEND_EMAIL_SETTINGS: 'Resend perlu API key dan alamat pengirim yang valid.',
   STORAGE_S3_NOT_CONFIGURED: 'Lengkapi endpoint, bucket, access key, dan secret key.',
   STORAGE_TEST_FAILED: 'Uji koneksi penyimpanan gagal.',
   NEON_NOT_CONFIGURED: 'Isi API key dan project ID Neon terlebih dahulu.',

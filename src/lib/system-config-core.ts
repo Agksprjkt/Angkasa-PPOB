@@ -69,21 +69,34 @@ export type StorefrontConfig = {
 export type AuthConfig = {
   baseUrl: string;
   trustedOrigins: string[];
+  google: {
+    enabled: boolean;
+    clientId: string;
+    clientSecret: string;
+  };
+};
+
+export type EmailConfig = {
+  resendApiKey: string;
+  fromAddress: string;
 };
 
 export type SystemConfig = {
   auth: AuthConfig;
+  email: EmailConfig;
   database: DatabaseConfig;
   redis: RedisConfig;
   storage: StorageConfig;
   storefront: StorefrontConfig;
 };
 
+export type AuthOriginsConfig = Pick<AuthConfig, 'baseUrl' | 'trustedOrigins'>;
+
 export function resolveAuthSettings(
-  stored: AuthConfig,
+  stored: AuthOriginsConfig,
   environmentBaseUrl?: string,
   environmentOrigins?: string,
-): AuthConfig {
+): AuthOriginsConfig {
   const baseUrl = environmentBaseUrl?.trim();
   const origins = environmentOrigins?.trim();
   return {
@@ -98,6 +111,15 @@ export const defaultSystemConfig: SystemConfig = {
   auth: {
     baseUrl: 'http://localhost:3000',
     trustedOrigins: [],
+    google: {
+      enabled: false,
+      clientId: '',
+      clientSecret: '',
+    },
+  },
+  email: {
+    resendApiKey: '',
+    fromAddress: '',
   },
   database: {
     provider: 'sqlite',
@@ -180,6 +202,8 @@ export function normalizeFeaturedMode(value: unknown): FeaturedMode {
 export function parseSystemConfig(raw: unknown): SystemConfig {
   const root = record(raw);
   const auth = record(root.auth);
+  const google = record(auth.google);
+  const email = record(root.email);
   const database = record(root.database);
   const neon = record(database.neon);
   const redis = record(root.redis);
@@ -198,6 +222,15 @@ export function parseSystemConfig(raw: unknown): SystemConfig {
             .filter(Boolean)
             .slice(0, 32)
         : [],
+      google: {
+        enabled: bool(google.enabled, defaults.auth.google.enabled),
+        clientId: text(google.clientId, '', 512),
+        clientSecret: text(google.clientSecret, '', 1024),
+      },
+    },
+    email: {
+      resendApiKey: text(email.resendApiKey, '', 1024),
+      fromAddress: text(email.fromAddress, '', 255),
     },
     database: {
       provider: database.provider === 'postgres' ? 'postgres' : 'sqlite',

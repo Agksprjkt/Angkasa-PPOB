@@ -11,6 +11,7 @@ import RedisCard from './system-settings/RedisCard';
 import StorageCard from './system-settings/StorageCard';
 import StorefrontCard from './system-settings/StorefrontCard';
 import SecurityCard from './system-settings/SecurityCard';
+import AuthProvidersCard from './system-settings/AuthProvidersCard';
 import { errorText, type SystemSnapshot } from './system-settings/shared';
 import type { SystemConfig } from '@/lib/system-config-core';
 
@@ -159,6 +160,12 @@ export default function SystemSettingsPanel() {
       <Card>
         <CardContent className="p-5">
           <StorefrontCard draft={draft} snapshot={snapshot} onChange={change} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-5">
+          <AuthProvidersCard draft={draft} snapshot={snapshot} onChange={change} />
         </CardContent>
       </Card>
 

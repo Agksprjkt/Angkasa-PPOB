@@ -17,6 +17,8 @@ import {
 // Mirrors the encrypted field list in system-config-store.ts. Each path must
 // exist on the parsed config and stay bound to its own name as AES-GCM AAD.
 const secretPaths = [
+  'auth.google.clientSecret',
+  'email.resendApiKey',
   'database.password',
   'database.neon.apiKey',
   'redis.password',
@@ -85,6 +87,32 @@ test('parseSystemConfig defaults and reads Better Auth frontend configuration', 
   });
   assert.equal(config.auth.baseUrl, 'https://api.example.com');
   assert.deepEqual(config.auth.trustedOrigins, ['https://shop.example.com']);
+  assert.equal(config.auth.google.enabled, false);
+  assert.equal(config.auth.google.clientId, '');
+  assert.equal(config.email.resendApiKey, '');
+  assert.equal(config.email.fromAddress, '');
+});
+
+test('parseSystemConfig reads Google OAuth and Resend dashboard settings', () => {
+  const config = parseSystemConfig({
+    auth: {
+      google: {
+        enabled: true,
+        clientId: 'google-client-id',
+        clientSecret: 'google-client-secret',
+      },
+    },
+    email: {
+      resendApiKey: 'resend-api-key',
+      fromAddress: 'Angkasa <auth@example.com>',
+    },
+  });
+
+  assert.equal(config.auth.google.enabled, true);
+  assert.equal(config.auth.google.clientId, 'google-client-id');
+  assert.equal(config.auth.google.clientSecret, 'google-client-secret');
+  assert.equal(config.email.resendApiKey, 'resend-api-key');
+  assert.equal(config.email.fromAddress, 'Angkasa <auth@example.com>');
 });
 
 test('Better Auth environment values override dashboard values only when non-empty', () => {

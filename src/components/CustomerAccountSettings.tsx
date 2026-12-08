@@ -13,13 +13,17 @@ import SessionList from '@/components/SessionList';
 interface CustomerAccountSettingsProps {
   initialName: string;
   email: string;
+  emailVerified: boolean;
   initialPhone: string;
+  phoneVerified: boolean;
 }
 
 export default function CustomerAccountSettings({
   initialName,
   email,
+  emailVerified,
   initialPhone,
+  phoneVerified,
 }: CustomerAccountSettingsProps) {
   const { currentUser } = usePPOB();
   const [name, setName] = useState(initialName);
@@ -35,6 +39,15 @@ export default function CustomerAccountSettings({
   const [phoneError, setPhoneError] = useState('');
   const [isSendingPhoneCode, setIsSendingPhoneCode] = useState(false);
   const [isVerifyingPhone, setIsVerifyingPhone] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [emailMessage, setEmailMessage] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [isChangingEmail, setIsChangingEmail] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [googleLinked, setGoogleLinked] = useState(false);
+  const [emailDeliveryEnabled, setEmailDeliveryEnabled] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState('');
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -73,6 +86,41 @@ export default function CustomerAccountSettings({
         }
       });
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      fetch('/api/auth/providers', { cache: 'no-store' }).then(async (response) => {
+        const result = await response.json() as { google?: unknown; email?: unknown };
+        const google = result.google;
+        const email = result.email;
+        if (
+          !response.ok ||
+          typeof google !== 'boolean' ||
+          typeof email !== 'boolean'
+        ) {
+          throw new Error('Status login Google gagal dimuat.');
+        }
+        return { google, email };
+      }),
+      authClient.listAccounts(),
+    ])
+      .then(([providers, accounts]) => {
+        if (accounts.error) throw new Error(accounts.error.message);
+        if (!active) return;
+        setGoogleEnabled(providers.google);
+        setEmailDeliveryEnabled(providers.email);
+        setGoogleLinked((accounts.data ?? []).some((account) => account.providerId === 'google'));
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setGoogleLinkError(
+            error instanceof Error ? error.message : 'Status akun Google gagal dimuat.',
+          );
+        }
+      });
+    return () => { active = false; };
   }, []);
 
   const saveName = async (event: FormEvent<HTMLFormElement>) => {
@@ -151,6 +199,51 @@ export default function CustomerAccountSettings({
       setPhoneError(error instanceof Error ? error.message : 'Nomor HP gagal diperbarui.');
     } finally {
       setIsVerifyingPhone(false);
+    }
+  };
+
+  const requestEmailChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setEmailError('');
+    setEmailMessage('');
+    const normalizedEmail = newEmail.trim().toLowerCase();
+    if (!normalizedEmail || normalizedEmail === email.toLowerCase()) {
+      setEmailError('Masukkan alamat email baru yang berbeda.');
+      return;
+    }
+
+    setIsChangingEmail(true);
+    try {
+      const { error } = await authClient.changeEmail({
+        newEmail: normalizedEmail,
+        callbackURL: `${window.location.origin}/dashboard/settings`,
+      });
+      if (error) throw new Error(error.message ?? 'Email gagal diperbarui.');
+      setNewEmail('');
+      setEmailMessage(`Tautan verifikasi dikirim ke ${normalizedEmail}.`);
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : 'Email gagal diperbarui.');
+    } finally {
+      setIsChangingEmail(false);
+    }
+  };
+
+  const linkGoogle = async () => {
+    setGoogleLinkError('');
+    setIsLinkingGoogle(true);
+    try {
+      const { data, error } = await authClient.linkSocial({
+        provider: 'google',
+        callbackURL: `${window.location.origin}/dashboard/settings`,
+      });
+      if (error) throw new Error(error.message ?? 'Google gagal dihubungkan.');
+      if (data?.url) window.location.assign(data.url);
+    } catch (error) {
+      setGoogleLinkError(
+        error instanceof Error ? error.message : 'Google gagal dihubungkan.',
+      );
+    } finally {
+      setIsLinkingGoogle(false);
     }
   };
 
@@ -278,8 +371,34 @@ export default function CustomerAccountSettings({
                 className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500"
               />
               <p className="mt-1.5 text-xs text-slate-500">
-                Perubahan email tersedia setelah verifikasi email diaktifkan.
+                {emailVerified
+                  ? 'Email ini terverifikasi dan dapat digunakan untuk pemulihan akun.'
+                  : 'Email baru akan aktif setelah tautan verifikasi dibuka.'}
               </p>
+              <form onSubmit={requestEmailChange} className="mt-3 space-y-2">
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  autoComplete="email"
+                  placeholder="Email untuk pemulihan akun"
+                  required
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+                <button
+                  type="submit"
+                  disabled={isChangingEmail || !emailDeliveryEnabled}
+                  className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {isChangingEmail
+                    ? 'Mengirim verifikasi…'
+                    : emailDeliveryEnabled
+                      ? 'Atur email pemulihan'
+                      : 'Email belum dikonfigurasi'}
+                </button>
+                {emailMessage && <p role="status" className="text-xs text-emerald-700">{emailMessage}</p>}
+                {emailError && <p role="alert" className="text-xs text-rose-700">{emailError}</p>}
+              </form>
             </div>
             <div>
               <label htmlFor="account-phone" className="block text-sm font-medium text-slate-700">
@@ -309,6 +428,36 @@ export default function CustomerAccountSettings({
               </p>
             </div>
           </div>
+          {!phoneVerified ? (
+            <p className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-xs text-blue-800">
+              Nomor WhatsApp belum terhubung. Anda dapat menambahkannya sebagai opsi keamanan;
+              email terverifikasi juga dapat digunakan untuk masuk dan transaksi.
+            </p>
+          ) : null}
+          {googleEnabled ? (
+            <div className="border-t border-slate-100 pt-4">
+              {googleLinked ? (
+                <p className="text-xs font-medium text-emerald-700">Akun Google sudah terhubung.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void linkGoogle()}
+                  disabled={isLinkingGoogle}
+                  className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {isLinkingGoogle ? 'Menghubungkan…' : 'Hubungkan akun Google'}
+                </button>
+              )}
+              {googleLinkError ? (
+                <p role="alert" className="mt-2 text-xs text-rose-700">{googleLinkError}</p>
+              ) : null}
+              {!googleLinked ? (
+                <p className="mt-1.5 text-xs text-slate-500">
+                  Masuk ke akun lama terlebih dahulu sebelum menghubungkan Google.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {pendingPhone && (
             <form onSubmit={verifyPhoneCode} className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
               <label htmlFor="account-phone-otp" className="block text-sm font-medium text-slate-700">

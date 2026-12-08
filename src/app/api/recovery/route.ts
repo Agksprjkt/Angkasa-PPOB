@@ -61,7 +61,12 @@ export async function POST(request: NextRequest) {
     if (typeof body.phoneNumber !== 'string' || typeof body.otp !== 'string') {
       return noStore({ error: 'INVALID_OTP' }, 400);
     }
-    const result = await verifyRecoveryOtp(purpose, body.phoneNumber, body.otp);
+    const result = await verifyRecoveryOtp(
+      purpose,
+      body.phoneNumber,
+      body.otp,
+      clientAddress(request),
+    );
     if (!result.ok) return noStore({ error: result.error }, result.status);
     return noStore({
       status: true,

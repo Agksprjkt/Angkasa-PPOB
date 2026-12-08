@@ -25,7 +25,9 @@ export default async function AgentSettingsPage() {
       <CustomerAccountSettings
         initialName={session.user.name}
         email={session.user.email}
+        emailVerified={session.user.emailVerified}
         initialPhone={session.user.phoneNumber ?? ''}
+        phoneVerified={session.user.phoneNumberVerified ?? false}
       />
     </DashboardWorkspace>
   );
