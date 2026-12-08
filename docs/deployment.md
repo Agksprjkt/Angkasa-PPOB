@@ -44,11 +44,12 @@ public configuration, not a secret.
 
 External browser API requests are rejected unless the secret is configured and
 the request supplies the valid header (`503` when no secret is configured,
-`401` when the header is missing or invalid). The exact
-`GET /api/auth/callback/google` endpoint is exempt because Google's browser
-redirect cannot attach the frontend proxy secret; Better Auth validates the
-OAuth callback state. Other auth and application API routes remain subject to
-the secret guard. Requests without external browser origin signals, including
+`401` when the header is missing or invalid). The exact GET endpoints
+`/api/auth/callback/google` and `/api/auth/error` are exempt: Google's browser
+redirect cannot attach the frontend proxy secret, and Better Auth uses the error
+endpoint to report OAuth failures. Better Auth still validates OAuth callback
+state; the error endpoint exception does not bypass that validation. Other auth
+and application API routes remain subject to the secret guard. Requests without external browser origin signals, including
 provider webhooks, continue through their existing route-specific
 authentication. This secret does not replace user sessions or webhook
 signatures. PPOB-Frontend adds the header in its own server-side proxy

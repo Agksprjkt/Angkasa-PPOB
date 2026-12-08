@@ -1,6 +1,7 @@
 ﻿import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
+import { hasVerifiedAccountContact } from '@/lib/account-verification';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import {
@@ -17,7 +18,7 @@ import {
 } from '@/lib/server/listener-payment';
 import { buildListenerOrderOptions, unavailableListenerOrderOptions } from '@/lib/listener-order-options';
 import { normalizePhone } from '@/lib/phone';
-import { flashSaleReservations, invoices, products } from '@/lib/server/db/schema';
+import { flashSaleReservations, invoices, products, users } from '@/lib/server/db/schema';
 import { createOrderCode } from '@/lib/order-codes';
 import { normalizeOrderDestination, validateOrderDestination } from '@/lib/order-input-validation';
 import { isOrderableVendor, isVendorEnabled } from '@/lib/vendor-registry';
@@ -291,6 +292,23 @@ export async function POST(request: NextRequest) {
   }
 
   const session = await getAuth().api.getSession({ headers: request.headers });
+  if (session) {
+    const [owner] = await getDatabase()
+      .select({
+        emailVerified: users.emailVerified,
+        phoneNumberVerified: users.phoneNumberVerified,
+      })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+    if (!owner || !hasVerifiedAccountContact(owner)) {
+      return NextResponse.json(
+        { error: 'ACCOUNT_VERIFICATION_REQUIRED' },
+        { status: 403, headers },
+      );
+    }
+  }
+
   let config: ListenerConfig | null;
   try {
     config = await activeListenerConfig();

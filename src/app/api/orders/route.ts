@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error: 'ACCOUNT_VERIFICATION_REQUIRED',
-        message: 'Verifikasi email atau nomor WhatsApp sebelum melakukan pesanan.',
+        message: 'Verifikasi email dan nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.',
       },
       { status: 403 },
     );

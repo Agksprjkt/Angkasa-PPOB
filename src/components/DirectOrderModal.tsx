@@ -33,6 +33,7 @@ function requestError(code?: string) {
   const messages: Record<string, string> = {
     LISTENER_ORDER_TEMPORARILY_UNAVAILABLE: 'Pembayaran otomatis untuk pesanan belum tersedia. Gunakan saldo atau hubungi admin.',
     GUEST_ORDER_NOT_ALLOWED: 'Masuk ke akun untuk melanjutkan pembayaran.',
+    ACCOUNT_VERIFICATION_REQUIRED: 'Verifikasi email dan nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.',
     PAYMENT_GATEWAY_NOT_ACTIVE: 'Pembayaran otomatis sedang tidak aktif.',
     INVALID_PAYMENT_METHOD: 'Pilih metode pembayaran terlebih dahulu.',
     QRIS_NOT_AVAILABLE: 'Pembayaran QRIS otomatis belum tersedia.',
@@ -151,6 +152,9 @@ export default function DirectOrderModal({
     open && requiresTransactionPin && pinConfigured === null && !pinStatusUnavailable;
   const listenerEnabled = listener?.available === true;
   const requiresLogin = !currentUser && listenerEnabled && listener.allowGuestOrders !== true;
+  const requiresContactVerification = Boolean(
+    currentUser && (!currentUser.emailVerified || !currentUser.phoneNumberVerified),
+  );
   const qrisEnabled = listenerEnabled && listener.qrisAvailable;
   const listenerAccounts = listenerEnabled ? listener.accounts : [];
   const listenerAccount = listenerAccounts.find((account) => account.id === listenerAccountId) ?? listenerAccounts[0];
@@ -171,6 +175,7 @@ export default function DirectOrderModal({
   const canSubmit = Boolean(
     product &&
     !destinationError &&
+    !requiresContactVerification &&
     activePaymentMethod !== null &&
     (activePaymentMethod === 'balance'
       ? canPayWithBalance &&
@@ -301,6 +306,11 @@ export default function DirectOrderModal({
       setDrawerOpen(false);
       storeIdempotencyKey(null);
     } catch (error) {
+      if (error instanceof Error && error.message === 'ACCOUNT_VERIFICATION_REQUIRED') {
+        setDrawerOpen(false);
+        router.push('/dashboard/settings');
+        return;
+      }
       const message = error instanceof Error
         ? requestError(error.message)
         : 'Transaksi gagal diproses.';
@@ -556,6 +566,15 @@ export default function DirectOrderModal({
               )}
             </section>
 
+            {requiresContactVerification && (
+              <div className="space-y-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+                <p>Verifikasi email dan nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.</p>
+                <Button type="button" variant="outline" onClick={() => {
+                  setDrawerOpen(false);
+                  router.push('/dashboard/settings');
+                }}>Buka pengaturan akun</Button>
+              </div>
+            )}
             {requiresLogin && (
               <div className="space-y-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
                 <p>Masuk ke akun untuk melanjutkan pembayaran.</p>

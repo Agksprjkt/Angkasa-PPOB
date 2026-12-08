@@ -14,7 +14,7 @@ export default function AccountSecurityReminder() {
     authPending ||
     !currentUser ||
     currentUser.role !== 'user' ||
-    currentUser.phoneNumberVerified ||
+    (currentUser.phoneNumberVerified && currentUser.emailVerified) ||
     dismissed
   ) {
     return null;
@@ -34,12 +34,14 @@ export default function AccountSecurityReminder() {
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
       <p className="pr-6 text-sm font-semibold text-slate-900">
-        Tambahkan nomor WhatsApp untuk keamanan
+        Lengkapi verifikasi akun
       </p>
       <p className="mt-1 text-xs leading-5 text-slate-600">
-        {currentUser.emailVerified
-          ? 'Email Anda sudah terverifikasi. Nomor WhatsApp tetap opsional dan bisa ditambahkan untuk pemulihan akun.'
-          : 'Verifikasi email atau nomor WhatsApp untuk menggunakan fitur transaksi. Anda dapat menambahkan nomor di pengaturan.'}
+        {!currentUser.emailVerified && !currentUser.phoneNumberVerified
+          ? 'Verifikasi email dan nomor WhatsApp di pengaturan sebelum bertransaksi atau mengajukan deposit.'
+          : currentUser.emailVerified
+            ? 'Email sudah terverifikasi. Tambahkan dan verifikasi nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.'
+            : 'WhatsApp sudah terverifikasi. Verifikasi email sebelum bertransaksi atau mengajukan deposit.'}
       </p>
       <Link
         href="/dashboard/settings"

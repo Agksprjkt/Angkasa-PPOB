@@ -103,10 +103,12 @@ shows whether each secret is configured. A non-empty `GOOGLE_CLIENT_ID`,
 value overrides and locks that dashboard field. Leave them empty to manage the
 values in the dashboard.
 
-WhatsApp remains available but is not mandatory when the account has a verified
-email. Existing phone-only accounts can add a real recovery email from account
-settings; they must open the verification link sent by Resend. They can also
-link Google while signed in to the existing account. Google identities are not
+Google sign-in can create a new account. Before placing orders or making
+deposits, both the account email and WhatsApp number must be verified. Google
+email verification alone is not enough: users must complete email verification
+and verify a WhatsApp number in account settings. If email delivery is configured,
+users can request a verification link from settings; WhatsApp is verified by OTP.
+Existing accounts can link Google while signed in. Google identities are not
 silently merged into an existing account during sign-in.
 
 ## WhatsApp providers

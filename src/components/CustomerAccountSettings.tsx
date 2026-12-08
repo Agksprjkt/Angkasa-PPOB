@@ -322,13 +322,27 @@ export default function CustomerAccountSettings({
   };
 
   const displayedEmail = isSyntheticEmail(email) ? 'Belum diatur' : email;
+  const verifyCurrentEmail = async () => {
+    setEmailError('');
+    setEmailMessage('');
+    try {
+      const { error } = await authClient.sendVerificationEmail({
+        email,
+        callbackURL: `${window.location.origin}/dashboard/settings`,
+      });
+      if (error) throw new Error(error.message ?? 'Email verifikasi gagal dikirim.');
+      setEmailMessage(`Tautan verifikasi dikirim ke ${email}.`);
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : 'Email verifikasi gagal dikirim.');
+    }
+  };
 
   return (
     <div className="dashboard-content space-y-5">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Profil akun</CardTitle>
-          <CardDescription>Perbarui nama dan nomor HP yang terhubung dengan akun.</CardDescription>
+          <CardDescription>Verifikasi email dan nomor WhatsApp sebelum transaksi dan deposit.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <form onSubmit={saveName} className="space-y-3">
@@ -372,9 +386,19 @@ export default function CustomerAccountSettings({
               />
               <p className="mt-1.5 text-xs text-slate-500">
                 {emailVerified
-                  ? 'Email ini terverifikasi dan dapat digunakan untuk pemulihan akun.'
-                  : 'Email baru akan aktif setelah tautan verifikasi dibuka.'}
+                  ? 'Email ini sudah terverifikasi.'
+                  : 'Verifikasi email dari Google atau buka tautan verifikasi email sebelum transaksi dan deposit.'}
               </p>
+              {!emailVerified && !isSyntheticEmail(email) ? (
+                <button
+                  type="button"
+                  onClick={() => void verifyCurrentEmail()}
+                  disabled={!emailDeliveryEnabled}
+                  className="mt-2 min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                >
+                  {emailDeliveryEnabled ? 'Kirim ulang tautan verifikasi' : 'Email belum dikonfigurasi'}
+                </button>
+              ) : null}
               <form onSubmit={requestEmailChange} className="mt-3 space-y-2">
                 <input
                   type="email"
@@ -387,14 +411,16 @@ export default function CustomerAccountSettings({
                 />
                 <button
                   type="submit"
-                  disabled={isChangingEmail || !emailDeliveryEnabled}
+                  disabled={isChangingEmail || !emailDeliveryEnabled || !emailVerified}
                   className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   {isChangingEmail
                     ? 'Mengirim verifikasi…'
-                    : emailDeliveryEnabled
-                      ? 'Atur email pemulihan'
-                      : 'Email belum dikonfigurasi'}
+                    : !emailVerified
+                      ? 'Verifikasi email ini terlebih dahulu'
+                      : emailDeliveryEnabled
+                        ? 'Atur email pemulihan'
+                        : 'Email belum dikonfigurasi'}
                 </button>
                 {emailMessage && <p role="status" className="text-xs text-emerald-700">{emailMessage}</p>}
                 {emailError && <p role="alert" className="text-xs text-rose-700">{emailError}</p>}
@@ -428,10 +454,13 @@ export default function CustomerAccountSettings({
               </p>
             </div>
           </div>
-          {!phoneVerified ? (
+          {!phoneVerified || !emailVerified ? (
             <p className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-xs text-blue-800">
-              Nomor WhatsApp belum terhubung. Anda dapat menambahkannya sebagai opsi keamanan;
-              email terverifikasi juga dapat digunakan untuk masuk dan transaksi.
+              {!phoneVerified && !emailVerified
+                ? 'Verifikasi email dan nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.'
+                : !phoneVerified
+                  ? 'Verifikasi nomor WhatsApp sebelum bertransaksi atau mengajukan deposit.'
+                  : 'Verifikasi email sebelum bertransaksi atau mengajukan deposit.'}
             </p>
           ) : null}
           {googleEnabled ? (

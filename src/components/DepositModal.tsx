@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import type { ManualPaymentMethod } from '@/types/ppob';
@@ -40,7 +41,7 @@ type DepositItem = {
 
 function requestError(code: string) {
   if (code === 'ACCOUNT_VERIFICATION_REQUIRED') {
-    return 'Verifikasi email atau nomor WhatsApp sebelum mengajukan deposit.';
+    return 'Verifikasi email dan nomor WhatsApp. Buka Pengaturan akun untuk menyelesaikan verifikasi sebelum deposit.';
   }
   if (code === 'PAYMENT_METHOD_UNAVAILABLE') return 'Metode pembayaran ini sudah tidak aktif.';
   if (code === 'NO_UNIQUE_PAYMENT_AMOUNT_AVAILABLE') return 'Semua kode pembayaran untuk metode ini sedang digunakan. Coba lagi.';
@@ -335,6 +336,13 @@ export default function DepositModal({ open, onOpenChange }: {
           <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             Masuk ke akun terlebih dahulu untuk mengajukan deposit.
           </p>
+        ) : !currentUser.emailVerified || !currentUser.phoneNumberVerified ? (
+          <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p>Verifikasi email dan nomor WhatsApp sebelum mengajukan deposit.</p>
+            <Link href="/dashboard/settings" onClick={() => onOpenChange(false)} className="inline-flex min-h-10 items-center rounded-lg bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800">
+              Buka pengaturan akun
+            </Link>
+          </div>
         ) : (
           <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
             {isLoading ? <LoadingState message="Memuat metode pembayaran…" /> : null}

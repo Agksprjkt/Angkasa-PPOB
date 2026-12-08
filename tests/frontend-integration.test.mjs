@@ -89,10 +89,18 @@ test('external API requests are identified from origin or referrer', () => {
   );
 });
 
-test('only the Google OAuth GET callback is exempt from the frontend API secret', () => {
+test('only Better Auth GET callback and error endpoints are exempt from the frontend API secret', () => {
   assert.equal(
     isFrontendApiSecretExemptRequest('GET', '/api/auth/callback/google'),
     true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/error'),
+    true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/error/extra'),
+    false,
   );
   assert.equal(
     isFrontendApiSecretExemptRequest('POST', '/api/auth/callback/google'),
