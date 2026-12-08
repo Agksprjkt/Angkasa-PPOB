@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   getExternalApiOrigin,
   frontendApiSecretMatches,
+  isFrontendApiSecretExemptRequest,
   isInternalOrigin,
   normalizeAuthBaseUrl,
   parseFrontendOrigins,
@@ -86,6 +87,26 @@ test('external API requests are identified from origin or referrer', () => {
     getExternalApiOrigin(path, new Headers({ 'sec-fetch-site': 'cross-site' }), requestOrigin, backend),
     'cross-site',
   );
+});
+
+test('only the Google OAuth GET callback is exempt from the frontend API secret', () => {
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/callback/google'),
+    true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('POST', '/api/auth/callback/google'),
+    false,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/sign-in/social'),
+    false,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/callback/github'),
+    false,
+  );
+  assert.equal(isFrontendApiSecretExemptRequest('GET', '/api/orders'), false);
 });
 
 test('frontend API secrets are compared safely and oversized values are rejected', () => {

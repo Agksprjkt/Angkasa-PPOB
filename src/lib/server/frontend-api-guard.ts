@@ -5,6 +5,7 @@ import {
   frontendApiSecretHeader,
   frontendApiSecretMatches,
   getExternalApiOrigin,
+  isFrontendApiSecretExemptRequest,
   isInternalOrigin,
 } from '@/lib/frontend-integration';
 import { getIntegrationConfig } from './integration-settings';
@@ -13,6 +14,7 @@ import { getAuthSettings } from './system-config';
 export async function guardExternalFrontendApi(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (pathname !== '/api' && !pathname.startsWith('/api/')) return null;
+  if (isFrontendApiSecretExemptRequest(request.method, pathname)) return null;
 
   const supplied = request.headers.get(frontendApiSecretHeader);
   const observedOrigin =
