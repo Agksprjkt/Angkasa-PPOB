@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { LoadingOverlay } from '@/components/ui/crystal-loader';
+import { useOrderCutoff } from '@/components/ui/use-order-cutoff';
 
 interface CheckoutModalProps {
   product: Product | null;
@@ -31,6 +32,7 @@ export default function CheckoutModal({
   const { balance, role, buyProductWithBalance } = usePPOB();
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const cutoff = useOrderCutoff(Boolean(product));
 
   if (!product) return null;
 
@@ -159,6 +161,19 @@ export default function CheckoutModal({
             </div>
           )}
 
+          {/* CUT OFF Notice */}
+          {cutoff.active && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <div className="font-bold">CUT OFF — Pesanan Ditutup</div>
+                <p className="mt-0.5 text-amber-700">
+                  Penyedia produk tutup pada jam ini. Pesanan dibuka kembali pukul {cutoff.resumeAt} WIB.
+                </p>
+              </div>
+            </div>
+          )}
+
           {errorMessage && (
             <p className="text-xs text-rose-600 text-center font-medium">{errorMessage}</p>
           )}
@@ -176,10 +191,12 @@ export default function CheckoutModal({
 
           <button
             onClick={handleConfirmPurchase}
-            disabled={!isBalanceSufficient || isLoading}
+            disabled={!isBalanceSufficient || isLoading || cutoff.active}
             className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-md transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2"
           >
-            {isLoading ? (
+            {cutoff.active ? (
+              <span>Tutup — buka {cutoff.resumeAt} WIB</span>
+            ) : isLoading ? (
               <span>Memproses Vendor...</span>
             ) : (
               <>

@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import AgentDashboard from '@/components/AgentDashboard';
+import CustomerDashboard from '@/components/CustomerDashboard';
 import DashboardWorkspace from '@/components/DashboardWorkspace';
 import { agentDashboardNavigation } from '@/lib/agent-dashboard-navigation';
 import { getAuth } from '@/lib/server/auth';
@@ -19,11 +19,11 @@ export default async function AgentPage() {
 
   return (
     <DashboardWorkspace
-      label="Portal Member"
+      label="Ringkasan"
       userName={session.user.name}
       navigation={agentDashboardNavigation}
     >
-      <AgentDashboard />
+      <CustomerDashboard userName={session.user.name} />
     </DashboardWorkspace>
   );
 }

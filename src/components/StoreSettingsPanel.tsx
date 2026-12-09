@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/ui/crystal-loader';
 import { Switch } from '@/components/ui/switch';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   compressImageForUpload,
@@ -113,6 +114,7 @@ const emptySettings: StoreSettings = {
 
 export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }) {
   const { addToast, updateStoreName, refreshStoreIdentity } = usePPOB();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [settings, setSettings] = useState<StoreSettings>(emptySettings);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -246,7 +248,12 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
   };
 
   const deleteAsset = async (kind: AssetKind) => {
-    if (!window.confirm(`Hapus ${assetMeta[kind].title.toLocaleLowerCase('id-ID')}?`)) return;
+    const approved = await confirm({
+      title: `Hapus ${assetMeta[kind].title.toLocaleLowerCase('id-ID')}?`,
+      description: 'Berkas akan dilepas dari pengaturan toko.',
+      confirmLabel: 'Hapus berkas',
+    });
+    if (!approved) return;
     setDeletingKind(kind);
     try {
       const response = await fetch(
@@ -925,6 +932,7 @@ export default function StoreSettingsPanel({ view }: { view: StoreSettingsView }
           </div>
         </CardContent>
       </Card>
+      {confirmDialog}
     </div>
   );
 }

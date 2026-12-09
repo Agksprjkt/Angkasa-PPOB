@@ -15,10 +15,10 @@ function DrawerContent({
 }: React.ComponentProps<typeof DrawerPrimitive.Popup>) {
   return (
     <DrawerPrimitive.Portal>
-      <DrawerPrimitive.Backdrop className="fixed inset-0 z-[70] bg-slate-950/55 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      <DrawerPrimitive.Backdrop className="fixed inset-0 z-[70] bg-slate-950 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
       <DrawerPrimitive.Popup
         className={cn(
-          'fixed inset-x-0 bottom-0 z-[71] mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col overflow-y-auto rounded-t-3xl border border-slate-200 bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none transition-transform duration-300 data-ending-style:translate-y-full data-starting-style:translate-y-full',
+          'fixed inset-x-0 bottom-0 z-[71] mx-auto flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full max-w-lg flex-col overflow-y-auto rounded-t-3xl border border-slate-200 bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none transition-transform duration-300 data-ending-style:translate-y-full data-starting-style:translate-y-full',
           className,
         )}
         {...props}

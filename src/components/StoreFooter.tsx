@@ -99,7 +99,7 @@ export default function StoreFooter({
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.5fr)]">
           <div className="min-w-0">
-            <Link href="/" className="inline-flex items-center gap-2">
+            <Link href="/" className="-my-3 inline-flex min-h-11 items-center gap-2 py-3">
               <StoreLogo
                 onDark
                 imageClassName="max-h-8 max-w-32 object-contain"
@@ -120,7 +120,7 @@ export default function StoreFooter({
                       rel={link.type === 'email' ? undefined : 'noreferrer noopener'}
                       aria-label={`${link.label} ${storeName}`}
                       title={link.label}
-                      className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-300/15 bg-blue-950/50 text-blue-100 transition-colors hover:border-blue-300/40 hover:bg-blue-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+                      className="flex h-11 w-11 items-center justify-center rounded-full border border-blue-300/15 bg-blue-950/50 text-blue-100 transition-colors hover:border-blue-300/40 hover:bg-blue-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
                     >
                       <SocialIcon type={link.type} className="h-4 w-4" />
                     </a>
@@ -140,7 +140,7 @@ export default function StoreFooter({
                   href={`https://wa.me/${waDigits}`}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="flex min-h-9 items-center gap-2 text-slate-300 transition-colors hover:text-white"
+                  className="flex min-h-11 items-center gap-2 text-slate-300 transition-colors hover:text-white"
                 >
                   <SocialIcon type="whatsapp" className="h-4 w-4 shrink-0 text-emerald-400" />
                   <span className="font-medium">{contactTarget}</span>
@@ -149,7 +149,7 @@ export default function StoreFooter({
               {contactEmail && (
                 <a
                   href={`mailto:${contactEmail}`}
-                  className="flex min-h-9 items-center gap-2 text-slate-300 transition-colors hover:text-white"
+                  className="flex min-h-11 items-center gap-2 text-slate-300 transition-colors hover:text-white"
                 >
                   <Mail className="h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
                   <span className="break-all">{contactEmail}</span>
@@ -169,7 +169,7 @@ export default function StoreFooter({
           </address>
 
           <nav aria-label="Halaman">
-            <p className="border-b border-blue-300/15 pb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-blue-200/75">
+            <p className="border-b border-blue-300/15 pb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-blue-200/75">
               Halaman
             </p>
             <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 sm:gap-x-4">
@@ -181,7 +181,7 @@ export default function StoreFooter({
                       <li key={`${group.title}:${link.href}:${link.label}`}>
                         <Link
                           href={link.href}
-                          className="inline-flex min-h-8 items-center py-1 text-slate-400 transition-colors hover:text-blue-200"
+                          className="inline-flex min-h-11 items-center text-slate-400 transition-colors hover:text-blue-200"
                         >
                           {link.label}
                         </Link>

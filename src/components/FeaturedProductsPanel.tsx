@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/ui/crystal-loader';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import type { ProductCategory } from '@/types/ppob';
@@ -66,6 +67,7 @@ const categoryOrder: ProductCategory[] = [
 
 export default function FeaturedProductsPanel() {
   const { addToast, products } = usePPOB();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [rows, setRows] = useState<FeaturedRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -230,7 +232,12 @@ export default function FeaturedProductsPanel() {
   };
 
   const remove = async (row: FeaturedRow) => {
-    if (!window.confirm(`Hapus ${row.operator} dari produk unggulan?`)) return;
+    const approved = await confirm({
+      title: `Hapus ${row.operator} dari produk unggulan?`,
+      description: 'Produk ini tidak lagi tampil di bagian sorotan beranda.',
+      confirmLabel: 'Hapus dari unggulan',
+    });
+    if (!approved) return;
     try {
       const response = await fetch(
         `/api/admin/featured-products?id=${encodeURIComponent(row.id)}`,
@@ -371,6 +378,7 @@ export default function FeaturedProductsPanel() {
           )}
         </CardContent>
       </Card>
+      {confirmDialog}
     </div>
   );
 }

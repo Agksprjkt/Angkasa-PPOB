@@ -26,8 +26,7 @@ export async function POST(request: NextRequest) {
         { skipped: outcome.skipped },
         { status: outcome.skipped === 'SYNC_ALREADY_RUNNING' ? 202 : 200 },
       );
-    }
-    return NextResponse.json(
+    }    return NextResponse.json(
       { result: outcome.result },
       { headers: { 'Cache-Control': 'no-store' } },
     );

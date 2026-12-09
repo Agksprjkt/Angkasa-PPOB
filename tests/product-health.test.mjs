@@ -7,8 +7,10 @@ import {
   effectiveStreak,
   failureStreakLimit,
   failureWindowMs,
+  isPastRevivalCooldown,
   isVendorOutage,
   missingVendorCodes,
+  revivalCooldownMs,
   shouldAutoEnable,
 } from '../src/lib/product-health.ts';
 
@@ -81,8 +83,7 @@ test('sync only revives what the system disabled', () => {
   assert.equal(shouldAutoEnable({ status: 'inactive', disabledBy: 'system' }, false), false);
 });
 
-test('a streak older than the window starts over', () => {
-  const now = new Date('2026-11-28T10:00:00.000Z');
+test('a streak older than the window starts over', () => {  const now = new Date('2026-11-28T10:00:00.000Z');
   const stale = new Date(now.getTime() - failureWindowMs - 1000);
   assert.equal(effectiveStreak({ failureStreak: 2, lastFailureAt: stale }, now), 0);
   assert.equal(
@@ -137,4 +138,29 @@ test('an empty vendor response prunes nothing', () => {
 
 test('duplicate local codes are reported once', () => {
   assert.deepEqual(missingVendorCodes(['A'], ['B', 'B', 'C']), ['B', 'C']);
+});
+
+test('a fresh system disable is inside the revival cooldown', () => {
+  const now = new Date('2026-11-28T10:00:00.000Z');
+  assert.equal(
+    isPastRevivalCooldown(new Date(now.getTime() - 60_000), now),
+    false,
+    'a disable a minute ago must not be revived by the next sync',
+  );
+  assert.equal(
+    isPastRevivalCooldown(new Date(now.getTime() - revivalCooldownMs), now),
+    true,
+    'exactly at the cooldown the revival is allowed',
+  );
+  assert.equal(
+    isPastRevivalCooldown(new Date(now.getTime() - revivalCooldownMs - 1), now),
+    true,
+  );
+});
+
+test('a row without a disable timestamp is treated as past the cooldown', () => {
+  // Older rows predate the column; leaving them disabled forever would be worse
+  // than reviving one that the vendor now lists as available.
+  assert.equal(isPastRevivalCooldown(null), true);
+  assert.equal(isPastRevivalCooldown(undefined), true);
 });

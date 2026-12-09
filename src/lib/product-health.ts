@@ -105,6 +105,26 @@ export function shouldAutoEnable(
 }
 
 /**
+ * How long a system disable must stand before a sync may revive it. The price
+ * list can flip back to "available" while a biller is still flapping, and
+ * reviving instantly would re-peg a broken product to the storefront. The
+ * successful-order path is deliberately not subject to this cooldown: a real
+ * order that went through proves the product works.
+ */
+export const revivalCooldownMs = 30 * 60 * 1000;
+
+export function isPastRevivalCooldown(
+  disabledAt: Date | null | undefined,
+  now: Date = new Date(),
+  cooldownMs = revivalCooldownMs,
+) {
+  // A missing timestamp means an older row; treat it as past the cooldown
+  // rather than leaving the product disabled forever.
+  if (!disabledAt) return true;
+  return now.getTime() - disabledAt.getTime() >= cooldownMs;
+}
+
+/**
  * Local rows the vendor no longer lists at all. An empty vendor list means the
  * response told us nothing, so nothing may be pruned from it.
  */

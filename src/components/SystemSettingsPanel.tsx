@@ -10,6 +10,7 @@ import DatabaseCard from './system-settings/DatabaseCard';
 import RedisCard from './system-settings/RedisCard';
 import StorageCard from './system-settings/StorageCard';
 import StorefrontCard from './system-settings/StorefrontCard';
+import OperationalHoursCard from './system-settings/OperationalHoursCard';
 import SecurityCard from './system-settings/SecurityCard';
 import AuthProvidersCard from './system-settings/AuthProvidersCard';
 import { errorText, type SystemSnapshot } from './system-settings/shared';
@@ -160,6 +161,12 @@ export default function SystemSettingsPanel() {
       <Card>
         <CardContent className="p-5">
           <StorefrontCard draft={draft} snapshot={snapshot} onChange={change} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-5">
+          <OperationalHoursCard draft={draft} snapshot={snapshot} onChange={change} />
         </CardContent>
       </Card>
 

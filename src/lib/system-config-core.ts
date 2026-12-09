@@ -1,5 +1,16 @@
 // Pure config model shared by the Next.js server and Node scripts. No imports so
 // `node --experimental-strip-types` can load it directly from scripts/.
+//
+// The one exception is the operational-hours value objects, which are pure
+// modules with no imports of their own.
+
+import {
+  defaultOperationalHours,
+  parseOperationalHours,
+  type OperationalHoursConfig,
+} from './operational-hours.ts';
+
+export type { HourWindow, OperationalHoursConfig } from './operational-hours.ts';
 
 export type DatabaseProvider = 'sqlite' | 'postgres';
 export type StorageDriver = 'local' | 's3';
@@ -88,6 +99,7 @@ export type SystemConfig = {
   redis: RedisConfig;
   storage: StorageConfig;
   storefront: StorefrontConfig;
+  operations: OperationalHoursConfig;
 };
 
 export type AuthOriginsConfig = Pick<AuthConfig, 'baseUrl' | 'trustedOrigins'>;
@@ -167,6 +179,7 @@ export const defaultSystemConfig: SystemConfig = {
     enabled: true,
     featuredMode: 'semi',
   },
+  operations: defaultOperationalHours,
 };
 
 // Hostnames the Compose stack publishes on its internal network.
@@ -278,6 +291,9 @@ export function parseSystemConfig(raw: unknown): SystemConfig {
       enabled: bool(storefront.enabled, defaults.storefront.enabled),
       featuredMode: normalizeFeaturedMode(storefront.featuredMode),
     },
+    // Hours are validated against 0-23 and fall back to the default window when
+    // unreadable, so a corrupt config can never widen the pause to a full day.
+    operations: parseOperationalHours(root.operations),
   };
 }
 

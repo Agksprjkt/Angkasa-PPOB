@@ -22,6 +22,7 @@ import { flashSaleReservations, invoices, products, users } from '@/lib/server/d
 import { createOrderCode } from '@/lib/order-codes';
 import { normalizeOrderDestination, validateOrderDestination } from '@/lib/order-input-validation';
 import { isOrderableVendor, isVendorEnabled } from '@/lib/vendor-registry';
+import { orderCutoffRejection } from '@/lib/server/operational-hours-config';
 import {
   createFlashSaleReservation,
   releaseFlashSaleCapacity,
@@ -307,6 +308,13 @@ export async function POST(request: NextRequest) {
         { status: 403, headers },
       );
     }
+  }
+
+  // Same nightly cutoff as the wallet path: reject before the vendor inquiry or
+  // the invoice, so a buyer never pays for an order that cannot be placed.
+  const cutoff = orderCutoffRejection();
+  if (cutoff) {
+    return NextResponse.json(cutoff, { status: 409, headers });
   }
 
   let config: ListenerConfig | null;

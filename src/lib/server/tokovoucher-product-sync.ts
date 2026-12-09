@@ -7,6 +7,7 @@ import {
   getNextDigiflazzProductSyncAt,
   isDigiflazzProductSyncDue,
 } from '@/lib/digiflazz-product-sync-schedule';
+import { clampToSyncWindow, isSyncAllowed } from '@/lib/operational-hours';
 import { fetchTokoVoucherProducts } from '@/lib/tokovoucher';
 import { tokoVoucherCategory } from '@/lib/tokovoucher-category';
 import { resolveVariant } from '@/lib/product-variant';
@@ -25,6 +26,7 @@ import {
   type DigiflazzAutoSyncResult,
 } from '@/lib/server/integration-settings';
 import { acquireRedisLease } from '@/lib/server/redis';
+import { getOperationalHours } from '@/lib/server/operational-hours-config';
 import {
   disableProductsByVendorCodes,
   removeProductsMissingAtVendor,
@@ -232,10 +234,15 @@ export async function runTokoVoucherProductSync(
   now = new Date(),
 ): Promise<
   | { result: DigiflazzAutoSyncResult }
-  | { skipped: 'SYNC_ALREADY_RUNNING' | 'SYNC_NOT_DUE' }
+  | { skipped: 'SYNC_ALREADY_RUNNING' | 'SYNC_NOT_DUE' | 'SYNC_OUTSIDE_WINDOW' }
 > {
   const locked = await runWithSyncLock(async () => {
     const schedule = await getTokoVoucherAutoSyncConfig();
+    // Same overnight pause as Digiflazz: checked before the state write so the
+    // skip is not recorded as a run, and manual syncs stay unaffected.
+    if (source === 'scheduled' && !isSyncAllowed(now, getOperationalHours())) {
+      return { skipped: 'SYNC_OUTSIDE_WINDOW' as const };
+    }
     // Auto-sync defaults to off, so a scheduled run is a no-op until enabled.
     if (
       source === 'scheduled' &&
@@ -261,9 +268,12 @@ export async function runTokoVoucherProductSync(
         lastResult: result,
         ...(schedule.enabled
           ? {
-            nextRunAt: getNextDigiflazzProductSyncAt(
-              completedAt,
-              schedule.interval,
+            nextRunAt: clampToSyncWindow(
+              getNextDigiflazzProductSyncAt(
+                completedAt,
+                schedule.interval,
+              ),
+              getOperationalHours(),
             ).toISOString(),
           }
           : { clearNextRunAt: true }),
@@ -281,9 +291,12 @@ export async function runTokoVoucherProductSync(
           : 'Unknown TokoVoucher sync error',
         ...(schedule.enabled
           ? {
-            nextRunAt: getNextDigiflazzProductSyncAt(
-              completedAt,
-              schedule.interval,
+            nextRunAt: clampToSyncWindow(
+              getNextDigiflazzProductSyncAt(
+                completedAt,
+                schedule.interval,
+              ),
+              getOperationalHours(),
             ).toISOString(),
           }
           : { clearNextRunAt: true }),

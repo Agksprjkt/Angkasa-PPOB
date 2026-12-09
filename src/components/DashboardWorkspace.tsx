@@ -23,7 +23,6 @@ import {
   Settings,
   Store,
   Sun,
-  UserRound,
   Wallet,
   X,
 } from 'lucide-react';
@@ -138,6 +137,13 @@ export default function DashboardWorkspace({
   }, []);
 
   const resolvedTheme = resolvedThemeMode;
+  const roleLabel = label.startsWith('Member')
+    ? 'Portal Member'
+    : navigation?.some((item) => item.href.startsWith('/agent'))
+      ? 'Portal Member'
+      : navigation?.some((item) => item.href.startsWith('/dashboard'))
+        ? 'Akun Pelanggan'
+        : 'Workspace';
 
   const toggleTheme = () => {
     toggleSharedTheme();
@@ -160,7 +166,7 @@ export default function DashboardWorkspace({
           type="button"
           aria-label="Tutup navigasi"
           onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/70 lg:hidden"
         />
       )}
       <aside
@@ -177,12 +183,18 @@ export default function DashboardWorkspace({
       >
         <div className="flex items-center justify-between gap-3 px-2 py-2">
           <div className="flex min-w-0 items-center gap-3">
-            <StoreLogo
-              imageClassName="max-h-9 max-w-40"
-              textClassName="max-w-40 text-sm font-semibold text-slate-950"
-            />
-            <div className={`min-w-0 ${isDesktopSidebarCollapsed ? 'lg:hidden' : ''}`}>
-              <p className="truncate text-xs text-slate-500">{label}</p>
+            <div className={`flex min-w-0 items-center ${isDesktopSidebarCollapsed ? 'lg:justify-center' : ''}`}>
+                          {isDesktopSidebarCollapsed ? (
+                            <StoreLogo
+                              imageClassName="hidden max-h-9 max-w-9 lg:block"
+                              textClassName="hidden"
+                            />
+                          ) : (
+                            <StoreLogo
+                              imageClassName="max-h-9 max-w-40"
+                              textClassName="max-w-40 text-sm font-semibold text-slate-950"
+                            />
+                          )}
             </div>
           </div>
           <button
@@ -203,11 +215,11 @@ export default function DashboardWorkspace({
           onClick={() => setIsSidebarOpen(false)}
           aria-label="Kembali ke beranda"
           title="Kembali ke beranda"
-          className={`mb-1 flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-950 ${
+          className={`dashboard-nav-item mb-1 flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-950 ${
             isDesktopSidebarCollapsed ? 'lg:w-10 lg:justify-center lg:px-0' : ''
           }`}
         >
-          <Home className="h-4 w-4 shrink-0" />
+          <Home className="dashboard-nav-icon h-4 w-4 shrink-0" />
           <span className={isDesktopSidebarCollapsed ? 'lg:sr-only' : ''}>Kembali ke Home</span>
         </Link>
         <nav
@@ -225,31 +237,32 @@ export default function DashboardWorkspace({
                 title={itemLabel}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setIsSidebarOpen(false)}
-                className={`flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
-                  isActive
-                    ? 'bg-white font-semibold text-slate-950 shadow-sm'
-                    : ''
-                } ${
+                className={`dashboard-nav-item flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
                   isDesktopSidebarCollapsed ? 'lg:w-10 lg:justify-center lg:px-0' : 'w-full'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="dashboard-nav-icon h-4 w-4 shrink-0" />
                 <span className={isDesktopSidebarCollapsed ? 'lg:sr-only' : ''}>{itemLabel}</span>
               </Link>
             );
           })}
         </nav>
         <div className="mt-auto space-y-3">
-          <div className={`rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-500 ${
-            isDesktopSidebarCollapsed ? 'lg:border-transparent lg:bg-transparent lg:p-0' : ''
-          }`}>
-            <div className={`flex items-center gap-2 font-medium text-slate-800 ${
-              isDesktopSidebarCollapsed ? 'lg:justify-center' : ''
-            }`}>
-              <UserRound className="h-4 w-4" />
-              <span className={isDesktopSidebarCollapsed ? 'lg:hidden' : ''}>Sesi aktif</span>
+          <div
+            className={`flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-500 ${
+              isDesktopSidebarCollapsed ? 'lg:justify-center lg:p-2' : ''
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold uppercase text-blue-700"
+            >
+              {(userName || '?').trim().charAt(0)}
+            </span>
+            <div className={`min-w-0 ${isDesktopSidebarCollapsed ? 'lg:hidden' : ''}`}>
+              <p className="truncate font-medium text-slate-800">{userName}</p>
+              <p className="truncate">Sesi aktif</p>
             </div>
-            <p className={`mt-1 truncate ${isDesktopSidebarCollapsed ? 'lg:hidden' : ''}`}>{userName}</p>
           </div>
           <div className={`flex gap-2 ${isDesktopSidebarCollapsed ? 'lg:flex-col lg:items-center' : ''}`}>
             <button
@@ -290,13 +303,13 @@ export default function DashboardWorkspace({
       <div className="dashboard-workspace min-h-screen" data-dashboard-theme={resolvedTheme}>
         {navigation?.length ? (
           <>
-            <div className={`mx-auto grid min-h-screen w-full max-w-[1600px] ${
+            <div className={`mx-auto grid min-h-screen w-full max-w-[1600px] lg:min-h-screen ${
               isDesktopSidebarCollapsed
                 ? 'lg:grid-cols-[72px_minmax(0,1fr)]'
                 : 'lg:grid-cols-[248px_minmax(0,1fr)]'
             }`}>
               {sidebar}
-              <main className="dashboard-inset dashboard-content min-h-screen min-w-0 lg:my-2 lg:mr-2 lg:rounded-xl lg:border">
+              <main className="dashboard-inset dashboard-content flex min-h-screen min-w-0 flex-col lg:my-2 lg:mr-2 lg:min-h-[calc(100vh-1rem)] lg:rounded-xl lg:border">
                 <header className="dashboard-toolbar sticky top-0 z-20 flex h-16 items-center gap-3 border-b px-4 sm:px-6">
                   <button
                     ref={menuButtonRef}
@@ -321,16 +334,17 @@ export default function DashboardWorkspace({
                   </button>
                   <span aria-hidden="true" className="hidden h-5 border-l lg:block" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{label}</p>
+                    <p className="truncate text-[11px] text-slate-500">{roleLabel}</p>
+                    <p className="truncate text-sm font-semibold">{label}</p>
                   </div>
                   <Link
                     href="/"
-                    className="ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                    className="ml-auto inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
                   >
                     <Home className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="hidden sm:inline">Kembali ke katalog</span>
                   </Link>
-                </header>                <div className="p-4 sm:p-6">{children}</div>
+                </header>                <div className="flex flex-1 flex-col p-4 sm:p-6">{children}</div>
               </main>
             </div>
           </>

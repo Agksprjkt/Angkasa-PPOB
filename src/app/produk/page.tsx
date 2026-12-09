@@ -152,7 +152,10 @@ export default function AllProductsPage() {
                   Semua layanan aktif, dikelompokkan per kategori.
                 </p>
               </div>
-              <Link href="/" className="text-sm font-semibold text-blue-700 hover:text-blue-800">
+              <Link
+                href="/"
+                className="-my-3 inline-flex min-h-11 items-center py-3 text-sm font-semibold text-blue-700 hover:text-blue-800"
+              >
                 Kembali ke beranda
               </Link>
             </div>

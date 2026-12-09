@@ -274,7 +274,7 @@ export default function Header({
               aria-label="Navigasi dokumen legal"
               aria-expanded={mobileMenuOpen}
               onClick={() => onMobileMenuToggle?.()}
-              className="flex h-9 w-9 shrink-0 items-center justify-center text-slate-600 transition hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 md:hidden"
+              className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-600 transition hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 md:hidden"
             >
               {mobileMenuOpen
                 ? <X className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
@@ -287,7 +287,7 @@ export default function Header({
               aria-label="Kembali"
               title="Kembali"
               onClick={handleBack}
-              className="flex h-9 w-9 shrink-0 items-center justify-center text-slate-600 transition hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-600 transition hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
             </button>
@@ -295,7 +295,7 @@ export default function Header({
           <Link
             href="/"
             aria-label={storeName}
-            className="flex min-w-0 items-center"
+            className="-my-2 flex min-h-11 min-w-0 items-center py-2"
           >
             <StoreLogo
               imageClassName="max-h-9 max-w-[42vw] sm:max-w-56"

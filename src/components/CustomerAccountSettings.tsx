@@ -9,6 +9,7 @@ import { usePPOB } from '@/context/PPOBContext';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import SessionList from '@/components/SessionList';
+import { Lock, ShieldCheck, UserRound } from 'lucide-react';
 
 interface CustomerAccountSettingsProps {
   initialName: string;
@@ -348,7 +349,10 @@ export default function CustomerAccountSettings({
     <div className="dashboard-content space-y-5">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Profil akun</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <UserRound className="h-4 w-4 text-blue-600" aria-hidden="true" />
+            Profil akun
+          </CardTitle>
           <CardDescription>Verifikasi email atau nomor WhatsApp sebelum transaksi dan deposit.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -518,7 +522,10 @@ export default function CustomerAccountSettings({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Kata sandi</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Lock className="h-4 w-4 text-blue-600" aria-hidden="true" />
+            Kata sandi
+          </CardTitle>
           <CardDescription>Masukkan kata sandi saat ini untuk membuat perubahan.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -578,7 +585,10 @@ export default function CustomerAccountSettings({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">PIN transaksi saldo</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4 text-blue-600" aria-hidden="true" />
+            PIN transaksi saldo
+          </CardTitle>
           <CardDescription>
             PIN 6 angka dibutuhkan setiap kali Anda membayar pesanan menggunakan saldo.
           </CardDescription>

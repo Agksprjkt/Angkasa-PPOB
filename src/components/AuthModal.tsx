@@ -312,7 +312,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     <Dialog open={open} onOpenChange={handleOpenChange} wide>
       <DialogContent
         onClose={() => handleOpenChange(false)}
-        className="mx-auto max-h-[92vh] max-w-[32rem] overflow-hidden border border-border bg-card p-0 text-card-foreground shadow-2xl sm:rounded-[28px] lg:mx-0 lg:max-w-5xl"
+        className="mx-auto max-h-[92vh] max-w-[32rem] overflow-hidden border border-border bg-card p-0 text-card-foreground shadow-2xl sm:rounded-2xl lg:mx-0 lg:max-w-5xl"
       >
         <div className="grid max-h-[92vh] overflow-y-auto lg:grid-cols-[0.84fr_1.16fr]">
           <aside className="hidden min-h-[620px] flex-col justify-between bg-fintech-dark px-8 py-9 text-white lg:flex lg:px-10 lg:py-10">
@@ -378,7 +378,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
             )}
 
             <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className="mb-5 grid h-12 w-full grid-cols-2 rounded-xl bg-muted p-1.5 text-muted-foreground">
+              <TabsList className="mb-5 grid w-full grid-cols-2 rounded-xl bg-muted text-muted-foreground">
                 <TabsTrigger
                   value="login"
                   className="h-10 text-sm font-semibold"

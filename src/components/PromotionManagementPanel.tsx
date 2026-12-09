@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/ui/crystal-loader';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 
 type PromotionFormState = {
   title: string;
@@ -146,6 +147,7 @@ export default function PromotionManagementPanel({
   placement?: PromotionPlacement;
 }) {
   const copy = placementCopy[placement];
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   // Two panels share the admin page, so ids are namespaced by placement.
   const fieldId = (name: string) => `promotion-${placement}-${name}`;
   const [banners, setBanners] = useState<PromotionalBanner[]>([]);
@@ -379,7 +381,12 @@ export default function PromotionManagementPanel({
   };
 
   const deleteBanner = async (banner: PromotionalBanner) => {
-    if (!window.confirm(`Hapus banner "${banner.title}"?`)) return;
+    const approved = await confirm({
+      title: `Hapus banner "${banner.title}"?`,
+      description: 'Banner ini tidak lagi tampil di beranda maupun halaman promo.',
+      confirmLabel: 'Hapus banner',
+    });
+    if (!approved) return;
     setBusyId(banner.id);
     setActionError('');
     setSuccessMessage('');
@@ -411,7 +418,12 @@ export default function PromotionManagementPanel({
       setSuccessMessage('');
       return;
     }
-    if (!window.confirm('Hapus gambar banner ini?')) return;
+    const approved = await confirm({
+      title: 'Hapus gambar banner ini?',
+      description: 'Teks banner tetap tersimpan; hanya gambarnya yang dilepas.',
+      confirmLabel: 'Hapus gambar',
+    });
+    if (!approved) return;
     setBusyId(banner.id);
     setActionError('');
     setSuccessMessage('');
@@ -780,6 +792,7 @@ export default function PromotionManagementPanel({
           ))}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

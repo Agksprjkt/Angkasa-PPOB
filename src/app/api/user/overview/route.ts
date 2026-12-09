@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export async function GET(request: NextRequest) {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
-  if (session.user.role !== 'user') {
+  if (session.user.role !== 'user' && session.user.role !== 'agent') {
     return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
   }
 

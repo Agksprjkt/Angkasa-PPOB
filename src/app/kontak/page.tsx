@@ -211,7 +211,7 @@ export default function ContactPage() {
                   id="contact-topic"
                   value={topic}
                   onChange={(event) => setTopic(event.target.value)}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
+                  className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
                   {topics.map((item) => (
                     <option key={item} value={item}>{item}</option>

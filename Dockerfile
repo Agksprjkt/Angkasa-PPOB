@@ -25,8 +25,10 @@ COPY --from=build --chown=app:app /app/next.config.mjs ./next.config.mjs
 COPY --from=build --chown=app:app /app/public ./public
 COPY --from=build --chown=app:app /app/drizzle ./drizzle
 COPY --from=build --chown=app:app /app/scripts ./scripts
-# Migration and bootstrap scripts import this type-stripped module directly.
+# The bootstrap and database scripts import these type-stripped modules directly
+# (no bundler step runs for them), so they must ship in the runtime image too.
 COPY --from=build --chown=app:app /app/src/lib/system-config-core.ts ./src/lib/system-config-core.ts
+COPY --from=build --chown=app:app /app/src/lib/operational-hours.ts ./src/lib/operational-hours.ts
 
 RUN mkdir -p /app/.data && chown app:app /app/.data
 USER app

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Dialog } from '@base-ui/react/dialog';
-import { ArrowRight, CheckCircle2, CreditCard, Tag, UserRound, Wallet, X } from 'lucide-react';
+import { ArrowRight, AlertTriangle, CheckCircle2, CreditCard, Tag, UserRound, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TransactionPinPad, PIN_LENGTH } from '@/components/TransactionPinPad';
 import PaymentResultDialog from '@/components/PaymentResultDialog';
@@ -12,6 +12,7 @@ import type { ListenerPaymentOptions, Product } from '@/types/ppob';
 import { validateOrderDestination } from '@/lib/order-input-validation';
 import { voucherErrorMessage, type VoucherErrorCode } from '@/lib/voucher-core';
 import { hasVerifiedAccountContact } from '@/lib/account-verification';
+import { useOrderCutoff } from '@/components/ui/use-order-cutoff';
 
 interface StoredOrderAccess {
   id: string;
@@ -42,6 +43,7 @@ function requestError(code?: string) {
     LISTENER_UNIQUE_AMOUNT_UNAVAILABLE: 'Nominal pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.',
     ORDER_RATE_LIMITED: 'Terlalu banyak percobaan pesanan. Coba lagi beberapa menit lagi.',
     DIGIFLAZZ_NOT_READY: 'Layanan produk belum siap menerima pesanan.',
+    ORDER_CUTOFF: 'Pesanan produk sedang tutup pada jam ini. Coba lagi setelah jam buka.',
     VALID_CUSTOMER_NAME_REQUIRED: 'Masukkan nama yang valid.',
     VALID_CUSTOMER_PHONE_REQUIRED: 'Masukkan nomor WhatsApp yang valid.',
     INVALID_CUSTOMER_EMAIL: 'Format email tidak valid.',
@@ -88,6 +90,7 @@ export default function DirectOrderModal({
   const router = useRouter();
   const { currentUser, role, balance, buyProductWithBalance, addToast } = usePPOB();
   const [isProcessing, setIsProcessing] = useState(false);
+  const cutoff = useOrderCutoff(open && Boolean(product));
   const [listener, setListener] = useState<ListenerPaymentOptions | null>(null);
   const [listenerAccountId, setListenerAccountId] = useState('');
   const [contactName, setContactName] = useState('');
@@ -505,7 +508,7 @@ export default function DirectOrderModal({
     <>
       <Dialog.Root open={open} onOpenChange={setDrawerOpen}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] transition-opacity" />
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950 transition-opacity" />
           <Dialog.Popup className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none">
           <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 pb-4 pt-3 sm:px-7">
             <div>
@@ -642,6 +645,18 @@ export default function DirectOrderModal({
                 Data kontak akun digunakan untuk pesanan ini: {currentUser.name}
                 {currentUser.phone ? ` · ${currentUser.phone}` : ''}.
               </p>
+            )}
+
+            {cutoff.active && (
+              <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+                <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
+                <div className="text-xs">
+                  <div className="font-bold">CUT OFF — Pesanan Ditutup</div>
+                  <p className="mt-0.5 text-amber-700">
+                    Penyedia produk tutup pada jam ini. Pesanan dibuka kembali pukul {cutoff.resumeAt} WIB.
+                  </p>
+                </div>
+              </div>
             )}
 
             <section className="space-y-3">
@@ -818,9 +833,11 @@ export default function DirectOrderModal({
                   void handleExternalPurchase();
                 }
               }}
-              disabled={isProcessing || !canSubmit}
+              disabled={isProcessing || !canSubmit || cutoff.active}
             >
-              {isProcessing
+              {cutoff.active
+                ? `Tutup — buka ${cutoff.resumeAt} WIB`
+                : isProcessing
                 ? 'Memproses...'
                 : activePaymentMethod === 'balance' &&
                     requiresTransactionPin &&

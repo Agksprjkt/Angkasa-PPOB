@@ -37,33 +37,36 @@
   --primary-foreground: #ffffff;
 }
 
+/* Dashboard palette mirrors the storefront (liquid-theme): slate + blue-600 glass.
+   Tokens live here only, so a homepage palette change is a one-file change. */
 .dashboard-workspace {
-  --background: #fdf7f1;
-  --foreground: #2a211b;
-  --card: rgba(255, 253, 249, 0.8);
-  --card-foreground: #2a211b;
-  --muted: #f8ede3;
-  --muted-foreground: #7a6a5e;
-  --border: rgba(180, 155, 130, 0.26);
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: rgba(255, 255, 255, 0.78);
+  --card-foreground: #0f172a;
+  --muted: rgba(241, 245, 249, 0.8);
+  --muted-foreground: #64748b;
+  --border: rgba(148, 163, 184, 0.32);
   --ring: #2563eb;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
   --dashboard-background: var(--background);
   --dashboard-surface: var(--card);
   --dashboard-foreground: var(--foreground);
-  --dashboard-secondary: #5c4b3f;
+  --dashboard-secondary: #334155;
   --dashboard-subtle: var(--muted-foreground);
   --dashboard-border: var(--border);
-  --dashboard-sidebar-background: rgba(255, 251, 246, 0.66);
-  --dashboard-sidebar-hover: rgba(247, 233, 219, 0.7);
-  --dashboard-sidebar-muted: #7a6a5e;
-  --dashboard-sidebar-active: rgba(255, 255, 255, 0.94);
-  --dashboard-sidebar-active-foreground: #2a211b;
+  --dashboard-sidebar-background: rgba(255, 255, 255, 0.72);
+  --dashboard-sidebar-hover: rgba(241, 245, 249, 0.92);
+  --dashboard-sidebar-muted: #64748b;
+  --dashboard-sidebar-active: rgba(255, 255, 255, 0.98);
+  --dashboard-sidebar-active-foreground: #0f172a;
   color-scheme: light;
   background-color: var(--dashboard-background);
   background-image:
-    radial-gradient(ellipse at 14% 12%, rgba(255, 214, 178, 0.3), transparent 38%),
-    radial-gradient(ellipse at 88% 82%, rgba(255, 232, 205, 0.32), transparent 36%);
+    radial-gradient(ellipse at 10% 6%, rgba(191, 219, 254, 0.45), transparent 42%),
+    radial-gradient(ellipse at 90% 14%, rgba(224, 242, 254, 0.55), transparent 40%),
+    radial-gradient(ellipse at 70% 92%, rgba(219, 234, 254, 0.45), transparent 46%);
   color: var(--dashboard-foreground);
 }
 
@@ -80,7 +83,6 @@
   --primary-foreground: #ffffff;
   --dashboard-secondary: #e4e4e7;
   --dashboard-subtle: #a1a1aa;
-  --dashboard-sidebar-background: #18181b;
   --dashboard-sidebar-hover: #27272a;
   --dashboard-sidebar-muted: #a1a1aa;
   --dashboard-sidebar-active: #27272a;
@@ -194,11 +196,20 @@
   backdrop-filter: blur(18px);
 }
 
+/* The inset already blurs its own background, so blurring every card inside it
+   stacks a second full-page filter on top for no visual gain. */
 .dashboard-inset {
   border-color: var(--dashboard-border);
   background-color: var(--dashboard-surface);
   box-shadow: 0 16px 48px -32px rgba(15, 23, 42, 0.24);
   backdrop-filter: blur(20px);
+}
+
+.dashboard-inset.dashboard-content .backdrop-blur-xl,
+.dashboard-inset.dashboard-content .backdrop-blur-2xl,
+.dashboard-inset.dashboard-content [class~="backdrop-blur-xl"] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .dashboard-sidebar {
@@ -241,6 +252,69 @@
   color: #be123c;
 }
 
+/* Dashboard primitives: hero gradient and nav pill, both theme-aware through the
+   tokens above so light/dark stay in sync without extra dark: variants. */
+.dashboard-hero {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background-image:
+    linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 46%, #2563eb 100%);
+  box-shadow:
+    0 22px 48px -28px rgba(30, 64, 175, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.dashboard-workspace[data-dashboard-theme="dark"] .dashboard-hero {
+  border-color: rgba(59, 130, 246, 0.4);
+  background-image: linear-gradient(135deg, #172554 0%, #1e3a8a 55%, #1d4ed8 100%);
+  box-shadow: 0 22px 48px -30px rgba(0, 0, 0, 0.9);
+}
+
+.dashboard-hero :is(.text-slate-600, .text-slate-500, .text-slate-300),
+.dashboard-content .dashboard-hero :is(.text-slate-600, .text-slate-500, .text-slate-300) {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.dashboard-content .dashboard-hero :is(.text-emerald-200) {
+  color: #a7f3d0;
+}
+
+.dashboard-content .dashboard-hero .bg-white {
+  background-color: #ffffff;
+}
+
+.dashboard-content .dashboard-hero :is(.text-blue-700, .text-blue-800, .text-blue-900) {
+  color: #1e40af;
+}
+
+.dashboard-nav-item {
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.dashboard-nav-item[aria-current='page'] {
+  border-color: var(--dashboard-border);
+  background-color: var(--dashboard-sidebar-active);
+  color: var(--dashboard-sidebar-active-foreground);
+  box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.45);
+}
+
+.dashboard-nav-item[aria-current='page']::before {
+  position: absolute;
+  top: 50%;
+  left: 0.25rem;
+  width: 3px;
+  height: 1.125rem;
+  border-radius: 9999px;
+  background-color: var(--primary);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.dashboard-nav-item[aria-current='page'] .dashboard-nav-icon {
+  color: var(--primary);
+}
+
 .dashboard-toolbar button {
   border-color: var(--dashboard-border);
   color: inherit;
@@ -253,7 +327,6 @@
 .dashboard-content .bg-white,
 .dashboard-content .bg-slate-50 {
   background-color: var(--dashboard-surface);
-  backdrop-filter: blur(16px);
 }
 
 .dashboard-content .bg-slate-100 {
@@ -265,7 +338,6 @@
 .dashboard-content [class~="bg-slate-50/70"],
 .dashboard-content [class~="bg-slate-50/80"] {
   background-color: var(--dashboard-surface);
-  backdrop-filter: blur(16px);
 }
 
 .dashboard-content :is(.text-slate-950, .text-slate-900) {
@@ -1343,10 +1415,11 @@ body {
   }
 }
 /* Running text bar above the storefront header. The track holds the messages
-   twice, so scrolling exactly half its width loops without a visible jump. */
+   twice, so scrolling exactly half its width loops without a visible jump.
+   No permanent will-change: the marquee runs for the whole session, and pinning
+   a compositor layer that long costs GPU memory on low-end phones. */
 .promo-marquee-track {
   animation: promo-marquee-scroll 26s linear infinite;
-  will-change: transform;
 }
 
 .promo-marquee:hover .promo-marquee-track,

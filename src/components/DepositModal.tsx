@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Download } from 'lucide-react';
+import { Download, TriangleAlert } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import type { ManualPaymentMethod } from '@/types/ppob';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { normalizePhone } from '@/lib/phone';
 import { hasVerifiedAccountContact } from '@/lib/account-verification';
 import { downloadQrImage, qrImageFileName } from '@/lib/qris-image';
+import { useOrderCutoff } from '@/components/ui/use-order-cutoff';
 
 type DepositItem = {
   id: string;
@@ -91,6 +92,7 @@ export default function DepositModal({ open, onOpenChange }: {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const requestKey = useRef<string | null>(null);
+  const cutoff = useOrderCutoff(open);
 
   useEffect(() => {
     if (!open || !userId) return;
@@ -323,9 +325,10 @@ export default function DepositModal({ open, onOpenChange }: {
     <Dialog open={open} onOpenChange={onOpenChange} drawer>
       <DialogContent
         onClose={() => onOpenChange(false)}
-        className="max-h-[90vh] rounded-t-3xl rounded-b-none p-5 sm:rounded-2xl sm:p-6"
+        drawer
+        className="max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] rounded-t-3xl rounded-b-none bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:rounded-2xl sm:p-6"
       >
-        <div aria-hidden="true" className="mx-auto mb-4 h-1.5 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
+        <div data-drawer-handle aria-hidden="true" className="mx-auto mb-3 h-4 w-12 shrink-0 touch-none cursor-grab rounded-full before:mx-auto before:mt-1.5 before:block before:h-1.5 before:w-10 before:rounded-full before:bg-slate-300 sm:hidden" />
         <DialogHeader className="mb-4">
           <DialogTitle>Isi saldo</DialogTitle>
           <DialogDescription>
@@ -345,7 +348,7 @@ export default function DepositModal({ open, onOpenChange }: {
             </Link>
           </div>
         ) : (
-          <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+          <div data-drawer-scroll className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
             {isLoading ? <LoadingState message="Memuat metode pembayaran…" /> : null}
             {activeDeposit && (
               <section className="space-y-3 rounded-xl border border-slate-200 p-4">
@@ -551,6 +554,18 @@ export default function DepositModal({ open, onOpenChange }: {
                 Belum ada metode pembayaran aktif. Hubungi admin.
               </p>
             ) : null}
+          </div>
+        )}
+        {cutoff.active && (
+          <div className="mb-3 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+            <TriangleAlert className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
+            <div className="text-xs">
+              <div className="font-bold">Peringatan Jam Tengah Malam</div>
+              <p className="mt-0.5 text-amber-700">
+                Bank dan penyedia pembayaran sering lambat pada jam ini. Deposit Anda berpotensi
+                telat masuk; transaksi baru dibuka pukul {cutoff.resumeAt} WIB.
+              </p>
+            </div>
           </div>
         )}
         {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}

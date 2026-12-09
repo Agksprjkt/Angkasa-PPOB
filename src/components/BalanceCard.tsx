@@ -1,117 +1,154 @@
 'use client';
 
-import React, { useState } from 'react';
-import { usePPOB } from '@/context/PPOBContext';
-import StoreLogo from '@/components/StoreLogo';
+import { useState } from 'react';
+import Link from 'next/link';
 import {
+  Check,
+  Copy,
   Eye,
   EyeOff,
-  PlusCircle,
-  ArrowDownUp,
-  ShieldCheck,
-  TrendingUp,
+  Plus,
+  ReceiptText,
+  SearchCheck,
+  Wallet,
+  type LucideIcon,
 } from 'lucide-react';
+import { usePPOB } from '@/context/PPOBContext';
 
 interface BalanceCardProps {
+  userName: string;
   onOpenDeposit: () => void;
-  onOpenMutations: () => void;
 }
 
-export default function BalanceCard({ onOpenDeposit, onOpenMutations }: BalanceCardProps) {
-  const { balance, role } = usePPOB();
+const roleLabels: Record<string, string> = {
+  agent: 'Member',
+  admin: 'Admin',
+  user: 'Pelanggan',
+};
+
+export default function BalanceCard({ userName, onOpenDeposit }: BalanceCardProps) {
+  const { balance, role, currentUser } = usePPOB();
   const [showBalance, setShowBalance] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const dashboardBase = role === 'agent' ? '/agent' : '/dashboard';
+  const accountNumber = currentUser?.phone || '';
+
+  const copyAccountNumber = async () => {
+    if (!accountNumber) return;
+    try {
+      await navigator.clipboard.writeText(accountNumber);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard can be blocked (insecure origin, denied permission); the number
+      // stays visible on screen, so no fallback dialog is needed.
+    }
+  };
 
   return (
-    <div className="liquid-surface relative overflow-hidden rounded-3xl border border-white/80 bg-white/70 p-5 text-slate-900 shadow-[0_16px_44px_-24px_rgba(15,23,42,0.24)] backdrop-blur-2xl sm:p-6">
-      {/* Background Decorative Accent */}
-      <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-blue-300/25 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-20 left-1/3 h-44 w-44 rounded-full bg-sky-300/20 blur-2xl" />
-
-      <div className="relative z-10">
-        {/* Top Header of Card */}
-        <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div>
-              <span className="text-xs font-medium text-slate-500">Saldo tersedia</span>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <ShieldCheck className="h-3 w-3 text-blue-600" />
-                <StoreLogo
-                  imageClassName="max-h-4 max-w-28"
-                  textClassName="text-[11px] font-medium text-slate-500"
-                />
-                <span className="text-[11px] font-medium text-slate-500">Wallet</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {role === 'agent' ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 sm:text-xs">
-                <TrendingUp className="w-3 h-3" />
-                Member
-              </span>
-            ) : role === 'admin' ? (
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-semibold text-slate-700 sm:text-xs">
-                Admin
-              </span>
-            ) : (
-              <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10px] font-medium text-blue-700 sm:text-xs">
-                Pelanggan
-              </span>
+    <section aria-label="Akun dan saldo" className="dashboard-hero rounded-2xl p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-base font-semibold uppercase ring-1 ring-white/30"
+          >
+            {(currentUser?.name || userName || '?').trim().charAt(0)}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold sm:text-lg">
+              {currentUser?.name || userName}
+            </h2>
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
+              <span className="truncate">{accountNumber || 'Nomor belum tersedia'}</span>
+              {accountNumber && (
+                <button
+                  type="button"
+                  onClick={() => void copyAccountNumber()}
+                  aria-label="Salin nomor akun"
+                  title="Salin nomor akun"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+            </p>
+            {copied && (
+              <p role="status" className="mt-0.5 text-[11px] font-medium text-emerald-200">
+                Nomor tersalin
+              </p>
             )}
           </div>
         </div>
+        <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-medium">
+          {roleLabels[role] ?? 'Pelanggan'}
+        </span>
+      </div>
 
-        {/* Amount Section */}
-        <div className="my-2">
-          <div className="flex items-center gap-3">
-            <div className="font-sans text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-              {showBalance ? (
-                <>
-                  <span className="mr-1.5 text-lg font-medium text-slate-500">Rp</span>
-                  {balance.toLocaleString('id-ID')}
-                </>
-              ) : (
-                <span className="tracking-widest text-slate-400">••••••••</span>
-              )}
-            </div>
-
-            <button
-              onClick={() => setShowBalance(!showBalance)}
-              className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700"
-              title={showBalance ? 'Sembunyikan Saldo' : 'Tampilkan Saldo'}
-              aria-label={showBalance ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
-            >
-              {showBalance ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {role === 'agent' && (
-            <p className="mt-1 flex items-center gap-1 text-xs text-slate-600">
-              <span>Harga member aktif otomatis pada setiap produk.</span>
-            </p>
-          )}
-        </div>
-
-        {/* Quick Action Buttons */}
-        <div className="mt-5 grid grid-cols-2 gap-2 border-t border-slate-200 pt-4 sm:gap-3">
+      <div className="mt-6 border-t border-white/20 pt-5">
+        <p className="text-xs font-medium uppercase tracking-wider text-slate-300">
+          Saldo tersedia
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <p className="min-w-0 break-all text-3xl font-semibold tracking-tight sm:text-4xl">
+            {showBalance ? `Rp ${balance.toLocaleString('id-ID')}` : '••••••••'}
+          </p>
           <button
-            onClick={onOpenDeposit}
-            className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white/70 px-3 py-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 sm:text-sm"
+            type="button"
+            onClick={() => setShowBalance((visible) => !visible)}
+            aria-label={showBalance ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
+            aria-pressed={!showBalance}
+            className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <PlusCircle className="w-4 h-4" />
-            <span>Isi saldo</span>
+            {showBalance ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
-
           <button
-            onClick={onOpenMutations}
-            className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white/70 px-3 py-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 sm:text-sm"
+            type="button"
+            onClick={onOpenDeposit}
+            className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <ArrowDownUp className="h-4 w-4" />
-            <span>Mutasi saldo</span>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Isi saldo
           </button>
         </div>
       </div>
-    </div>
+
+      <QuickActions dashboardBase={dashboardBase} />
+    </section>
   );
 }
+
+function QuickActions({ dashboardBase }: { dashboardBase: string }) {
+  const actions: { label: string; href: string; icon: LucideIcon }[] = [
+    { label: 'Transaksi', href: `${dashboardBase}/transactions`, icon: ReceiptText },
+    { label: 'Mutasi', href: `${dashboardBase}/mutations`, icon: Wallet },
+    { label: 'Cek pesanan', href: '/cek-pesanan', icon: SearchCheck },
+  ];
+
+  return (
+    <nav
+      aria-label="Aksi cepat"
+      className="mt-5 grid grid-cols-3 gap-2 border-t border-white/20 pt-4"
+    >
+      {actions.map(({ label, href, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl bg-white/10 px-2 py-2 text-[11px] font-medium transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:flex-row sm:gap-2 sm:text-xs"
+        >
+          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+

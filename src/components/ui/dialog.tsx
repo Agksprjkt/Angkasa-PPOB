@@ -1,6 +1,11 @@
+'use client';
+
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+const drawerTouchState = new WeakMap<HTMLElement, { startY: number; startTop: number; offset: number }>();
 
 let activeDialogCount = 0;
 let lockedBodyState: {
@@ -81,10 +86,10 @@ const Dialog: React.FC<DialogProps> = ({
     return unlockPageScroll;
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
-    <div className={`fixed inset-0 z-50 flex bg-slate-950/60 backdrop-blur-sm animate-fadeIn ${
+  return createPortal(
+    <div className={`fixed inset-x-0 top-0 z-[100] flex h-dvh bg-black/50 ${
       drawer
         ? 'items-end justify-center p-0 sm:p-4'
         : 'items-center justify-center p-4'
@@ -98,34 +103,101 @@ const Dialog: React.FC<DialogProps> = ({
       }`}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
 const DialogContent = React.forwardRef<
   HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement> & { onClose?: () => void }
->(({ className, children, onClose, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn(
-      "relative w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl duration-200 overflow-hidden max-h-[90vh] flex flex-col",
-      className
-    )}
-    {...props}
-  >
-    {children}
-    {onClose && (
-      <button
-        onClick={onClose}
-        className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors focus:outline-none"
-      >
-        <X className="h-4 w-4" />
-        <span className="sr-only">Tutup</span>
-      </button>
-    )}
-  </div>
-));
+  React.HTMLAttributes<HTMLDivElement> & { onClose?: () => void; drawer?: boolean }
+>(({ className, children, onClose, drawer = false, ...props }, forwardedRef) => {
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const setRef = (node: HTMLDivElement | null) => {
+    contentRef.current = node;
+    if (typeof forwardedRef === 'function') forwardedRef(node);
+    else if (forwardedRef) forwardedRef.current = node;
+  };
+
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!drawer || window.matchMedia('(min-width: 640px)').matches) return;
+    const target = event.target as HTMLElement;
+    if (!target.closest('[data-drawer-handle]') || target.closest('[data-drawer-no-drag]')) return;
+    const content = contentRef.current;
+    if (!content) return;
+    content.style.transition = 'none';
+    drawerTouchState.set(content, {
+      startY: event.touches[0].clientY,
+      startTop: content.getBoundingClientRect().top,
+      offset: 0,
+    });
+  };
+
+  const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!drawer || window.matchMedia('(min-width: 640px)').matches) return;
+    const content = contentRef.current;
+    const touch = content ? drawerTouchState.get(content) : undefined;
+    if (!content || !touch) return;
+    const deltaY = event.touches[0].clientY - touch.startY;
+    const scrollArea = (event.target as HTMLElement).closest<HTMLElement>('[data-drawer-scroll]');
+    const canExpand = deltaY < -8 && content.getBoundingClientRect().top > 8;
+    const canDismiss = deltaY > 8 && (!scrollArea || scrollArea.scrollTop <= 0);
+    if (!canExpand && !canDismiss) return;
+    if (event.cancelable) event.preventDefault();
+    if (canExpand) {
+      const top = Math.max(8, touch.startTop + deltaY);
+      content.style.height = `calc(100dvh - ${top}px)`;
+      content.style.transform = '';
+      touch.offset = 0;
+    } else {
+      touch.offset = deltaY;
+      content.style.transform = `translateY(${deltaY}px)`;
+    }
+    drawerTouchState.set(content, touch);
+  };
+
+  const handleTouchEnd = () => {
+    const content = contentRef.current;
+    if (!drawer || window.matchMedia('(min-width: 640px)').matches) {
+      if (content) drawerTouchState.delete(content);
+      return;
+    }
+    const touch = content ? drawerTouchState.get(content) : undefined;
+    if (!content || !touch) return;
+    if (touch.offset > 100) onClose?.();
+    content.style.transform = '';
+    content.style.maxHeight = '';
+    content.style.transition = '';
+    drawerTouchState.delete(content);
+  };
+
+  return (
+    <div
+      ref={setRef}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      className={cn(
+        "relative w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl duration-200 overflow-hidden max-h-[90vh] flex flex-col",
+        drawer && "max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)]",
+        className
+      )}
+      {...props}
+    >
+      {children}
+      {onClose && (
+        <button
+          onClick={onClose}
+          className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors focus:outline-none"
+        >
+          <X className="h-4 w-4" />
+          <span className="sr-only">Tutup</span>
+        </button>
+      )}
+    </div>
+  );
+});
 DialogContent.displayName = "DialogContent";
 
 const DialogHeader = ({

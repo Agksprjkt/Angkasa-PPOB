@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { getDatabase } from '@/lib/server/db/client';
 import { flashSaleOffers, products } from '@/lib/server/db/schema';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
@@ -8,6 +8,7 @@ import {
   afterFailedOrder,
   afterSuccessfulOrder,
   missingVendorCodes,
+  revivalCooldownMs,
   type ProductHealth,
 } from '@/lib/product-health';
 import type { ProductCategory } from '@/types/ppob';
@@ -123,13 +124,18 @@ export async function disableProductsByVendorCodes(
 
 /**
  * Sync-side revival: only the products the vendor now lists as available, and only
- * those the system disabled. A product an admin switched off is left alone.
+ * those the system disabled. A product an admin switched off is left alone, and a
+ * disable younger than the cooldown is skipped so a flapping price list cannot
+ * re-peg a product the outage switch just pulled.
  */
 export async function reviveProductsAvailableAtVendor(
   vendor: 'Digiflazz' | 'TokoVoucher',
   availableVendorCodes: string[],
+  now: Date = new Date(),
+  cooldownMs = revivalCooldownMs,
 ) {
   if (!availableVendorCodes.length) return 0;
+  const cutoff = new Date(now.getTime() - cooldownMs);
   const revived = await getDatabase()
     .update(products)
     .set({
@@ -145,6 +151,8 @@ export async function reviveProductsAvailableAtVendor(
       eq(products.status, 'inactive'),
       eq(products.disabledBy, 'system'),
       inArray(products.vendorCode, availableVendorCodes),
+      // A missing timestamp is an older row, already past the cooldown.
+      or(isNull(products.disabledAt), lt(products.disabledAt, cutoff)),
     ))
     .returning({ id: products.id });
   if (revived.length) await invalidateCatalog();

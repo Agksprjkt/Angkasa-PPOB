@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { LoadingOverlay } from '@/components/ui/crystal-loader';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export type RecoveryPurpose = 'password' | 'pin';
 
@@ -146,26 +147,21 @@ export function RecoveryFlow({ purpose }: { purpose: RecoveryPurpose }) {
       </div>
 
       {isPassword ? (
-        <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1">
-          {(['whatsapp', 'email'] as const).map((nextMethod) => (
-            <button
-              key={nextMethod}
-              type="button"
-              aria-pressed={method === nextMethod}
-              onClick={() => {
-                setMethod(nextMethod);
-                setError('');
-                setMessage('');
-                setEmailRequested(false);
-              }}
-              className={`min-h-9 rounded-md text-xs font-semibold ${
-                method === nextMethod ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
-              }`}
-            >
-              {nextMethod === 'whatsapp' ? 'WhatsApp' : 'Email'}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          value={method}
+          onValueChange={(next) => {
+            if (next !== 'whatsapp' && next !== 'email') return;
+            setMethod(next);
+            setError('');
+            setMessage('');
+            setEmailRequested(false);
+          }}
+        >
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
+            <TabsTrigger value="email">Email</TabsTrigger>
+          </TabsList>
+        </Tabs>
       ) : null}
 
       {method === 'email' && isPassword ? (

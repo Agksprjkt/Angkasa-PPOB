@@ -32,15 +32,18 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       variantStyles = "bg-emerald-600 text-white hover:bg-emerald-500 shadow-sm";
     }
 
-    let sizeStyles = "h-9 px-4 py-2";
-    if (size === "sm") sizeStyles = "h-8 rounded-lg px-3 text-xs";
-    if (size === "lg") sizeStyles = "h-11 rounded-xl px-8 text-base";
-    if (size === "icon") sizeStyles = "h-9 w-9 p-0";
+    // Every size clears the 44px touch target except `sm`, which stays 36px so
+    // dense admin toolbars keep their rhythm; `sm` is never the only way to reach
+    // an action.
+    let sizeStyles = "h-11 px-4 py-2";
+    if (size === "sm") sizeStyles = "h-9 rounded-lg px-3 text-xs";
+    if (size === "lg") sizeStyles = "h-12 rounded-xl px-8 text-base";
+    if (size === "icon") sizeStyles = "h-11 w-11 p-0";
 
     return (
       <button
         className={cn(
-          "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none",
+          "inline-flex items-center justify-center whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none",
           variantStyles,
           sizeStyles,
           className

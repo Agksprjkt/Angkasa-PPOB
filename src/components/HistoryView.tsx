@@ -6,7 +6,9 @@ import { Transaction } from '@/types/ppob';
 import {
   Search,
   CheckCircle2,
+  Check,
   Clock,
+  Copy,
   XCircle,
   FileText,
   Wallet,
@@ -38,13 +40,44 @@ type DepositHistoryItem = {
   createdAt: string;
 };
 
+// Small inline copy affordance: customers copy the destination number or the
+// reference ID to paste into WhatsApp, so the value never has to be retyped.
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access can be denied; the value stays selectable on screen.
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      aria-label={copied ? 'Tersalin' : label}
+      title={copied ? 'Tersalin' : label}
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+    >
+      {copied ? (
+        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 export default function HistoryView({
   onSelectReceipt,
   onRequireAuth,
   mode = 'all',
   initialStatus = 'all',
-}: HistoryViewProps) {
-  const { currentUser, transactions, transactionTotal, transactionsPending, isGuest } = usePPOB();
+}: HistoryViewProps) {  const { currentUser, transactions, transactionTotal, transactionsPending, isGuest } = usePPOB();
 
   const [activeTab, setActiveTab] = useState<'transactions' | 'deposits' | 'mutations'>(
     mode === 'wallet' ? 'mutations' : 'transactions',
@@ -300,7 +333,7 @@ export default function HistoryView({
                 type="button"
                 aria-pressed={activeTab === 'transactions'}
                 onClick={() => setActiveTab('transactions')}
-                className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
+                className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
                   activeTab === 'transactions'
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -313,7 +346,7 @@ export default function HistoryView({
             type="button"
             aria-pressed={activeTab === 'deposits'}
             onClick={() => showDepositHistory()}
-            className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
+            className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
               activeTab === 'deposits'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -325,7 +358,7 @@ export default function HistoryView({
             type="button"
             aria-pressed={activeTab === 'mutations'}
             onClick={showMutationHistory}
-            className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
+            className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${
               activeTab === 'mutations'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -354,7 +387,7 @@ export default function HistoryView({
             </div>
           ) : (
           <>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-col sm:flex-row gap-2 sticky top-16 z-10 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white/90 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:border-slate-200 sm:px-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -367,14 +400,15 @@ export default function HistoryView({
               />
             </div>
 
-            <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0" role="group" aria-label="Filter status transaksi">
               {(['all', 'success', 'pending', 'failed'] as const).map((st) => (
                 <button
                   key={st}
                   onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap ${
+                  aria-pressed={statusFilter === st}
+                  className={`px-3 py-2 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
                     statusFilter === st
-                      ? 'bg-slate-900 text-white border-slate-900'
+                      ? 'bg-blue-600 text-white border-blue-600'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
@@ -443,28 +477,44 @@ export default function HistoryView({
                 }
 
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={trx.id}
-                    onClick={() => onSelectReceipt(trx)}
-                    aria-label={`Lihat detail transaksi ${trx.referenceId}`}
-                    className="w-full rounded-xl border border-slate-200 p-4 text-left transition-all hover:border-blue-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                    className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 transition-colors hover:border-blue-400 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          trx.status === 'success'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : trx.status === 'pending'
+                              ? 'bg-amber-100 text-amber-700'
+                              : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {trx.status === 'success' ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : trx.status === 'pending' ? (
+                          <Clock className="h-4 w-4" />
+                        ) : (
+                          <XCircle className="h-4 w-4" />
+                        )}
+                      </span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-semibold text-slate-500">
                             {trx.referenceId}
                           </span>
+                          <CopyButton value={trx.referenceId} label="Salin ID referensi" />
                           {statusBadge}
                         </div>
 
                         <h4 className="font-bold text-sm text-slate-900">{trx.productName}</h4>
-                        <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap gap-x-3 gap-y-1">
+                        <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>
                             Tujuan: <span className="font-mono font-medium">{trx.destination}</span>
                           </span>
-                          <span>•</span>
+                          <CopyButton value={trx.destination} label="Salin nomor tujuan" />
                           <span>{new Date(trx.createdAt).toLocaleString('id-ID')}</span>
                         </div>
 
@@ -474,18 +524,23 @@ export default function HistoryView({
                           </div>
                         )}
                       </div>
-
-                      <div className="text-left sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 flex sm:flex-col justify-between sm:justify-center items-center sm:items-end">
-                        <div className="text-sm sm:text-base font-bold text-slate-900 font-sans">
-                          Rp {trx.amount.toLocaleString('id-ID')}
-                        </div>
-                        <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600">
-                          Lihat detail
-                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                        </span>
-                      </div>
                     </div>
-                  </button>
+
+                    <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:pt-0">
+                      <div className="text-sm sm:text-base font-bold text-slate-900 font-sans">
+                        Rp {trx.amount.toLocaleString('id-ID')}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onSelectReceipt(trx)}
+                        aria-label={`Lihat detail transaksi ${trx.referenceId}`}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                      >
+                        Lihat detail
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>

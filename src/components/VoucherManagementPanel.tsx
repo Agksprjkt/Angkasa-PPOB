@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/ui/crystal-loader';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 
 type VoucherFormState = {
   code: string;
@@ -114,6 +115,7 @@ async function fetchVouchers(signal?: AbortSignal) {
 }
 
 export default function VoucherManagementPanel() {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [form, setForm] = useState<VoucherFormState>(() => emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -269,7 +271,12 @@ export default function VoucherManagementPanel() {
   };
 
   const deleteVoucher = async (voucher: Voucher) => {
-    if (!window.confirm(`Hapus voucher "${voucher.code}"?`)) return;
+    const approved = await confirm({
+      title: `Hapus voucher "${voucher.code}"?`,
+      description: 'Voucher yang dihapus tidak dapat dipakai lagi oleh pembeli.',
+      confirmLabel: 'Hapus voucher',
+    });
+    if (!approved) return;
     setBusyId(voucher.id);
     setActionError('');
     setSuccessMessage('');
@@ -630,6 +637,7 @@ export default function VoucherManagementPanel() {
           ))}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

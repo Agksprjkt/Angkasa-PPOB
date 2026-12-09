@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingState } from '@/components/ui/crystal-loader';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 
@@ -71,6 +72,7 @@ function emptyDraft(productId: string): Draft {
 
 export default function FlashSalePanel() {
   const { addToast, products } = usePPOB();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -196,7 +198,12 @@ export default function FlashSalePanel() {
   };
 
   const remove = async (row: OfferRow) => {
-    if (!window.confirm(`Hapus flash sale "${row.offer.title}"?`)) return;
+    const approved = await confirm({
+      title: `Hapus flash sale "${row.offer.title}"?`,
+      description: 'Penawaran ini langsung hilang dari halaman promo.',
+      confirmLabel: 'Hapus flash sale',
+    });
+    if (!approved) return;
     try {
       const response = await fetch(
         `/api/admin/flash-sales?id=${encodeURIComponent(row.offer.id)}`,
@@ -393,6 +400,7 @@ export default function FlashSalePanel() {
           </CardContent>
         </Card>
       )}
+      {confirmDialog}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   getNextDigiflazzProductSyncAt,
   isDigiflazzProductSyncDue,
 } from '@/lib/digiflazz-product-sync-schedule';
+import { clampToSyncWindow, isSyncAllowed } from '@/lib/operational-hours';
 import { fetchDigiflazzPriceList } from '@/lib/digiflazz';
 import { parseDigiflazzPrice } from '@/lib/digiflazz-protocol';
 import { readPostpaidProductRow } from '@/lib/postpaid-protocol';
@@ -24,6 +25,7 @@ import {
   type DigiflazzAutoSyncResult,
 } from '@/lib/server/integration-settings';
 import { acquireRedisLease } from '@/lib/server/redis';
+import { getOperationalHours } from '@/lib/server/operational-hours-config';
 import {
   disableProductsByVendorCodes,
   removeProductsMissingAtVendor,
@@ -37,7 +39,6 @@ import type { ProductCategory } from '@/types/ppob';
 const syncLockKey = 'ppob:lock:digiflazz-product-sync';
 const syncLockTtlMs = 10 * 60_000;
 let localSyncRunning = false;
-
 function getCategory(value: unknown): ProductCategory | null {
   if (typeof value !== 'string') return null;
   const category = value.toLocaleLowerCase('id-ID').replace(/[^a-z]/g, '');
@@ -296,6 +297,7 @@ export async function syncDigiflazzPostpaidProducts(): Promise<DigiflazzAutoSync
   );
 
   const rows: (typeof productTable.$inferInsert)[] = [];
+  const availableVendorCodes: string[] = [];
   let skipped = 0;
 
   for (const rawProduct of remote.products) {
@@ -305,6 +307,9 @@ export async function syncDigiflazzPostpaidProducts(): Promise<DigiflazzAutoSync
       continue;
     }
     const existing = existingProducts.get(row.vendorCode);
+    // A postpaid row listed by the vendor is available again; the revival below
+    // uses this list exactly like the prepaid path does.
+    if (row.price > 0) availableVendorCodes.push(row.vendorCode);
     rows.push({
       id: existing?.id ?? randomUUID(),
       vendorCode: row.vendorCode,
@@ -350,6 +355,11 @@ export async function syncDigiflazzPostpaidProducts(): Promise<DigiflazzAutoSync
     }
   });
 
+  // Postpaid rows live in their own price list, so the prepaid sync never
+  // revives them. Without this call a postpaid product the system disabled
+  // (outage, or a failed bill) would stay off forever.
+  await reviveProductsAvailableAtVendor('Digiflazz', availableVendorCodes);
+
   const created = rows.filter((row) => !existingProducts.has(row.vendorCode)).length;
   return {
     total: remote.total,
@@ -381,10 +391,16 @@ export async function runDigiflazzProductSync(
   now = new Date(),
 ): Promise<
   | { result: DigiflazzAutoSyncResult }
-  | { skipped: 'SYNC_ALREADY_RUNNING' | 'SYNC_NOT_DUE' }
+  | { skipped: 'SYNC_ALREADY_RUNNING' | 'SYNC_NOT_DUE' | 'SYNC_OUTSIDE_WINDOW' }
 > {
   const locked = await runWithSyncLock(async () => {
     const schedule = await getDigiflazzAutoSyncConfig();
+    // Scheduled syncs pause overnight. The check runs before the state write
+    // below so a skip is not recorded as a run or as a failure; a manual sync
+    // from the dashboard is deliberately unaffected.
+    if (source === 'scheduled' && !isSyncAllowed(now, getOperationalHours())) {
+      return { skipped: 'SYNC_OUTSIDE_WINDOW' as const };
+    }
     if (
       source === 'scheduled' &&
       !isDigiflazzProductSyncDue(schedule.enabled, schedule.nextRunAt, now)
@@ -404,9 +420,12 @@ export async function runDigiflazzProductSync(
       const result = await syncDigiflazzProducts();
       const completedAt = new Date();
       const nextRunAt = schedule.enabled
-        ? getNextDigiflazzProductSyncAt(
-            completedAt,
-            schedule.interval,
+        ? clampToSyncWindow(
+            getNextDigiflazzProductSyncAt(
+              completedAt,
+              schedule.interval,
+            ),
+            getOperationalHours(),
           ).toISOString()
         : '';
       await saveDigiflazzAutoSyncState({
@@ -423,9 +442,12 @@ export async function runDigiflazzProductSync(
     } catch (error) {
       const completedAt = new Date();
       const nextRunAt = schedule.enabled
-        ? getNextDigiflazzProductSyncAt(
-            completedAt,
-            schedule.interval,
+        ? clampToSyncWindow(
+            getNextDigiflazzProductSyncAt(
+              completedAt,
+              schedule.interval,
+            ),
+            getOperationalHours(),
           ).toISOString()
         : '';
       await saveDigiflazzAutoSyncState({

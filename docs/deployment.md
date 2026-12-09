@@ -601,6 +601,28 @@ Keep that worker running for scheduled sync to work. In Docker Compose, check
 it with `docker compose ps`; it uses `PAYMENT_RECONCILER_SECRET`, which must be
 the same secret used by the app and contain at least 32 bytes.
 
+### Operating hours
+
+Scheduled sync pauses outside its window (default **05:00–22:00 WIB**) because
+vendor sellers close overnight: a price list fetched at 23:00 marks many
+products as closed, and the outage switch would then disable products that are
+only temporarily down. A scheduled run outside the window is skipped as
+`SYNC_OUTSIDE_WINDOW`, is not recorded as a run or as a failure, and a next run
+that lands outside the window is pushed to the next 05:00. A **manual** sync
+from the dashboard is never restricted.
+
+Orders have their own window (default **23:00–02:00 WIB**, wrapping midnight).
+While it is active both order endpoints answer `409 ORDER_CUTOFF` before any
+balance moves or vendor call is made, and the storefront shows a CUT OFF notice
+with the resume hour instead of the pay button. Balance deposits are **not**
+blocked; the deposit dialog only warns that a payment made at this hour may
+land late.
+
+Both windows are configured in **Admin > Pengaturan > Sistem > Jam Operasional
+H2H**: a start hour, an end hour, and its own switch. They live in
+`SystemConfig.operations` inside `.data/system-config.json`, and a corrupt value
+falls back to the default rather than widening the pause into a full day.
+
 For local development, set `PAYMENT_RECONCILER_SECRET` in `.env`, uncomment
 the local worker URLs in `.env`, and run `npm run worker:payments` in a
 separate terminal while the app is running. Provider errors are recorded in
@@ -619,7 +641,14 @@ come back without an admin remembering to look.
   that failed twice last month and once today is at one, not three.
 - A successful order clears the streak and re-enables a product the system had
   disabled.
-- The vendor sync re-enables a product once the price list lists it again.
+- The vendor sync re-enables a product once the price list lists it again, but
+  only after a 30-minute cooldown from the disable. Without it, a price list that
+  flips back to "available" while a biller is still flapping would re-peg a
+  product the outage switch just pulled. The successful-order path is not subject
+  to the cooldown: a real order that went through proves the product works.
+- Postpaid rows are only listed in the `pasca` price list, so the prepaid sync
+  cannot revive them; the postpaid sync revives its own codes (Admin > Integrasi
+  H2H > price list, `?scope=pasca`).
 
 The switch records `disabledBy` on the row. `system` means the app turned it off
 and may turn it back on; `admin` means a person did, and no sync or success will

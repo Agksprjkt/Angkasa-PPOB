@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getStoreSettings, getStoreSocialLinks } from '@/lib/server/store-settings';
+import { getOperationalHours } from '@/lib/server/operational-hours-config';
 
 export const runtime = 'nodejs';
 
 export async function GET() {
   try {
     const settings = await getStoreSettings();
-    const socialLinks = getStoreSocialLinks(settings);
-    const iconFile = settings.iconFile ?? settings.logoFile;
+    const socialLinks = getStoreSocialLinks(settings);    const iconFile = settings.iconFile ?? settings.logoFile;
     const faviconFile = settings.faviconFile ?? iconFile;
     return NextResponse.json({
       storeName: settings.storeName,
@@ -34,6 +34,9 @@ export async function GET() {
         ? `/api/store-assets/${encodeURIComponent(settings.ogImageFile)}`
         : null,
       seoNoIndex: settings.seoNoIndex,
+      // Window hours only; whether the cutoff is active right now is recomputed
+      // on every order request, not trusted from this cached response.
+      operationalHours: getOperationalHours(),
     }, {
       headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' },
     });

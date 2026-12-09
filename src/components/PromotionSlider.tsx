@@ -187,11 +187,18 @@ export default function PromotionSlider() {
             className={`absolute inset-0 ${hasImage ? '' : 'bg-gradient-to-br from-white/20 via-transparent to-cyan-100/20'}`}
           />
 
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             onClick={openSlideTarget}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openSlideTarget();
+              }
+            }}
             aria-label={activeSlide.title ? `${activeSlide.title} — buka` : 'Buka promosi'}
-            className="group absolute inset-0 z-10 flex flex-col justify-end p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white sm:p-8 lg:justify-center lg:px-12"
+            className="group absolute inset-0 z-10 flex cursor-pointer flex-col justify-end p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white sm:p-8 lg:justify-center lg:px-12"
           >
             {/* Banner image already carries its own copy, so nothing is drawn on top of it. */}
             <div className={`max-w-2xl ${hasImage ? 'sr-only' : ''}`} aria-live="polite">
@@ -218,10 +225,10 @@ export default function PromotionSlider() {
                 </span>
               )}
             </div>
-          </button>
+          </div>
 
           {slides.length > 1 && (
-            <div className="absolute inset-x-0 bottom-2 z-20 flex items-center justify-center gap-1 sm:bottom-4">
+            <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-center">
               {/* The dots stay small visually but each button keeps a ~20px hit
                   area, otherwise a 4px pill is impossible to tap on a phone. */}
               <div className="flex items-center gap-0.5 sm:gap-1">
@@ -232,7 +239,7 @@ export default function PromotionSlider() {
                     onClick={() => setActiveIndex(index)}
                     aria-label={`Tampilkan promosi ${index + 1}`}
                     aria-current={index === activeIndex ? 'true' : undefined}
-                    className={`flex h-5 min-w-5 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 sm:h-6 sm:min-w-6 ${
+                    className={`flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 ${
                       hasImage ? 'focus-visible:ring-white' : 'focus-visible:ring-blue-700'
                     }`}
                   >
@@ -252,7 +259,7 @@ export default function PromotionSlider() {
                 onClick={() => setIsPausedByUser((paused) => !paused)}
                 aria-label={isPausedByUser ? 'Lanjutkan promosi otomatis' : 'Jeda promosi otomatis'}
                 aria-pressed={isPausedByUser}
-                className={`flex h-5 w-5 items-center justify-center rounded-full transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 sm:h-6 sm:w-6 ${
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 ${
                   hasImage
                     ? 'text-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.7)] focus-visible:ring-white'
                     : 'text-slate-700 focus-visible:ring-blue-700'

@@ -15,7 +15,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LoadingState } from '@/components/ui/crystal-loader';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import IntegrationSettingsPanel from '@/components/IntegrationSettingsPanel';
 import FrontendIntegrationPanel from '@/components/FrontendIntegrationPanel';
@@ -168,6 +170,39 @@ function formatPendingAge(value: string | null | undefined, now: number) {
   return `${Math.floor(hours / 24)} hari ${hours % 24} jam`;
 }
 
+// A whole card that acts as one control. The card itself stays a <div> so the
+// heading and description inside keep valid markup; the button semantics live on
+// the wrapper instead of a <button> that would have to wrap block content.
+function ClickableCard({
+  onActivate,
+  ariaLabel,
+  ringClass,
+  children,
+}: {
+  onActivate: () => void;
+  ariaLabel: string;
+  ringClass: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onActivate}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onActivate();
+        }
+      }}
+      aria-label={ariaLabel}
+      className={`h-full cursor-pointer text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 rounded-xl ${ringClass}`}
+    >
+      <Card className="h-full">{children}</Card>
+    </div>
+  );
+}
+
 function SidebarGroup({
   label,
   collapsed,
@@ -179,7 +214,7 @@ function SidebarGroup({
 }) {
   return (
     <div className="flex w-full flex-col gap-1">
-      <p className={`px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 ${
+      <p className={`px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 ${
         collapsed ? 'lg:hidden' : ''
       }`}>
         {label}
@@ -227,7 +262,7 @@ function SidebarNavButton({
       <Icon className={`shrink-0 ${small ? 'h-3.5 w-3.5' : 'h-4 w-4'}`} aria-hidden="true" />
       <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
       {typeof count === 'number' && count > 0 && (
-        <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+        <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold ${
           active ? 'bg-slate-200 text-slate-700' : 'bg-rose-500/15 text-rose-600'
         } ${collapsed ? 'lg:hidden' : ''}`}>
           {count}
@@ -248,6 +283,7 @@ function SidebarNavButton({
 export default function AdminPanel() {
   const { resolvedTheme, toggleTheme, handleLogout, themeError, logoutError } =
     useDashboardControls();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const {
     currentUser,
     users,
@@ -672,17 +708,12 @@ export default function AdminPanel() {
         { id: 'metrics', label: 'Ringkasan', icon: LayoutDashboard },
         { id: 'transactions', label: 'Transaksi', icon: ReceiptText },
         { id: 'deposits', label: 'Deposit', icon: CreditCard, count: displayedMetrics.pendingDepositsCount },
+        { id: 'users', label: 'Pengguna', icon: Users },
       ],
     },
     {
       label: 'Katalog',
       items: [],
-    },
-    {
-      label: 'Pengguna',
-      items: [
-        { id: 'users', label: 'Pengguna', icon: Users },
-      ],
     },
     {
       label: 'Pengaturan',
@@ -724,9 +755,12 @@ export default function AdminPanel() {
           : activeSection?.label ?? 'Dashboard';
 
   const deleteUser = async (user: { id: string; name: string }) => {
-    if (!window.confirm(
-      `Hapus akun "${user.name}"? Akun dengan riwayat transaksi atau deposit tidak dapat dihapus.`,
-    )) return;
+    const approved = await confirm({
+      title: `Hapus akun "${user.name}"?`,
+      description: 'Akun dengan riwayat transaksi atau deposit tidak dapat dihapus.',
+      confirmLabel: 'Hapus akun',
+    });
+    if (!approved) return;
     try {
       const response = await fetch(`/api/admin/users?id=${encodeURIComponent(user.id)}`, {
         method: 'DELETE',
@@ -831,7 +865,7 @@ export default function AdminPanel() {
           </button>
         </div>
 
-        <div className={`mb-2 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 ${
+        <div className={`mb-2 mt-7 px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500 ${
           isDesktopSidebarCollapsed ? 'lg:hidden' : ''
         }`}>
           Administrasi
@@ -874,8 +908,9 @@ export default function AdminPanel() {
               collapsed={isDesktopSidebarCollapsed}
               expanded={isProductMenuOpen}
               onClick={() => {
+                const alreadyHere = activeAdminTab === 'products';
                 setActiveAdminTab('products');
-                setIsProductMenuOpen((open) => !open);
+                setIsProductMenuOpen(alreadyHere ? !isProductMenuOpen : true);
               }}
             />
             {isProductMenuOpen && (
@@ -927,8 +962,9 @@ export default function AdminPanel() {
               collapsed={isDesktopSidebarCollapsed}
               expanded={isPromotionMenuOpen}
               onClick={() => {
+                const alreadyHere = activeAdminTab === 'promotions';
                 setActiveAdminTab('promotions');
-                setIsPromotionMenuOpen((open) => !open);
+                setIsPromotionMenuOpen(alreadyHere ? !isPromotionMenuOpen : true);
               }}
             />
             {isPromotionMenuOpen && (
@@ -963,22 +999,6 @@ export default function AdminPanel() {
             )}
           </SidebarGroup>
 
-          <SidebarGroup label="Pengguna" collapsed={isDesktopSidebarCollapsed}>
-            {navigationGroups[2].items.map((item) => (
-              <SidebarNavButton
-                key={item.id}
-                icon={item.icon}
-                label={item.label}
-                active={activeAdminTab === item.id}
-                collapsed={isDesktopSidebarCollapsed}
-                onClick={() => {
-                  setActiveAdminTab(item.id);
-                  setIsMobileSidebarOpen(false);
-                }}
-              />
-            ))}
-          </SidebarGroup>
-
           <SidebarGroup label="Pengaturan" collapsed={isDesktopSidebarCollapsed}>
             <SidebarNavButton
               icon={Settings}
@@ -987,8 +1007,9 @@ export default function AdminPanel() {
               collapsed={isDesktopSidebarCollapsed}
               expanded={isSettingsMenuOpen}
               onClick={() => {
+                const alreadyHere = activeAdminTab === 'settings';
                 setActiveAdminTab('settings');
-                setIsSettingsMenuOpen((open) => !open);
+                setIsSettingsMenuOpen(alreadyHere ? !isSettingsMenuOpen : true);
               }}
             />
             {isSettingsMenuOpen && (
@@ -1020,7 +1041,7 @@ export default function AdminPanel() {
                 ))}
               </div>
             )}
-            {navigationGroups[3].items.map((item) => (
+            {navigationGroups[2].items.map((item) => (
               <SidebarNavButton
                 key={item.id}
                 icon={item.icon}
@@ -1079,7 +1100,7 @@ export default function AdminPanel() {
       </aside>
 
       <div className="dashboard-inset dashboard-content min-h-screen w-full min-w-0 space-y-5 p-4 sm:p-6 lg:my-2 lg:mr-2 lg:rounded-xl lg:border">
-        <header className="dashboard-toolbar sticky top-0 z-20 flex min-h-16 items-center justify-between gap-4 border-b px-1">
+        <header className="dashboard-toolbar sticky top-0 z-20 flex min-h-16 items-center justify-between gap-4 border-b">
           <div className="flex min-w-0 items-center gap-3">
             <button
               ref={menuButtonRef}
@@ -1113,7 +1134,7 @@ export default function AdminPanel() {
               href="/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Lihat toko</span>
@@ -1158,7 +1179,7 @@ export default function AdminPanel() {
                     setMetricsPeriod(period);
                   }
                 }}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <option value="7d">{metricsPeriodLabels['7d']}</option>
                 <option value="30d">{metricsPeriodLabels['30d']}</option>
@@ -1167,7 +1188,6 @@ export default function AdminPanel() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => void loadOverview()}
                 disabled={isLoadingMetrics}
               >
@@ -1198,7 +1218,6 @@ export default function AdminPanel() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => void loadProviderBalances()}
                 disabled={isLoadingProviderBalances}
               >
@@ -1286,42 +1305,39 @@ export default function AdminPanel() {
             </CardContent>
           </Card>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <button
-              type="button"
-              onClick={() => openTransactions('success')}
-              className="text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 rounded-xl"
-              aria-label="Lihat transaksi berhasil"
+            <ClickableCard
+              onActivate={() => openTransactions('success')}
+              ariaLabel="Lihat transaksi berhasil"
+              ringClass="focus-visible:ring-blue-600"
             >
-              <Card className="h-full">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs flex justify-between items-center">
-                    <span>Omzet berhasil</span>
-                    <DollarSign className="w-4 h-4 text-blue-600" />
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold font-sans">
-                    Rp {displayedMetrics.totalRevenue.toLocaleString('id-ID')}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-[11px] text-emerald-600 font-medium">
-                    {displayedMetrics.successfulCount} dari {displayedMetrics.totalTransactions} transaksi
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center justify-between text-xs">
+                  <span>Omzet berhasil</span>
+                  <DollarSign className="h-4 w-4 text-blue-600" />
+                </CardDescription>
+                <CardTitle className="font-sans text-2xl font-bold">
+                  Rp {displayedMetrics.totalRevenue.toLocaleString('id-ID')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[11px] font-medium text-emerald-600">
+                  {displayedMetrics.successfulCount} dari {displayedMetrics.totalTransactions} transaksi
+                </p>
+                {formatPeriodChange(displayedMetrics.totalRevenue, comparisonMetrics?.totalRevenue) && (
+                  <p className="mt-1 text-[11px] font-medium text-slate-500">
+                    {formatPeriodChange(displayedMetrics.totalRevenue, comparisonMetrics?.totalRevenue)}
                   </p>
-                  {formatPeriodChange(displayedMetrics.totalRevenue, comparisonMetrics?.totalRevenue) && (
-                    <p className="mt-1 text-[11px] font-medium text-slate-500">
-                      {formatPeriodChange(displayedMetrics.totalRevenue, comparisonMetrics?.totalRevenue)}
-                    </p>
-                  )}
-                  {formatPeriodChange(displayedMetrics.totalTransactions, comparisonMetrics?.totalTransactions) && (
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Transaksi: {formatPeriodChange(
-                        displayedMetrics.totalTransactions,
-                        comparisonMetrics?.totalTransactions,
-                      )}
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
-            </button>
+                )}
+                {formatPeriodChange(displayedMetrics.totalTransactions, comparisonMetrics?.totalTransactions) && (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Transaksi: {formatPeriodChange(
+                      displayedMetrics.totalTransactions,
+                      comparisonMetrics?.totalTransactions,
+                    )}
+                  </p>
+                )}
+              </CardContent>
+            </ClickableCard>
 
             <Card>
               <CardHeader className="pb-2">
@@ -1345,71 +1361,63 @@ export default function AdminPanel() {
               </CardContent>
             </Card>
 
-            <button
-              type="button"
-              onClick={() => setActiveAdminTab('deposits')}
-              className="text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2 rounded-xl"
-              aria-label="Buka antrean verifikasi deposit"
+            <ClickableCard
+              onActivate={() => setActiveAdminTab('deposits')}
+              ariaLabel="Buka antrean verifikasi deposit"
+              ringClass="focus-visible:ring-amber-600"
             >
-              <Card className="h-full">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs flex justify-between items-center">
-                    <span>Antrean Deposit Pending</span>
-                    <Clock className="w-4 h-4 text-amber-600" />
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold text-amber-600 font-sans">
-                    {displayedMetrics.pendingDepositsCount} Pengajuan
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-[11px] text-slate-500">
-                    Total Rp {displayedMetrics.pendingDepositsAmount.toLocaleString('id-ID')}
-                  </p>
-                </CardContent>
-              </Card>
-            </button>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center justify-between text-xs">
+                  <span>Antrean Deposit Pending</span>
+                  <Clock className="h-4 w-4 text-amber-600" />
+                </CardDescription>
+                <CardTitle className="font-sans text-2xl font-bold text-amber-600">
+                  {displayedMetrics.pendingDepositsCount} Pengajuan
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[11px] text-slate-500">
+                  Total Rp {displayedMetrics.pendingDepositsAmount.toLocaleString('id-ID')}
+                </p>
+              </CardContent>
+            </ClickableCard>
 
-            <button
-              type="button"
-              onClick={() => setActiveAdminTab('users')}
-              className="text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 rounded-xl"
-              aria-label="Buka manajemen pengguna"
+            <ClickableCard
+              onActivate={() => setActiveAdminTab('users')}
+              ariaLabel="Buka manajemen pengguna"
+              ringClass="focus-visible:ring-blue-600"
             >
-              <Card className="h-full">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs flex justify-between items-center">
-                    <span>Pengguna terdaftar</span>
-                    <Users className="w-4 h-4 text-blue-600" />
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold text-slate-900 font-sans">
-                    {displayedMetrics.userCount.toLocaleString('id-ID')}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-[11px] text-slate-500 font-medium">
-                    {displayedMetrics.activeProductCount.toLocaleString('id-ID')} produk aktif
-                  </p>
-                </CardContent>
-              </Card>
-            </button>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center justify-between text-xs">
+                  <span>Pengguna terdaftar</span>
+                  <Users className="h-4 w-4 text-blue-600" />
+                </CardDescription>
+                <CardTitle className="font-sans text-2xl font-bold text-slate-900">
+                  {displayedMetrics.userCount.toLocaleString('id-ID')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[11px] font-medium text-slate-500">
+                  {displayedMetrics.activeProductCount.toLocaleString('id-ID')} produk aktif
+                </p>
+              </CardContent>
+            </ClickableCard>
 
-            <button
-              type="button"
-              onClick={() => openTransactions('pending')}
-              className="text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2 rounded-xl"
-              aria-label="Lihat transaksi menunggu"
+            <ClickableCard
+              onActivate={() => openTransactions('pending')}
+              ariaLabel="Lihat transaksi menunggu"
+              ringClass="focus-visible:ring-amber-600"
             >
-              <Card className="h-full">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs flex justify-between items-center">
-                    <span>Transaksi menunggu</span>
-                    <Clock className={`w-4 h-4 ${
-                      (displayedMetrics.overduePendingCount ?? 0) > 0
-                        ? 'text-rose-600'
-                        : 'text-amber-600'
-                    }`} />
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold font-sans">
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center justify-between text-xs">
+                  <span>Transaksi menunggu</span>
+                  <Clock className={`h-4 w-4 ${
+                    (displayedMetrics.overduePendingCount ?? 0) > 0
+                      ? 'text-rose-600'
+                      : 'text-amber-600'
+                  }`} />
+                </CardDescription>
+                <CardTitle className="font-sans text-2xl font-bold">
                   {(displayedMetrics.pendingCount ?? 0).toLocaleString('id-ID')}
                 </CardTitle>
               </CardHeader>
@@ -1432,32 +1440,28 @@ export default function AdminPanel() {
                   </p>
                 )}
               </CardContent>
-              </Card>
-            </button>
+            </ClickableCard>
 
-            <button
-              type="button"
-              onClick={() => openTransactions('failed')}
-              className="text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 rounded-xl"
-              aria-label="Lihat transaksi gagal"
+            <ClickableCard
+              onActivate={() => openTransactions('failed')}
+              ariaLabel="Lihat transaksi gagal"
+              ringClass="focus-visible:ring-rose-600"
             >
-              <Card className="h-full">
-                <CardHeader className="pb-2">
-                  <CardDescription className="text-xs flex justify-between items-center">
-                    <span>Transaksi gagal</span>
-                    <CircleAlert className="w-4 h-4 text-rose-600" />
-                  </CardDescription>
-                  <CardTitle className="text-2xl font-bold font-sans text-rose-700">
-                    {(displayedMetrics.failedCount ?? 0).toLocaleString('id-ID')}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-[11px] text-slate-500">
-                    Dalam {metricsPeriodLabels[metricsPeriod]}
-                  </p>
-                </CardContent>
-              </Card>
-            </button>
+              <CardHeader className="pb-2">
+                <CardDescription className="flex items-center justify-between text-xs">
+                  <span>Transaksi gagal</span>
+                  <CircleAlert className="h-4 w-4 text-rose-600" />
+                </CardDescription>
+                <CardTitle className="font-sans text-2xl font-bold text-rose-700">
+                  {(displayedMetrics.failedCount ?? 0).toLocaleString('id-ID')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[11px] text-slate-500">
+                  Dalam {metricsPeriodLabels[metricsPeriod]}
+                </p>
+              </CardContent>
+            </ClickableCard>
           </div>
           <Card>
             <CardHeader>
@@ -1476,7 +1480,6 @@ export default function AdminPanel() {
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() => setActiveAdminTab('transactions')}
                   >
                     Lihat semua transaksi
@@ -1485,31 +1488,14 @@ export default function AdminPanel() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div
-                role="tablist"
-                aria-label="Aktivitas dashboard"
-                className="grid grid-cols-2 gap-2"
-              >
-                {([
-                  { id: 'transactions', label: 'Transaksi' },
-                  { id: 'mutations', label: 'Mutasi' },
-                ] as const).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={summaryActivityTab === tab.id}
-                    onClick={() => setSummaryActivityTab(tab.id)}
-                    className={`min-h-10 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                      summaryActivityTab === tab.id
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <Tabs value={summaryActivityTab} onValueChange={(next) => {
+                if (next === 'transactions' || next === 'mutations') setSummaryActivityTab(next);
+              }}>
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="transactions">Transaksi</TabsTrigger>
+                  <TabsTrigger value="mutations">Mutasi</TabsTrigger>
+                </TabsList>
+              </Tabs>
 
               {activityError ? (
                 <p role="alert" className="rounded-lg bg-rose-50 px-3 py-4 text-sm text-rose-700">
@@ -1650,7 +1636,7 @@ export default function AdminPanel() {
                       </span>
                     </button>
                   ) : (
-                    <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-700">
+                    <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-700">
                       <MessageCircle className="h-4 w-4" aria-hidden="true" />
                       WhatsApp
                     </div>
@@ -1659,14 +1645,14 @@ export default function AdminPanel() {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-mono text-xs font-bold text-slate-900">{dep.id}</span>
-                      <Badge variant={dep.type === 'static_qris' ? 'warning' : 'blue'} className="text-[10px]">
+                      <Badge variant={dep.type === 'static_qris' ? 'warning' : 'blue'} className="text-[11px]">
                         {dep.paymentMethodLabel || (dep.type === 'static_qris' ? 'QRIS Statis' : `Bank ${dep.targetBank}`)}
                       </Badge>
                       <Badge
                         variant={
                           dep.status === 'approved' ? 'success' : dep.status === 'pending' ? 'warning' : 'destructive'
                         }
-                        className="text-[10px]"
+                        className="text-[11px]"
                       >
                         {dep.status.toUpperCase()}
                       </Badge>
@@ -1693,7 +1679,7 @@ export default function AdminPanel() {
 
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-400 block">Nominal Deposit</span>
+                    <span className="text-[11px] text-slate-400 block">Nominal Deposit</span>
                     <span className="text-base font-bold text-slate-900 font-sans">
                       Rp {dep.amount.toLocaleString('id-ID')}
                     </span>
@@ -1835,8 +1821,18 @@ export default function AdminPanel() {
                 <article key={u.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
                   <div>
                     <h3 className="font-semibold text-slate-900">{u.name}</h3>
-                    <p className="mt-1 break-all text-xs text-slate-600">{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></p>
-                    <p className="mt-0.5 font-mono text-xs text-slate-500">{u.phone} <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}</Badge></p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="break-all text-xs text-slate-600">{u.email}</span>
+                      <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="text-[11px]">
+                        {u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}
+                      </Badge>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-xs text-slate-500">{u.phone}</span>
+                      <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="text-[11px]">
+                        {u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}
+                      </Badge>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
                     <div className="space-y-1">
@@ -1916,7 +1912,7 @@ export default function AdminPanel() {
             </div>
             <div className="hidden overflow-x-auto border border-slate-200 rounded-xl xl:block">
               <table className="w-full text-left text-xs text-slate-600">
-                <thead className="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-500 uppercase font-semibold text-[11px] border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">Nama Pengguna</th>
                     <th className="py-2.5 px-3">Email & No HP</th>
@@ -1937,8 +1933,8 @@ export default function AdminPanel() {
                     <tr key={u.id} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{u.name}</td>
                       <td className="py-2.5 px-3">
-                        <div>{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></div>
-                        <div className="text-[10px] text-slate-400 font-mono">{u.phone} <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="ml-1 text-[9px]">{u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}</Badge></div>
+                        <div className="flex flex-wrap items-center gap-1.5">{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="text-[11px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></div>
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400">{u.phone} <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="text-[11px]">{u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}</Badge></div>
                       </td>
                       <td className="py-2.5 px-3">
                         <select
@@ -1951,7 +1947,7 @@ export default function AdminPanel() {
                               updateUserRole(u.id, nextRole);
                             }
                           }}
-                          className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[10px] font-bold uppercase disabled:bg-slate-100 disabled:text-slate-500"
+                          className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-bold uppercase disabled:bg-slate-100 disabled:text-slate-500"
                         >
                           <option value="user">User</option>
                           <option value="agent">Member</option>
@@ -1968,7 +1964,7 @@ export default function AdminPanel() {
                               size="sm"
                               variant="outline"
                               onClick={() => updateUserRole(u.id, 'agent')}
-                              className="text-[10px] h-7 text-emerald-700"
+                              className="text-[11px] h-7 text-emerald-700"
                             >
                               Upgrade Member
                             </Button>
@@ -1977,7 +1973,7 @@ export default function AdminPanel() {
                             size="sm"
                             variant="secondary"
                             onClick={() => setEditingUserBalance({ id: u.id, name: u.name, current: u.balance })}
-                            className="text-[10px] h-7"
+                            className="text-[11px] h-7"
                           >
                             Ubah Saldo
                           </Button>
@@ -1985,7 +1981,7 @@ export default function AdminPanel() {
                             size="sm"
                             variant="outline"
                             onClick={() => setViewingUserSessions({ id: u.id, name: u.name })}
-                            className="text-[10px] h-7"
+                            className="text-[11px] h-7"
                           >
                             Sesi
                           </Button>
@@ -1994,7 +1990,7 @@ export default function AdminPanel() {
                             variant="outline"
                             disabled={u.id === currentUser?.id}
                             onClick={() => void deleteUser(u)}
-                            className="text-[10px] h-7 border-rose-200 text-rose-700 hover:bg-rose-50"
+                            className="text-[11px] h-7 border-rose-200 text-rose-700 hover:bg-rose-50"
                           >
                             Hapus
                           </Button>
@@ -2229,7 +2225,7 @@ export default function AdminPanel() {
                     value={productForm.sellPriceUser}
                     onChange={(e) => setProductForm({ ...productForm, sellPriceUser: parseInt(e.target.value, 10) || 0 })}
                   />
-                  <p className="mt-1 text-[10px] text-slate-500">
+                  <p className="mt-1 text-[11px] text-slate-500">
                     Markup {formatMarkupText(
                       calculateMarkup(productForm.basePrice, productForm.sellPriceUser),
                     )}
@@ -2242,7 +2238,7 @@ export default function AdminPanel() {
                     value={productForm.sellPriceAgent}
                     onChange={(e) => setProductForm({ ...productForm, sellPriceAgent: parseInt(e.target.value, 10) || 0 })}
                   />
-                  <p className="mt-1 text-[10px] text-slate-500">
+                  <p className="mt-1 text-[11px] text-slate-500">
                     Markup {formatMarkupText(
                       calculateMarkup(productForm.basePrice, productForm.sellPriceAgent),
                     )}
@@ -2261,7 +2257,7 @@ export default function AdminPanel() {
                     compareAtPrice: e.target.value ? parseInt(e.target.value, 10) : null,
                   })}
                 />
-                <p className="mt-1 text-[10px] text-slate-500">
+                <p className="mt-1 text-[11px] text-slate-500">
                   Harus lebih tinggi dari harga jual dan akan tampil dicoret di katalog.
                 </p>
               </div>
@@ -2292,6 +2288,7 @@ export default function AdminPanel() {
           message={isLoadingMetrics ? 'Memuat ringkasan admin…' : 'Memuat saldo vendor…'}
         />
       )}
+      {confirmDialog}
     </div>
   );
 }

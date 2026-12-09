@@ -7,6 +7,7 @@ import {
   parseProductSyncInterval,
   resolveProductSyncInterval,
 } from '../src/lib/digiflazz-product-sync-schedule.ts';
+import { clampToSyncWindow, defaultOperationalHours, isSyncAllowed } from '../src/lib/operational-hours.ts';
 import { resolveVariant } from '../src/lib/product-variant.ts';
 
 test('product type comes from the Digiflazz type field', () => {
@@ -121,6 +122,27 @@ test('saved day-based interval values stay compatible with explicit interval IDs
   assert.equal(parseProductSyncInterval('1'), '1d');
   assert.equal(parseProductSyncInterval('14'), '14d');
   assert.equal(parseProductSyncInterval('invalid'), null);
+});
+
+test('a next run landing in the cutoff minutes is pushed to the 05:00 window', () => {
+  const config = defaultOperationalHours;
+  // 22:00Z is 05:00 WIB and 15:00Z is 22:00 WIB, so a config finishing at
+  // 15:30Z (22:30 WIB) would otherwise schedule a run at 22:30 instead of 05:00.
+  const completedAt = new Date('2026-11-15T15:30:00.000Z');
+  const naive = getNextDigiflazzProductSyncAt(completedAt, '30m');
+  assert.equal(naive.toISOString(), '2026-11-15T16:00:00.000Z', 'the raw interval lands at 23:00 WIB');
+  assert.equal(isSyncAllowed(naive, config), false);
+  assert.equal(
+    clampToSyncWindow(naive, config).toISOString(),
+    '2026-11-15T22:00:00.000Z',
+    'the clamp moves it to 05:00 WIB',
+  );
+});
+
+test('a next run already inside the window is left alone', () => {
+  const config = defaultOperationalHours;
+  const naive = getNextDigiflazzProductSyncAt(new Date('2026-11-15T03:00:00.000Z'), '30m');
+  assert.equal(clampToSyncWindow(naive, config).toISOString(), naive.toISOString());
 });
 
 test('explicit interval wins unless a legacy day override comes from the environment', () => {

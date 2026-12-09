@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, Monitor, Smartphone, Tablet, Terminal, type LucideIcon } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -76,6 +77,7 @@ export default function SessionList({
   allowRevokeOthers = true,
   currentSessionId,
 }: SessionListProps) {
+  const { confirm: askConfirm, dialog: confirmDialog } = useConfirmDialog();
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(currentSessionId ?? null);
   const [error, setError] = useState('');
@@ -99,9 +101,12 @@ export default function SessionList({
   }, [endpoint, reloadKey]);
 
   const revoke = async (row: SessionRow) => {
-    if (!window.confirm(
-      `Keluarkan sesi ${describeUserAgent(row.userAgent).label}? Perangkat itu harus masuk ulang.`,
-    )) return;
+    const approved = await askConfirm({
+      title: `Keluarkan sesi ${describeUserAgent(row.userAgent).label}?`,
+      description: 'Perangkat itu harus masuk ulang untuk memakai akun ini lagi.',
+      confirmLabel: 'Keluarkan sesi',
+    });
+    if (!approved) return;
     setPendingId(row.id);
     setMessage('');
     setError('');
@@ -121,7 +126,12 @@ export default function SessionList({
   };
 
   const revokeOthers = async () => {
-    if (!window.confirm('Keluarkan semua perangkat lain? Hanya sesi ini yang tetap aktif.')) return;
+    const approved = await askConfirm({
+      title: 'Keluarkan semua perangkat lain?',
+      description: 'Hanya sesi yang sedang Anda pakai sekarang yang tetap aktif.',
+      confirmLabel: 'Keluarkan semua',
+    });
+    if (!approved) return;
     setPendingId('others');
     setMessage('');
     setError('');
@@ -143,6 +153,7 @@ export default function SessionList({
   const otherCount = sessions?.filter((row) => row.id !== currentId).length ?? 0;
 
   return (
+    <>
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -221,5 +232,8 @@ export default function SessionList({
         )}
       </CardContent>
     </Card>
+    {confirmDialog}
+    </>
   );
 }
+

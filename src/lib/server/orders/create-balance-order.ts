@@ -28,6 +28,7 @@ import {
   readDigiflazzTransactionResponse,
 } from '@/lib/digiflazz-protocol';
 import { isValidTransactionPin } from '@/lib/server/transaction-pin-core';
+import { orderCutoffRejection } from '@/lib/server/operational-hours-config';
 import { verifyAndRecordTransactionPin } from '@/lib/server/transaction-pin';
 import {
   createFlashSaleReservation,
@@ -90,6 +91,14 @@ async function getVendorSwitchValues() {
 export async function createBalanceOrder(
   input: CreateBalanceOrderInput,
 ): Promise<CreateBalanceOrderResult> {
+  // The nightly cutoff stops orders before any balance moves, vendor call, or PIN
+  // attempt is recorded: sellers close around this hour, so an order placed here
+  // would only fail and need a refund, and a rejected order must not burn the
+  // customer's PIN attempts. Manual deposits stay open; the dashboard warns the
+  // buyer that the payment may land late.
+  const cutoff = orderCutoffRejection();
+  if (cutoff) return { status: 409, body: cutoff };
+
   if (input.user.role === 'user' || input.user.role === 'agent') {
     if (!isValidTransactionPin(input.transactionPin)) {
       return { status: 400, body: { error: 'INVALID_TRANSACTION_PIN' } };

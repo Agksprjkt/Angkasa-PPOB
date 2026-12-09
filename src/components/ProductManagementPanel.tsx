@@ -25,6 +25,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 import {
   Dialog,
   DialogContent,
@@ -124,6 +125,7 @@ function ProviderDetailPanel({
   onToggleStatus: (product: Product, status: Product['status']) => Promise<boolean>;
 }) {
   const { refreshProducts, addToast, updateProduct, bulkUpdateProductStatus } = usePPOB();
+  const { confirm, dialog: providerConfirmDialog } = useConfirmDialog();
   const sourceOperators = useMemo(() => {
     const sources = new Map<string, {
       operator: string;
@@ -486,7 +488,12 @@ function ProviderDetailPanel({
   };
 
   const removeAsset = async (kind: 'icon' | 'cover') => {
-    if (!window.confirm(`Hapus ${kind === 'icon' ? 'ikon' : 'cover'} provider ini?`)) return;
+    const approved = await confirm({
+      title: `Hapus ${kind === 'icon' ? 'ikon' : 'cover'} provider ini?`,
+      description: 'Katalog kembali memakai tampilan bawaan sampai Anda mengunggah berkas baru.',
+      confirmLabel: 'Hapus berkas',
+    });
+    if (!approved) return;
     setIsUploading(kind);
     try {
       const params = new URLSearchParams({
@@ -1014,7 +1021,7 @@ function ProviderDetailPanel({
                                   : current)}
                                 className="h-8 w-44 text-xs"
                               />
-                              <span className="block text-[10px] text-slate-500">
+                              <span className="block text-[11px] text-slate-500">
                                 Tampil sebagai penanda di toko. Kosongkan untuk memakai nama vendor.
                               </span>
                               <select
@@ -1077,7 +1084,7 @@ function ProviderDetailPanel({
                                   className="h-8 w-44 text-xs"
                                 />
                               )}
-                              <span className="block max-w-56 text-[10px] text-slate-500">
+                              <span className="block max-w-56 text-[11px] text-slate-500">
                                 Pilih tipe yang sudah ada agar tidak terpecah jadi dua. Kosongkan agar tipe diambil ulang dari sync vendor.
                               </span>
                               <select
@@ -1125,7 +1132,7 @@ function ProviderDetailPanel({
                                   className="h-8 w-56 text-xs"
                                 />
                               ) : (
-                                <span className="block max-w-56 text-[10px] text-slate-500">
+                                <span className="block max-w-56 text-[11px] text-slate-500">
                                   Pilih grup tersimpan atau buat grup baru. Produk tanpa grup kustom tetap pada grup default.
                                 </span>
                               )}
@@ -1139,17 +1146,17 @@ function ProviderDetailPanel({
                                   : current)}
                                 className="h-8 w-44 text-xs"
                               />
-                              <span className="block text-[10px] text-slate-500">
+                              <span className="block text-[11px] text-slate-500">
                                 Hanya tampilan; tidak mengubah harga. Kosongkan untuk menyembunyikan badge.
                               </span>
                             </div>
                           ) : (
                             <div className="mt-1 flex flex-wrap items-center gap-1">
-                              <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                                 {vendorLabelOf(product)}
                               </span>
                               {product.variant && (
-                                <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                   product.variantSource === 'manual'
                                     ? 'bg-sky-50 text-sky-700'
                                     : 'bg-slate-100 text-slate-600'
@@ -1159,12 +1166,12 @@ function ProviderDetailPanel({
                                 </span>
                               )}
                               {product.storefrontGroup && (
-                                <span className="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                                <span className="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
                                   Grup: {product.storefrontGroup}
                                 </span>
                               )}
                               {product.promoBadge && (
-                                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800">
+                                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold uppercase text-amber-800">
                                   Badge: {product.promoBadge}
                                 </span>
                               )}
@@ -1202,7 +1209,7 @@ function ProviderDetailPanel({
                                 : current)}
                               className="h-8 text-right text-xs"
                           />
-                          <span className="block text-right text-[10px] text-slate-500">Markup jual</span>
+                          <span className="block text-right text-[11px] text-slate-500">Markup jual</span>
                         </div>
                       ) : (
                         <>
@@ -1261,7 +1268,7 @@ function ProviderDetailPanel({
                                 : current)}
                               className="h-8 text-right text-xs"
                           />
-                          <span className="block text-right text-[10px] font-normal text-slate-500">Markup member</span>
+                          <span className="block text-right text-[11px] font-normal text-slate-500">Markup member</span>
                         </div>
                       ) : (
                         <>
@@ -1346,11 +1353,14 @@ function ProviderDetailPanel({
                               variant="outline"
                               disabled={pending}
                               onClick={() => {
-                                if (window.confirm(
-                                  `Nonaktifkan "${product.name}"? Produk disembunyikan dari katalog, riwayat transaksi tetap tersimpan.`,
-                                )) {
-                                  void onToggleStatus(product, 'inactive');
-                                }
+                                void (async () => {
+                                  const approved = await confirm({
+                                    title: `Nonaktifkan "${product.name}"?`,
+                                    description: 'Produk disembunyikan dari katalog, riwayat transaksi tetap tersimpan.',
+                                    confirmLabel: 'Nonaktifkan produk',
+                                  });
+                                  if (approved) void onToggleStatus(product, 'inactive');
+                                })();
                               }}
                             >
                               <Trash2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
@@ -1409,6 +1419,7 @@ function ProviderDetailPanel({
         }}
         disabled={isUploading !== null}
       />
+      {providerConfirmDialog}
     </div>
   );
 }
@@ -2043,7 +2054,7 @@ export default function ProductManagementPanel({
                             disabled={isUploadingGroupIcon}
                             aria-label={`Ganti ikon ${categoryLabels[group.category]} ${group.operator}`}
                             title="Ganti ikon sumber operator; perubahan berlaku pada semua kelompok etalase"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-sky-50 text-[10px] font-bold uppercase text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-60"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-sky-50 text-[11px] font-bold uppercase text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-60"
                           >
                             {groupIconUrl ? (
                               // eslint-disable-next-line @next/next/no-img-element
