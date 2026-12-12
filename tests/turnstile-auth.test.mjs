@@ -32,6 +32,26 @@ test('auth UI attaches one-use response headers and never sends tokens on OTP ve
   assert.doesNotMatch(authClientSource, /turnstile|x-captcha-response/);
 });
 
+test('registration requests a fresh Turnstile challenge before sending WhatsApp OTP', () => {
+  const registrationFlow = widgetSource.slice(
+    widgetSource.indexOf('const handleRegister'),
+    widgetSource.indexOf('const sendRegistrationOtp'),
+  );
+  const otpFlow = widgetSource.slice(
+    widgetSource.indexOf('const sendRegistrationOtp'),
+    widgetSource.indexOf('const handleOpenChange'),
+  );
+
+  assert.match(registrationFlow, /setRegistrationCreated\(true\)/);
+  assert.doesNotMatch(registrationFlow, /requestRegistrationOtp\(/);
+  assert.match(otpFlow, /requestRegistrationOtp\(toInternationalPhoneNumber\(regPhone\), captchaRequestOptions\(\)\)/);
+  assert.match(widgetSource, /turnstileSiteKey && \(activeTab === 'login' \|\| activeTab === 'register'\)/);
+});
+
+test('Turnstile loader reuses the API when it has already loaded', () => {
+  assert.match(widgetSource, /function loadTurnstileApi\(\) \{\s*if \(window\.turnstile\) return Promise\.resolve\(\);/);
+});
+
 test('system config parser keeps auth defaults when optional captcha is not configured', () => {
   const parsed = parseSystemConfig({ auth: { baseUrl: 'https://shop.example.test' } });
   assert.equal(parsed.auth.baseUrl, 'https://shop.example.test');

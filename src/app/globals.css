@@ -932,6 +932,70 @@
   display: none;
 }
 
+.liquid-theme .auth-modal-card {
+  --auth-surface: #ffffff;
+  --auth-border: #e4e4e7;
+  --auth-text: #18181b;
+  --auth-muted: #71717a;
+  --auth-input: #ffffff;
+  --auth-input-border: #d4d4d8;
+  --auth-input-text: #18181b;
+  --auth-button: #2563eb;
+  --auth-button-text: #ffffff;
+  --auth-button-hover: #1d4ed8;
+  --auth-secondary-border: #d4d4d8;
+  --auth-secondary-text: #18181b;
+  --auth-secondary-hover: #f4f4f5;
+  --auth-helper: #f4f4f5;
+  --auth-helper-border: #e4e4e7;
+  --auth-helper-text: #52525b;
+  --auth-link: #2563eb;
+  --auth-link-hover: #1d4ed8;
+  --auth-error: #fef2f2;
+  --auth-error-border: #fecaca;
+  --auth-error-text: #b91c1c;
+  --auth-warning: #fffbeb;
+  --auth-warning-border: #fde68a;
+  --auth-warning-text: #92400e;
+  color: var(--auth-text);
+  background-color: var(--auth-surface) !important;
+  background-image: none !important;
+  border-color: var(--auth-border) !important;
+  box-shadow: 0 24px 70px -24px rgba(15, 23, 42, 0.28);
+}
+
+.liquid-theme .auth-modal-card::before {
+  display: none;
+}
+
+.liquid-theme[data-theme="dark"] .auth-modal-card {
+  --auth-surface: #171717;
+  --auth-border: #3f3f46;
+  --auth-text: #fafafa;
+  --auth-muted: #a1a1aa;
+  --auth-input: #222222;
+  --auth-input-border: #3f3f46;
+  --auth-input-text: #fafafa;
+  --auth-button: #f4f4f5;
+  --auth-button-text: #18181b;
+  --auth-button-hover: #ffffff;
+  --auth-secondary-border: #3f3f46;
+  --auth-secondary-text: #f4f4f5;
+  --auth-secondary-hover: #27272a;
+  --auth-helper: #27272a;
+  --auth-helper-border: #3f3f46;
+  --auth-helper-text: #d4d4d8;
+  --auth-link: #e4e4e7;
+  --auth-link-hover: #ffffff;
+  --auth-error: rgba(127, 29, 29, 0.25);
+  --auth-error-border: #7f1d1d;
+  --auth-error-text: #fecaca;
+  --auth-warning: rgba(120, 53, 15, 0.25);
+  --auth-warning-border: #78350f;
+  --auth-warning-text: #fde68a;
+  box-shadow: 0 24px 70px -24px rgba(0, 0, 0, 0.8);
+}
+
 .liquid-theme[data-theme="dark"] .liquid-glass-nav {
   border-color: var(--border);
   background-color: #18181b;

@@ -8,7 +8,7 @@ is available through Resend email for real email addresses and through WhatsApp
 OTP for phone accounts.
 Passwords must contain at least 8 characters.
 
-Optional Cloudflare Turnstile challenge protects web login, registration, Google sign-in, and registration OTP requests when both `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are configured. The backend validates one-use tokens with Cloudflare before processing each protected auth request; keep the secret server-only. With either key unset, the challenge is disabled. Existing auth rate limits remain active.
+Optional Cloudflare Turnstile challenge protects web login, registration, Google sign-in, and registration OTP requests when both `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are configured. Each protected request uses its own one-use token; after creating an account, solve a fresh challenge before sending or resending the WhatsApp OTP. OTP verification itself does not require a challenge. The backend validates tokens with Cloudflare before processing each protected auth request; keep the secret server-only. With either key unset, the challenge is disabled. Existing auth rate limits remain active.
 
 ## Local setup
 

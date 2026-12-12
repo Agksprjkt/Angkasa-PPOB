@@ -3,29 +3,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight,
-  History,
-  LockKeyhole,
-  Mail,
-  Phone,
-  ReceiptText,
-  Smartphone,
-  Sparkles,
-  UserRound,
-} from 'lucide-react';
-import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
 } from '@/components/ui/dialog';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
-import StoreLogo from '@/components/StoreLogo';
 import { authClient } from '@/lib/auth-client';
 
 interface AuthModalProps {
@@ -35,23 +26,10 @@ interface AuthModalProps {
 
 type AuthTab = 'login' | 'register';
 
-const authInputClassName =
-  'h-12 rounded-xl border-border bg-background pl-11 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
-
-const authPasswordClassName =
-  'h-12 rounded-xl border-border bg-background pl-11 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
-
 const authPlainInputClassName =
-  'h-12 rounded-xl border-border bg-background text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
-
-function FieldIcon({ icon: Icon }: { icon: typeof Mail }) {
-  return (
-    <Icon
-      aria-hidden="true"
-      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-    />
-  );
-}
+  'h-10 rounded-md border-[var(--auth-input-border)] bg-[var(--auth-input)] text-sm text-[var(--auth-input-text)] shadow-none placeholder:text-[var(--auth-muted)] focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/30';
+const authPrimaryButtonClassName =
+  'h-10 w-full rounded-md bg-[var(--auth-button)] font-medium text-[var(--auth-button-text)] shadow-none hover:bg-[var(--auth-button-hover)]';
 
 declare global {
   interface Window {
@@ -64,7 +42,7 @@ declare global {
           callback: (token: string) => void;
           'expired-callback': () => void;
           'error-callback': () => void;
-          theme: 'light';
+          theme: 'light' | 'dark';
         },
       ) => string;
       remove: (widgetId: string) => void;
@@ -93,6 +71,38 @@ function getSocialErrorMessage(error: { message?: string } | null | undefined) {
   return message || 'Login Google tidak berhasil. Silakan coba kembali.';
 }
 
+let turnstileApiLoad: Promise<void> | null = null;
+
+function loadTurnstileApi() {
+  if (window.turnstile) return Promise.resolve();
+  if (turnstileApiLoad) return turnstileApiLoad;
+
+  let script = document.querySelector<HTMLScriptElement>('script[data-turnstile-api]');
+  if (!script) {
+    script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.dataset.turnstileApi = 'true';
+  }
+
+  const loadPromise = new Promise<void>((resolve, reject) => {
+    script.addEventListener('load', () => {
+      if (window.turnstile) resolve();
+      else reject(new Error('TURNSTILE_API_UNAVAILABLE'));
+    }, { once: true });
+    script.addEventListener('error', () => reject(new Error('TURNSTILE_API_LOAD_FAILED')), { once: true });
+    if (!script.isConnected) document.head.append(script);
+  });
+
+  turnstileApiLoad = loadPromise.catch((error: unknown) => {
+    script?.remove();
+    turnstileApiLoad = null;
+    throw error;
+  });
+  return turnstileApiLoad;
+}
+
 export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const [storeName, setStoreName] = useState('');
   const [storeIdentityError, setStoreIdentityError] = useState('');
@@ -115,9 +125,8 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileError, setTurnstileError] = useState('');
-  const [turnstileApiReady, setTurnstileApiReady] = useState(false);
-  const turnstileLoadHandler = useRef<(() => void) | null>(null);
   const turnstileWidgetId = useRef<string | null>(null);
+  const [turnstileTheme, setTurnstileTheme] = useState<'light' | 'dark'>('light');
   const [emailRecoveryEnabled, setEmailRecoveryEnabled] = useState(false);
   const [providerStatusError, setProviderStatusError] = useState('');
 
@@ -156,60 +165,72 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   }, [open]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    const updateTheme = () => {
+      setTurnstileTheme(root.dataset.theme === 'dark' ? 'dark' : 'light');
+    };
+    updateTheme();
+    const observer = new MutationObserver(updateTheme);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     if (!open || !turnstileSiteKey || !['login', 'register'].includes(activeTab)) return;
     let widgetId: string | null = null;
     let cancelled = false;
-    let script: HTMLScriptElement | null = null;
     const renderWidget = () => {
-      if (cancelled || !window.turnstile || !turnstileApiReady) return false;
+      if (cancelled || !window.turnstile) return false;
       const container = document.getElementById('auth-turnstile-widget');
       if (!container) return false;
-      widgetId = window.turnstile.render(container, {
-        sitekey: turnstileSiteKey,
-        action: 'auth',
-        callback: (token) => {
-          setTurnstileToken(token);
-          setTurnstileError('');
-        },
-        'expired-callback': () => {
-          setTurnstileToken('');
-          setTurnstileError('Verifikasi kedaluwarsa. Silakan ulangi.');
-        },
-        'error-callback': () => {
-          setTurnstileToken('');
-          setTurnstileError('Verifikasi belum tersedia. Coba lagi.');
-        },
-        theme: 'light',
-      });
+      try {
+        widgetId = window.turnstile.render(container, {
+          sitekey: turnstileSiteKey,
+          action: 'auth',
+          callback: (token) => {
+            setTurnstileToken(token);
+            setTurnstileError('');
+          },
+          'expired-callback': () => {
+            setTurnstileToken('');
+            setTurnstileError('Verifikasi kedaluwarsa. Silakan ulangi.');
+          },
+          'error-callback': () => {
+            setTurnstileToken('');
+            setTurnstileError('Verifikasi belum tersedia. Coba lagi.');
+          },
+          theme: turnstileTheme,
+        });
+      } catch {
+        setTurnstileError('Widget verifikasi tidak dapat dimuat.');
+        return false;
+      }
       turnstileWidgetId.current = widgetId;
       return true;
     };
-    if (!renderWidget()) {
-      script = document.querySelector<HTMLScriptElement>('script[data-turnstile-api]');
-      if (!script) {
-        script = document.createElement('script');
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-        script.async = true;
-        script.defer = true;
-        script.dataset.turnstileApi = 'true';
-        document.head.append(script);
+
+    const mountWidget = () => {
+      if (!renderWidget() && !cancelled) {
+        setTurnstileError('Widget verifikasi tidak dapat dimuat.');
       }
-      const handleLoad = () => setTurnstileApiReady(true);
-      turnstileLoadHandler.current = handleLoad;
-      script.addEventListener('load', handleLoad, { once: true });
-      script.addEventListener('error', () => setTurnstileError('Widget verifikasi tidak dapat dimuat.'), { once: true });
+    };
+    if (window.turnstile) {
+      mountWidget();
+    } else {
+      void loadTurnstileApi()
+        .then(mountWidget)
+        .catch(() => {
+          if (!cancelled) setTurnstileError('Widget verifikasi tidak dapat dimuat.');
+        });
     }
+
     return () => {
       cancelled = true;
       if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
-      turnstileWidgetId.current = null;
+      if (turnstileWidgetId.current === widgetId) turnstileWidgetId.current = null;
       setTurnstileToken('');
-      if (script && turnstileLoadHandler.current) {
-        script.removeEventListener('load', turnstileLoadHandler.current);
-        turnstileLoadHandler.current = null;
-      }
     };
-  }, [activeTab, open, turnstileApiReady, turnstileSiteKey]);
+  }, [activeTab, open, turnstileSiteKey, turnstileTheme]);
 
   useEffect(() => {
     if (!open) return;
@@ -256,10 +277,6 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
 
   const handleTabChange = (value: string) => {
     if (value !== 'login' && value !== 'register') return;
-    if (turnstileWidgetId.current && window.turnstile) {
-      window.turnstile.remove(turnstileWidgetId.current);
-      turnstileWidgetId.current = null;
-    }
     setTurnstileToken('');
     setTurnstileError('');
     setActiveTab(value);
@@ -328,7 +345,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     }
   };
 
-  const requestRegistrationOtp = async (phoneNumber: string, captchaOptions?: { headers: Record<string, string> }) => {
+  const requestRegistrationOtp = async (phoneNumber: string, captchaOptions: { headers: Record<string, string> }) => {
     const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber }, captchaOptions);
     if (error) throw new Error(getErrorMessage(error));
     setVerifiedPhone(phoneNumber);
@@ -350,7 +367,6 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     }
 
     setIsLoading(true);
-    let accountCreated = false;
     try {
       const email = regEmail.trim().toLowerCase();
       const { error } = await authClient.signUp.email({
@@ -359,7 +375,6 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         password: regPassword,
       }, captchaRequestOptions());
       if (error) throw new Error(getErrorMessage(error));
-      accountCreated = true;
       setRegistrationCreated(true);
 
       if (emailRecoveryEnabled) {
@@ -380,25 +395,20 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         );
       }
 
-      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone), captchaRequestOptions());
     } catch (error) {
       setErrorMessage(
-        accountCreated
-          ? 'Akun sudah dibuat, tetapi OTP WhatsApp gagal dikirim. Coba kirim ulang atau masuk dengan email dan kata sandi.'
-          : error instanceof Error
-            ? error.message
-            : 'Pendaftaran gagal. Silakan coba kembali.',
+        error instanceof Error ? error.message : 'Pendaftaran gagal. Silakan coba kembali.',
       );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const retryRegistrationOtp = async () => {
+  const sendRegistrationOtp = async () => {
     setIsLoading(true);
     setErrorMessage('');
     if (turnstileSiteKey && (!turnstileToken || !turnstileWidgetId.current)) {
-      setTurnstileError('Selesaikan verifikasi sebelum mengirim ulang kode.');
+      setTurnstileError('Selesaikan verifikasi sebelum mengirim kode WhatsApp.');
       setIsLoading(false);
       return;
     }
@@ -460,303 +470,210 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
 
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} wide solidOverlay>
+    <Dialog open={open} onOpenChange={handleOpenChange} wide>
       <DialogContent
         onClose={() => handleOpenChange(false)}
-        className="mx-auto max-h-[92vh] max-w-[32rem] overflow-hidden border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-2xl lg:mx-0 lg:max-w-5xl"
+        className="mx-auto max-h-[92vh] max-w-sm overflow-hidden border-0 bg-transparent p-0 text-foreground shadow-none"
       >
-        <div className="grid max-h-[92vh] overflow-y-auto lg:grid-cols-[0.84fr_1.16fr]">
-          <aside className="hidden min-h-[620px] flex-col justify-between bg-fintech-dark px-8 py-9 text-white lg:flex lg:px-10 lg:py-10">
-            <StoreLogo
-              onDark
-              imageClassName="max-h-10 max-w-48"
-              textClassName="max-w-48 truncate text-lg font-semibold text-white"
-            />
-
-            <div className="max-w-sm">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-fintech-primary px-3 py-1.5 text-xs font-medium text-slate-200">
-                <Sparkles className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                Belanja produk digital
-              </div>
-              <h2 className="text-3xl font-semibold leading-tight tracking-tight lg:text-[2.1rem]">
-                {activeTab === 'register'
-                  ? registrationCreated
-                    ? 'Verifikasi nomor Anda.'
-                    : 'Semua kebutuhan digital, satu akun.'
-                  : 'Senang bertemu kembali.'}
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-slate-300">
-                Akses layanan dan pantau transaksi dari satu tempat.
-              </p>
-              <ul className="mt-7 space-y-3 border-t border-fintech-primary pt-5 text-sm text-slate-200">
-                <li className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fintech-primary">
-                    <Smartphone className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  </span>
-                  Pulsa dan paket data
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fintech-primary">
-                    <ReceiptText className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  </span>
-                  Pembayaran tagihan
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fintech-primary">
-                    <History className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  </span>
-                  Riwayat transaksi akun Anda
-                </li>
-              </ul>
-            </div>
-
-            <div className="flex items-center gap-2 border-t border-fintech-primary pt-5 text-xs text-slate-300">
-              <LockKeyhole className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
-              Verifikasi keamanan sebelum transaksi.
-            </div>
-          </aside>
-
-          <section className="min-w-0 p-5 sm:p-8 lg:border-l lg:border-border lg:px-10 lg:py-9">
-            <div className="mb-7 flex items-center pr-10 lg:hidden">
-              <StoreLogo
-                imageClassName="max-h-8 max-w-36"
-                textClassName="max-w-40 truncate text-base font-semibold text-card-foreground"
-              />
-            </div>
-
-            <DialogHeader className="mb-5 border-0 p-0">
-              <DialogTitle className="text-[1.65rem] font-semibold leading-tight tracking-[-0.03em] text-card-foreground">
-                {activeTab === 'register' ? 'Buat akun baru' : 'Masuk ke akun'}
-              </DialogTitle>
-              <DialogDescription className="mt-1 text-sm leading-6 text-muted-foreground">
-                {activeTab === 'register'
-                  ? 'Daftar dengan nama, email, WhatsApp, dan kata sandi.'
-                  : storeName
-                    ? `Masuk untuk melanjutkan ke ${storeName}.`
-                    : 'Masuk menggunakan Google, email, atau nomor WhatsApp.'}
-              </DialogDescription>
-            </DialogHeader>
-
+        <Card className="auth-modal-card max-h-[92vh] overflow-y-auto rounded-xl">
+          <CardHeader className="gap-1.5 pb-2 pr-12">
+            <CardTitle className="text-base tracking-tight">
+              {activeTab === 'register' ? 'Buat akun baru' : 'Masuk ke akun'}
+            </CardTitle>
+            <CardDescription className="leading-relaxed text-[var(--auth-muted)]">
+              {activeTab === 'register'
+                ? 'Daftar dengan email dan nomor WhatsApp.'
+                : storeName
+                  ? `Masuk untuk melanjutkan ke ${storeName}.`
+                  : 'Masukkan email atau nomor WhatsApp untuk melanjutkan.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
             {storeIdentityError && (
-              <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status">
+              <p className="rounded-md border border-[var(--auth-warning-border)] bg-[var(--auth-warning)] px-3 py-2 text-xs text-[var(--auth-warning-text)]" role="status">
                 Nama dan logo aplikasi belum dapat dimuat. Anda tetap bisa masuk atau mendaftar.
               </p>
             )}
 
-            <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className="mb-5 grid w-full grid-cols-2 rounded-xl bg-slate-100 text-slate-600">
-                <TabsTrigger
-                  value="login"
-                  className="h-10 text-sm font-semibold"
-                >
-                  Masuk
-                </TabsTrigger>
-                <TabsTrigger
-                  value="register"
-                  className="h-10 text-sm font-semibold"
-                >
-                  Daftar
-                </TabsTrigger>
-              </TabsList>
+            {providerStatusError ? (
+              <p role="status" className="rounded-md border border-[var(--auth-warning-border)] bg-[var(--auth-warning)] px-3 py-2 text-xs text-[var(--auth-warning-text)]">{providerStatusError}</p>
+            ) : null}
+            {turnstileSiteKey && (activeTab === 'login' || activeTab === 'register') && (
+              <div className="space-y-2">
+                <div
+                  id="auth-turnstile-widget"
+                  key={`${activeTab}-${turnstileSiteKey}`}
+                  className="min-h-[65px]"
+                />
+                {turnstileError && <p role="alert" className="text-xs text-[var(--auth-error-text)]">{turnstileError}</p>}
+              </div>
+            )}
 
-              {googleEnabled ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isLoading}
-                  className="h-12 w-full rounded-xl border-border bg-card font-semibold text-card-foreground shadow-none hover:bg-muted"
-                  onClick={() => void handleGoogleSignIn()}
-                >
-                  <span aria-hidden="true" className="mr-2 font-bold text-blue-700">G</span>
-                  {isLoading ? 'Menghubungkan…' : 'Lanjutkan dengan Google'}
-                </Button>
-              ) : null}
-              {providerStatusError ? (
-                <p role="status" className="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-800">{providerStatusError}</p>
-              ) : null}
-              {turnstileSiteKey && (activeTab === 'login' || (activeTab === 'register' && !registrationCreated)) && (
-                <div className="space-y-2">
-                  <div
-                    id="auth-turnstile-widget"
-                    key={`${activeTab}-${turnstileSiteKey}`}
-                    className="min-h-[65px]"
-                  />
-                  {turnstileError && <p role="alert" className="text-xs text-rose-700">{turnstileError}</p>}
-                </div>
-              )}
-              {googleEnabled ? (
-                <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
-                  <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                  atau dengan email / WhatsApp
-                  <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                </div>
-              ) : null}
-
-              <TabsContent value="login">
-                <form onSubmit={handleLoginSubmit} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="login-identifier">Email atau nomor WhatsApp</Label>
-                    <div className="relative">
-                      <FieldIcon icon={loginIdentifier.includes('@') ? Mail : Phone} />
-                      <Input
-                        id="login-identifier"
-                        type="text"
-                        autoComplete="username"
-                        placeholder="nama@email.com atau 08xxxxxxxxxx"
-                        required
-                        value={loginIdentifier}
-                        onChange={(event) => setLoginIdentifier(event.target.value)}
-                        className={authInputClassName}
-                      />
-                    </div>
+            {activeTab === 'login' ? (
+              <>
+                <form onSubmit={handleLoginSubmit} className="space-y-5">
+                  <div className="space-y-2">
+                    <Label htmlFor="login-identifier" className="text-sm text-[var(--auth-text)]">Email atau nomor WhatsApp</Label>
+                    <Input
+                      id="login-identifier"
+                      type="text"
+                      autoComplete="username"
+                      placeholder="nama@email.com atau 08xxxxxxxxxx"
+                      required
+                      value={loginIdentifier}
+                      onChange={(event) => setLoginIdentifier(event.target.value)}
+                      className={authPlainInputClassName}
+                    />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="login-password">Kata sandi</Label>
-                    <div className="relative">
-                      <FieldIcon icon={LockKeyhole} />
-                      <PasswordInput
-                        id="login-password"
-                        autoComplete="current-password"
-                        required
-                        value={loginPassword}
-                        onChange={(event) => setLoginPassword(event.target.value)}
-                        className={authPasswordClassName}
-                      />
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="login-password" className="text-sm text-[var(--auth-text)]">Kata sandi</Label>
+                      <Link
+                        href={loginIdentifier.includes('@') ? '/lupa-sandi?method=email' : '/lupa-sandi?method=whatsapp'}
+                        onClick={() => onOpenChange(false)}
+                        className="text-xs font-medium text-[var(--auth-link)] underline-offset-4 hover:text-[var(--auth-link-hover)] hover:underline"
+                      >
+                        Lupa kata sandi?
+                      </Link>
                     </div>
+                    <PasswordInput
+                      id="login-password"
+                      autoComplete="current-password"
+                      required
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      className={authPlainInputClassName}
+                    />
                   </div>
                   {errorMessage && (
-                    <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                    <p role="alert" className="rounded-md border border-[var(--auth-error-border)] bg-[var(--auth-error)] px-3 py-2 text-sm text-[var(--auth-error-text)]">
                       {errorMessage}
                     </p>
                   )}
                   <Button
                     type="submit"
-                    variant="emerald"
                     disabled={isLoading}
-                    className="h-12 w-full rounded-xl font-semibold"
+                    className={authPrimaryButtonClassName}
                   >
                     {isLoading ? 'Memverifikasi…' : 'Masuk'}
-                    {!isLoading && <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />}
                   </Button>
-                  <Link
-                    href={loginIdentifier.includes('@') ? '/lupa-sandi?method=email' : '/lupa-sandi?method=whatsapp'}
-                    onClick={() => onOpenChange(false)}
-                    className="block text-center text-sm font-medium text-emerald-700 underline underline-offset-4 hover:text-emerald-800"
-                  >
-                    Lupa kata sandi?
-                  </Link>
                 </form>
-              </TabsContent>
-
-              <TabsContent value="register">
+                {googleEnabled ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isLoading}
+                    className="h-10 w-full rounded-md border-[var(--auth-secondary-border)] bg-transparent font-medium text-[var(--auth-secondary-text)] shadow-none hover:bg-[var(--auth-secondary-hover)] hover:text-[var(--auth-secondary-text)]"
+                    onClick={() => void handleGoogleSignIn()}
+                  >
+                    <span aria-hidden="true" className="mr-2 font-bold text-blue-400">G</span>
+                    {isLoading ? 'Menghubungkan…' : 'Masuk dengan Google'}
+                  </Button>
+                ) : null}
+                <p className="text-center text-sm text-[var(--auth-muted)]">
+                  Belum punya akun?{' '}
+                  <button
+                    type="button"
+                    className="font-medium text-[var(--auth-link)] underline underline-offset-4 hover:text-[var(--auth-link-hover)]"
+                    onClick={() => handleTabChange('register')}
+                  >
+                    Daftar
+                  </button>
+                </p>
+              </>
+            ) : (
+              <>
                 {!registrationCreated ? (
                   <form onSubmit={handleRegister} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-name">Nama</Label>
-                      <div className="relative">
-                        <FieldIcon icon={UserRound} />
-                        <Input
-                          id="reg-name"
-                          autoComplete="name"
-                          required
-                          maxLength={100}
-                          value={regName}
-                          onChange={(event) => setRegName(event.target.value)}
-                          className={authInputClassName}
-                        />
-                      </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-name" className="text-sm text-[var(--auth-text)]">Nama</Label>
+                      <Input
+                        id="reg-name"
+                        autoComplete="name"
+                        required
+                        maxLength={100}
+                        value={regName}
+                        onChange={(event) => setRegName(event.target.value)}
+                        className={authPlainInputClassName}
+                      />
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-email">Email</Label>
-                      <div className="relative">
-                        <FieldIcon icon={Mail} />
-                        <Input
-                          id="reg-email"
-                          type="email"
-                          autoComplete="email"
-                          required
-                          value={regEmail}
-                          onChange={(event) => setRegEmail(event.target.value)}
-                          className={authInputClassName}
-                        />
-                      </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-email" className="text-sm text-[var(--auth-text)]">Email</Label>
+                      <Input
+                        id="reg-email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={regEmail}
+                        onChange={(event) => setRegEmail(event.target.value)}
+                        className={authPlainInputClassName}
+                      />
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-phone">WhatsApp</Label>
-                      <div className="relative">
-                        <FieldIcon icon={Phone} />
-                        <Input
-                          id="reg-phone"
-                          type="tel"
-                          autoComplete="tel"
-                          placeholder="08xxxxxxxxxx"
-                          required
-                          value={regPhone}
-                          onChange={(event) => setRegPhone(event.target.value)}
-                          className={authInputClassName}
-                        />
-                      </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-phone" className="text-sm text-[var(--auth-text)]">WhatsApp</Label>
+                      <Input
+                        id="reg-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        placeholder="08xxxxxxxxxx"
+                        required
+                        value={regPhone}
+                        onChange={(event) => setRegPhone(event.target.value)}
+                        className={authPlainInputClassName}
+                      />
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-password">Kata sandi</Label>
-                      <div className="relative">
-                        <FieldIcon icon={LockKeyhole} />
-                        <PasswordInput
-                          id="reg-password"
-                          autoComplete="new-password"
-                          minLength={8}
-                          required
-                          value={regPassword}
-                          onChange={(event) => setRegPassword(event.target.value)}
-                          className={authPasswordClassName}
-                        />
-                      </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-password" className="text-sm text-[var(--auth-text)]">Kata sandi</Label>
+                      <PasswordInput
+                        id="reg-password"
+                        autoComplete="new-password"
+                        minLength={8}
+                        required
+                        value={regPassword}
+                        onChange={(event) => setRegPassword(event.target.value)}
+                        className={authPlainInputClassName}
+                      />
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-password-confirm">Konfirmasi kata sandi</Label>
-                      <div className="relative">
-                        <FieldIcon icon={LockKeyhole} />
-                        <PasswordInput
-                          id="reg-password-confirm"
-                          autoComplete="new-password"
-                          minLength={8}
-                          required
-                          value={confirmRegPassword}
-                          onChange={(event) => setConfirmRegPassword(event.target.value)}
-                          className={authPasswordClassName}
-                        />
-                      </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reg-password-confirm" className="text-sm text-[var(--auth-text)]">Konfirmasi kata sandi</Label>
+                      <PasswordInput
+                        id="reg-password-confirm"
+                        autoComplete="new-password"
+                        minLength={8}
+                        required
+                        value={confirmRegPassword}
+                        onChange={(event) => setConfirmRegPassword(event.target.value)}
+                        className={authPlainInputClassName}
+                      />
                     </div>
-                    <p className="rounded-xl border border-border bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                    <p className="rounded-md border border-[var(--auth-helper-border)] bg-[var(--auth-helper)] px-3 py-2 text-xs leading-relaxed text-[var(--auth-helper-text)]">
                       Nomor WhatsApp perlu diverifikasi sebelum transaksi. Akses member ditetapkan setelah persetujuan admin.
                     </p>
                     {errorMessage && (
-                      <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      <p role="alert" className="rounded-md border border-[var(--auth-error-border)] bg-[var(--auth-error)] px-3 py-2 text-sm text-[var(--auth-error-text)]">
                         {errorMessage}
                       </p>
                     )}
                     <Button
                       type="submit"
-                      variant="emerald"
                       disabled={isLoading}
-                      className="h-12 w-full rounded-xl font-semibold"
+                      className={authPrimaryButtonClassName}
                     >
                       {isLoading ? 'Membuat akun…' : 'Daftar'}
-                      {!isLoading && <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />}
                     </Button>
                   </form>
                 ) : otpSent ? (
                   <form onSubmit={handleVerifyOtp} className="space-y-4">
                     {registrationNotice && (
-                      <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      <p role="status" className="rounded-md border border-[var(--auth-warning-border)] bg-[var(--auth-warning)] px-3 py-2 text-sm text-[var(--auth-warning-text)]">
                         {registrationNotice}
                       </p>
                     )}
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-[var(--auth-muted)]">
                       Masukkan kode 6 digit yang dikirim ke {verifiedPhone}.
                     </p>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-phone-verify">Nomor WhatsApp</Label>
+                    <div className="grid gap-2">
+                      <Label htmlFor="reg-phone-verify" className="text-sm text-[var(--auth-text)]">Nomor WhatsApp</Label>
                       <Input
                         id="reg-phone-verify"
                         type="tel"
@@ -767,8 +684,8 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         className={authPlainInputClassName}
                       />
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="verification-code">Kode verifikasi WhatsApp</Label>
+                    <div className="grid gap-2">
+                      <Label htmlFor="verification-code" className="text-sm text-[var(--auth-text)]">Kode verifikasi WhatsApp</Label>
                       <Input
                         id="verification-code"
                         inputMode="numeric"
@@ -784,34 +701,34 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                       />
                     </div>
                     {errorMessage && (
-                      <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      <p role="alert" className="rounded-md border border-[var(--auth-error-border)] bg-[var(--auth-error)] px-3 py-2 text-sm text-[var(--auth-error-text)]">
                         {errorMessage}
                       </p>
                     )}
                     <Button
                       type="submit"
-                      variant="emerald"
                       disabled={isLoading}
-                      className="h-11 w-full rounded-xl font-semibold"
+                      className={authPrimaryButtonClassName}
                     >
                       {isLoading ? 'Memverifikasi…' : 'Verifikasi WhatsApp'}
                     </Button>
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
                       disabled={isLoading}
-                      className="w-full text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
-                      onClick={() => void retryRegistrationOtp()}
+                      className="h-auto w-full text-sm font-medium text-[var(--auth-link)] hover:text-[var(--auth-link-hover)]"
+                      onClick={() => void sendRegistrationOtp()}
                     >
                       Kirim ulang kode
-                    </button>
+                    </Button>
                   </form>
                 ) : (
                   <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">
-                      Akun email sudah dibuat. Kirim ulang kode WhatsApp untuk menyelesaikan verifikasi, atau masuk dengan email dan kata sandi lalu tambahkan WhatsApp di Pengaturan.
+                    <p className="text-sm text-[var(--auth-muted)]">
+                      Akun sudah dibuat. Selesaikan Turnstile lalu kirim kode WhatsApp untuk melanjutkan verifikasi.
                     </p>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reg-phone-retry">Nomor WhatsApp</Label>
+                    <div className="grid gap-2">
+                      <Label htmlFor="reg-phone-retry" className="text-sm text-[var(--auth-text)]">Nomor WhatsApp</Label>
                       <Input
                         id="reg-phone-retry"
                         type="tel"
@@ -823,27 +740,27 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                       />
                     </div>
                     {registrationNotice && (
-                      <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      <p role="status" className="rounded-md border border-[var(--auth-warning-border)] bg-[var(--auth-warning)] px-3 py-2 text-sm text-[var(--auth-warning-text)]">
                         {registrationNotice}
                       </p>
                     )}
                     {errorMessage && (
-                      <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                      <p role="alert" className="rounded-md border border-[var(--auth-error-border)] bg-[var(--auth-error)] px-3 py-2 text-sm text-[var(--auth-error-text)]">
                         {errorMessage}
                       </p>
                     )}
                     <Button
                       type="button"
-                      variant="emerald"
                       disabled={isLoading}
-                      className="h-11 w-full rounded-xl font-semibold"
-                      onClick={() => void retryRegistrationOtp()}
+                      className={authPrimaryButtonClassName}
+                      onClick={() => void sendRegistrationOtp()}
                     >
                       {isLoading ? 'Mengirim kode…' : 'Kirim kode WhatsApp'}
                     </Button>
-                    <button
+                    <Button
                       type="button"
-                      className="w-full text-sm font-medium text-muted-foreground hover:text-foreground"
+                      variant="link"
+                      className="h-auto w-full text-sm font-medium text-[var(--auth-link)] hover:text-[var(--auth-link-hover)]"
                       onClick={() => {
                         setLoginIdentifier(regEmail);
                         setLoginPassword(regPassword);
@@ -851,13 +768,35 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                       }}
                     >
                       Masuk dengan email
-                    </button>
+                    </Button>
                   </div>
                 )}
-              </TabsContent>
-            </Tabs>
-          </section>
-        </div>
+                {googleEnabled ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isLoading}
+                    className="mt-4 h-10 w-full rounded-md border-[var(--auth-secondary-border)] bg-transparent font-medium text-[var(--auth-secondary-text)] shadow-none hover:bg-[var(--auth-secondary-hover)] hover:text-[var(--auth-secondary-text)]"
+                    onClick={() => void handleGoogleSignIn()}
+                  >
+                    <span aria-hidden="true" className="mr-2 font-bold text-blue-400">G</span>
+                    {isLoading ? 'Menghubungkan…' : 'Daftar dengan Google'}
+                  </Button>
+                ) : null}
+                <p className="pt-1 text-center text-sm text-[var(--auth-muted)]">
+                  Sudah punya akun?{' '}
+                  <button
+                    type="button"
+                    className="font-medium text-[var(--auth-link)] underline underline-offset-4 hover:text-[var(--auth-link-hover)]"
+                    onClick={() => handleTabChange('login')}
+                  >
+                    Masuk
+                  </button>
+                </p>
+              </>
+            )}
+          </CardContent>
+        </Card>
       </DialogContent>
     </Dialog>
   );
