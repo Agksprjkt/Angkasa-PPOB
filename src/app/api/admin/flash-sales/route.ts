@@ -51,6 +51,7 @@ function parseOffer(value: unknown): FlashSaleInput | null {
     typeof value.title !== 'string' ||
     !value.title.trim() ||
     value.title.trim().length > 120 ||
+    startsAt === null ||
     (hasEnd && endsAt === null) ||
     (endsAt !== null && startsAt >= endsAt) ||
     !(

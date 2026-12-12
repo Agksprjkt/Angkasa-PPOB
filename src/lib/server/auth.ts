@@ -23,6 +23,29 @@ const createAuth = (secret: string) => {
   const settings = getAuthSettings();
   const google = getGoogleOAuthSettings();
   const turnstile = getTurnstileSettings();
+  // The captcha plugin is optional, so the plugin list is chosen as a whole
+  // rather than spread conditionally: a spread widens the array and better-auth
+  // then loses the inferred plugin types, including `phoneNumber` on the user.
+  const phoneNumberPlugin = phoneNumber({
+    requireVerification: true,
+    phoneNumberValidator: (phoneNumber) =>
+      /^\+[1-9]\d{7,14}$/.test(phoneNumber),
+    signUpOnVerification: {
+      getTempEmail: (phoneNumber) => syntheticEmailForPhone(phoneNumber),
+      getTempName: () => `Pengguna ${DEFAULT_STORE_NAME}`,
+    },
+    sendOTP: ({ phoneNumber, code }) =>
+      sendWhatsAppOtp(phoneNumber, code),
+    // Without this hook the plugin stores the reset code but never sends it.
+    sendPasswordResetOTP: ({ phoneNumber, code }) =>
+      sendWhatsAppRecoveryOtp('password', phoneNumber, code),
+  });
+  // Native clients (Android) cannot keep a cookie jar in sync with the API
+  // host, so they send the session token as a bearer token instead. Web
+  // clients keep using cookies; this hook only runs when Authorization is
+  // present, so enabling it changes nothing for the browser flow.
+  const bearerPlugin = bearer();
+  const turnstileConfigured = Boolean(turnstile.siteKey && turnstile.secretKey);
   return betterAuth({
     appName: DEFAULT_STORE_NAME,
     baseURL: {
@@ -49,40 +72,21 @@ const createAuth = (secret: string) => {
         allowDifferentEmails: true,
       },
     },
-    plugins: [
-      ...(turnstile.siteKey && turnstile.secretKey ? [captcha({
-        provider: 'cloudflare-turnstile',
-        secretKey: turnstile.secretKey,
-        endpoints: [
-          '/sign-in/email',
-          '/sign-in/phone-number',
-          '/sign-in/social',
-          '/sign-up/email',
-          '/phone-number/send-otp',
-        ],
-        expectedAction: 'auth',
-        allowedHostnames: turnstile.allowedHostnames,
-      })] : []),
-      // Native clients (Android) cannot keep a cookie jar in sync with the API
-      // host, so they send the session token as a bearer token instead. Web
-      // clients keep using cookies; this hook only runs when Authorization is
-      // present, so enabling it changes nothing for the browser flow.
-      bearer(),
-      phoneNumber({
-        requireVerification: true,
-        phoneNumberValidator: (phoneNumber) =>
-          /^\+[1-9]\d{7,14}$/.test(phoneNumber),
-        signUpOnVerification: {
-          getTempEmail: (phoneNumber) => syntheticEmailForPhone(phoneNumber),
-          getTempName: () => `Pengguna ${DEFAULT_STORE_NAME}`,
-        },
-        sendOTP: ({ phoneNumber, code }) =>
-          sendWhatsAppOtp(phoneNumber, code),
-        // Without this hook the plugin stores the reset code but never sends it.
-        sendPasswordResetOTP: ({ phoneNumber, code }) =>
-          sendWhatsAppRecoveryOtp('password', phoneNumber, code),
-      }),
-    ],
+    plugins: turnstileConfigured
+      ? [captcha({
+          provider: 'cloudflare-turnstile',
+          secretKey: turnstile.secretKey,
+          endpoints: [
+            '/sign-in/email',
+            '/sign-in/phone-number',
+            '/sign-in/social',
+            '/sign-up/email',
+            '/phone-number/send-otp',
+          ],
+          expectedAction: 'auth',
+          allowedHostnames: turnstile.allowedHostnames,
+        }), bearerPlugin, phoneNumberPlugin]
+      : [bearerPlugin, phoneNumberPlugin],
     // Explicit rather than inherited: better-auth only enables rate limiting in
     // production by default, and a staging box must not be brute-forceable.
     rateLimit: {
