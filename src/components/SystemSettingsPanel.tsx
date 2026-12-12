@@ -24,6 +24,7 @@ export default function SystemSettingsPanel() {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [clearSecrets, setClearSecrets] = useState<string[]>([]);
 
   const applySnapshot = (next: SystemSnapshot) => {
     setSnapshot(next);
@@ -66,7 +67,7 @@ export default function SystemSettingsPanel() {
       const response = await fetch('/api/admin/system-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: draft }),
+        body: JSON.stringify({ config: draft, clearSecrets }),
       });
       const body = (await response.json()) as SystemSnapshot & { error?: string };
       if (!response.ok) {
@@ -74,6 +75,7 @@ export default function SystemSettingsPanel() {
         return;
       }
       applySnapshot(body);
+      setClearSecrets([]);
       setNotice(
         body.restartRequired
           ? 'Konfigurasi tersimpan. Perubahan database berlaku setelah layanan di-restart.'
@@ -108,6 +110,9 @@ export default function SystemSettingsPanel() {
 
   const change = (next: SystemConfig) => {
     setDraft(next);
+    if (next.auth.turnstileSecretKey) {
+      setClearSecrets((current) => current.filter((field) => field !== 'auth.turnstileSecretKey'));
+    }
     setNotice('');
     setError('');
   };
@@ -172,7 +177,24 @@ export default function SystemSettingsPanel() {
 
       <Card>
         <CardContent className="p-5">
-          <AuthProvidersCard draft={draft} snapshot={snapshot} onChange={change} />
+          <AuthProvidersCard
+            draft={draft}
+            snapshot={snapshot}
+            onChange={change}
+            onClearTurnstileSecret={() => {
+              setDraft((current) => current ? {
+                ...current,
+                auth: {
+                  ...current.auth,
+                  turnstileSecretKey: '',
+                  turnstileSiteKey: '',
+                },
+              } : current);
+              setClearSecrets((current) => current.includes('auth.turnstileSecretKey')
+                ? current
+                : [...current, 'auth.turnstileSecretKey']);
+            }}
+          />
         </CardContent>
       </Card>
 

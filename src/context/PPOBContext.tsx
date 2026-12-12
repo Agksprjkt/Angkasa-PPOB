@@ -225,6 +225,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
       name: sessionUser.name,
       email: sessionUser.email,
       emailVerified: sessionUser.emailVerified,
+      image: sessionUser.image ?? null,
       phone: sessionUser.phoneNumber ?? '',
       phoneNumberVerified: sessionUser.phoneNumberVerified ?? false,
       role: sessionUser.role === 'admin' || sessionUser.role === 'agent'

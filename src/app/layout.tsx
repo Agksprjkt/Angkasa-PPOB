@@ -7,9 +7,14 @@ import ToastContainer from '@/components/ToastContainer';
 import AccountSecurityReminder from '@/components/AccountSecurityReminder';
 import CookieConsent from '@/components/CookieConsent';
 import ChatSupportButton from '@/components/ChatSupportButton';
+import ProfileOverlayProvider from '@/components/ProfileOverlayProvider';
 import { getStoreSettings, getStoreSocialLinks } from '@/lib/server/store-settings';
 import { getAuthSettings } from '@/lib/server/system-config';
 import { resolveSeo, storeAssetUrl } from '@/lib/seo';
+import { Geist } from "next/font/google";
+import { cn } from "@/lib/utils";
+
+const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
 export const dynamic = 'force-dynamic';
 const readStoreSettings = cache(getStoreSettings);
@@ -114,7 +119,7 @@ export default async function RootLayout({
     ],
   };
   return (
-    <html lang="id" className="liquid-theme" data-theme="light" suppressHydrationWarning>
+    <html lang="id" className={cn("liquid-theme", "font-sans", geist.variable)} data-theme="light" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/api/manifest" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -160,7 +165,7 @@ export default async function RootLayout({
           contactEmail: settings.contactEmail,
           businessAddress: settings.businessAddress,
         }}>
-          {children}
+          <ProfileOverlayProvider>{children}</ProfileOverlayProvider>
           <AccountSecurityReminder />
           <ToastContainer />
           <CookieConsent />

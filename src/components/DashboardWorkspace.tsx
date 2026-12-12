@@ -29,6 +29,7 @@ import {
 import { authClient } from '@/lib/auth-client';
 import { useTheme } from '@/lib/theme';
 import StoreLogo from '@/components/StoreLogo';
+import UserAvatar from '@/components/UserAvatar';
 
 export interface DashboardNavigationItem {
   label: string;
@@ -253,12 +254,13 @@ export default function DashboardWorkspace({
               isDesktopSidebarCollapsed ? 'lg:justify-center lg:p-2' : ''
             }`}
           >
-            <span
-              aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold uppercase text-blue-700"
-            >
-              {(userName || '?').trim().charAt(0)}
-            </span>
+            <UserAvatar
+              name={userName}
+              size="lg"
+              className="h-9 w-9"
+              fallbackClassName="bg-blue-100 text-blue-700"
+              iconClassName="h-4 w-4"
+            />
             <div className={`min-w-0 ${isDesktopSidebarCollapsed ? 'lg:hidden' : ''}`}>
               <p className="truncate font-medium text-slate-800">{userName}</p>
               <p className="truncate">Sesi aktif</p>

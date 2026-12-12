@@ -1,0 +1,97 @@
+import Link from 'next/link';
+import { LayoutGrid } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import {
+  PRODUCT_CATEGORY_GROUPS,
+  PRODUCT_CATEGORY_ITEMS,
+  PRODUCT_CATEGORY_ORDER,
+} from '@/lib/product-categories';
+
+interface ProductCategoryGridProps {
+  variant?: 'home' | 'index';
+}
+
+function CategoryTile({
+  category,
+  origin,
+}: {
+  category: (typeof PRODUCT_CATEGORY_ORDER)[number];
+  origin: 'home' | 'all';
+}) {
+  const { label, icon: Icon, iconClass, tileClass } = PRODUCT_CATEGORY_ITEMS[category];
+
+  return (
+    <Link
+      href={`/produk/${category}?from=${origin}`}
+      className="storefront-interactive flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      <span className={`flex h-11 w-11 items-center justify-center rounded-full ${tileClass} ${iconClass}`}>
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <span className="max-w-full break-words text-xs font-semibold leading-tight text-slate-700 sm:text-sm">
+        {label}
+      </span>
+    </Link>
+  );
+}
+
+export default function ProductCategoryGrid({
+  variant = 'index',
+}: ProductCategoryGridProps) {
+  if (variant === 'home') {
+    return (
+      <section id="product-catalog" aria-labelledby="product-categories-heading">
+        <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="product-categories-heading" className="text-base font-bold text-slate-900">
+              Pilih kategori
+            </h2>
+            <Link
+              href="/produk"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800"
+            >
+              Semua produk
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-8">
+            {PRODUCT_CATEGORY_ORDER.map((category) => (
+              <CategoryTile key={category} category={category} origin="home" />
+            ))}
+            <Link
+              href="/produk"
+              className="storefront-interactive flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-blue-600">
+                <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-xs font-semibold leading-tight text-slate-700 sm:text-sm">
+                Produk lainnya
+              </span>
+            </Link>
+          </div>
+        </Card>
+      </section>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {PRODUCT_CATEGORY_GROUPS.map(({ id, label, categories }) => (
+        <section key={id} aria-labelledby={`category-group-${id}`} className="space-y-3">
+          <h2
+            id={`category-group-${id}`}
+            className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800"
+          >
+            {label}
+          </h2>
+          <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-6">
+            {categories.map((category) => (
+              <CategoryTile key={category} category={category} origin="all" />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}

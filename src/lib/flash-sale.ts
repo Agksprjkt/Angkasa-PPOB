@@ -3,7 +3,7 @@ import type { Product } from '@/types/ppob';
 type FlashSaleOfferFields = {
   id: string;
   startsAt: Date;
-  endsAt: Date;
+  endsAt: Date | null;
   quotaLimit: number | null;
   quantitySold: number;
   quantityReserved: number;
@@ -20,7 +20,7 @@ export type FlashSaleAvailability = {
   price: number;
   compareAtPrice: number | null;
   discountPercent: number;
-  endsAt: Date;
+  endsAt: Date | null;
   quantityRemaining: number | null;
 };
 
@@ -46,7 +46,7 @@ export function getAvailableFlashSale(
     product.status !== 'active' ||
     offer.status !== 'active' ||
     offer.startsAt > now ||
-    offer.endsAt <= now ||
+    (offer.endsAt !== null && offer.endsAt <= now) ||
     (
       offer.quotaLimit !== null &&
       offer.quantitySold + offer.quantityReserved >= offer.quotaLimit

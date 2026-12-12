@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { asc, eq } from 'drizzle-orm';
 import { getDatabase } from '@/lib/server/db/client';
 import { featuredProducts } from '@/lib/server/db/schema';
-import { getFeaturedMode } from '@/lib/server/system-config';
+import { getFeaturedMode, getSystemConfig } from '@/lib/server/system-config';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +11,7 @@ export async function GET() {
     // The mode travels with the rows so the storefront can tell "manual mode with
     // an empty list" apart from "no data"; `auto` never reads the table at all.
     const mode = getFeaturedMode();
-    const rows = mode === 'auto'
+    const rows = mode === 'auto' || mode === 'off'
       ? []
       : await getDatabase()
         .select({
@@ -24,7 +24,11 @@ export async function GET() {
         .where(eq(featuredProducts.enabled, true))
         .orderBy(asc(featuredProducts.sortOrder), asc(featuredProducts.createdAt));
     return NextResponse.json(
-      { featured: rows, mode },
+      {
+        featured: rows,
+        mode,
+        profitProductOperators: getSystemConfig().storefront.profitProductOperators,
+      },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {

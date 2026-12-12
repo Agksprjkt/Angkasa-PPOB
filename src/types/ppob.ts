@@ -116,7 +116,7 @@ export interface FlashSaleOffer {
   compareAtPrice: number | null;
   discountPercent: number;
   startsAt: string;
-  endsAt: string;
+    endsAt: string | null;
   quotaLimit: number | null;
   quantitySold: number;
   quantityReserved: number;
@@ -130,6 +130,7 @@ export interface UserAccount {
   name: string;
   email: string;
   emailVerified?: boolean;
+  image?: string | null;
   phone: string;
   phoneNumberVerified?: boolean;
   password?: string;

@@ -67,7 +67,7 @@ export async function reserveFlashSaleCapacity(
       eq(flashSaleOffers.id, input.offerId),
       eq(flashSaleOffers.status, 'active'),
       lte(flashSaleOffers.startsAt, input.now),
-      gt(flashSaleOffers.endsAt, input.now),
+            or(isNull(flashSaleOffers.endsAt), gt(flashSaleOffers.endsAt, input.now)),
       quotaAvailable,
     ))
     .returning({ id: flashSaleOffers.id });

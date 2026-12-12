@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import type { Transaction } from '@/types/ppob';
-import StoreLogo from '@/components/StoreLogo';
 import {
   X,
   Printer,
@@ -32,7 +32,7 @@ export default function ReceiptModal({ transaction, onClose }: ReceiptModalProps
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch('/api/store-settings', { cache: 'no-store', signal: controller.signal })
+    void fetch('/api/receipt-identity', { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         const body = await response.json() as Partial<StoreIdentity> & { error?: string };
         if (!response.ok || typeof body.storeName !== 'string') {
@@ -119,10 +119,20 @@ export default function ReceiptModal({ transaction, onClose }: ReceiptModalProps
         {/* Printable Struk Body */}
         <div className="p-6 overflow-y-auto print:p-0 print:m-0" id="receipt-print-area">
           <div className="text-center pb-4 border-b border-dashed border-slate-300">
-            <StoreLogo
-              imageClassName="mx-auto mb-2 max-h-14 max-w-48"
-              textClassName="mb-2 block text-base font-bold tracking-tight text-slate-900"
-            />
+            {storeIdentity.logoUrl ? (
+              <Image
+                src={storeIdentity.logoUrl}
+                alt={storeIdentity.storeName}
+                width={192}
+                height={56}
+                unoptimized
+                className="mx-auto mb-2 max-h-14 max-w-48 object-contain"
+              />
+            ) : (
+              <p className="mb-2 text-base font-bold tracking-tight text-slate-900">
+                {storeIdentity.storeName}
+              </p>
+            )}
             <p className="text-[11px] text-slate-500">
               {transaction.status === 'success'
                 ? 'Bukti Pembayaran Transaksi Resmi'

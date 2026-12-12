@@ -52,10 +52,10 @@ export default function ProviderCard({
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 p-2.5">
-        <span className="block truncate text-sm font-bold text-slate-900">{name}</span>
-        <span className="block truncate text-[11px] text-slate-500">{count} produk</span>
-        <span className="mt-0.5 flex items-center justify-between gap-1">
-          <span className="truncate text-[11px] font-semibold text-blue-700">mulai {fromPrice}</span>
+        <span className="block break-words text-sm font-bold leading-tight text-slate-900">{name}</span>
+        <span className="block text-[11px] text-slate-500">{count} produk</span>
+        <span className="mt-0.5 flex min-w-0 items-center justify-between gap-1">
+          <span className="min-w-0 break-words text-[11px] font-semibold leading-tight text-blue-700">mulai {fromPrice}</span>
           <ChevronRight
             aria-hidden="true"
             className="hidden h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-sky-600 lg:block"

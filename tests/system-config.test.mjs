@@ -18,6 +18,7 @@ import {
 // exist on the parsed config and stay bound to its own name as AES-GCM AAD.
 const secretPaths = [
   'auth.google.clientSecret',
+  'auth.turnstileSecretKey',
   'email.resendApiKey',
   'database.password',
   'database.neon.apiKey',
@@ -222,9 +223,10 @@ test('storefront defaults to enabled and can be switched off', () => {
   assert.equal(parseSystemConfig({ storefront: { enabled: 'nonsense' } }).storefront.enabled, true);
 });
 
-test('featured mode accepts the three modes and falls back to semi', () => {
+test('featured mode accepts the four modes and falls back to semi', () => {
   assert.equal(defaultSystemConfig.storefront.featuredMode, 'semi');
   assert.equal(parseSystemConfig({}).storefront.featuredMode, 'semi');
+  assert.equal(parseSystemConfig({ storefront: { featuredMode: 'off' } }).storefront.featuredMode, 'off');
   assert.equal(parseSystemConfig({ storefront: { featuredMode: 'auto' } }).storefront.featuredMode, 'auto');
   assert.equal(parseSystemConfig({ storefront: { featuredMode: 'manual' } }).storefront.featuredMode, 'manual');
   assert.equal(parseSystemConfig({ storefront: { featuredMode: 'semi' } }).storefront.featuredMode, 'semi');

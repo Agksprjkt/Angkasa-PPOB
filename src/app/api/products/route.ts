@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAvailableFlashSale } from '@/lib/flash-sale';
 import { getAuth } from '@/lib/server/auth';
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
           eq(flashSaleOffers.status, 'active'),
           eq(products.status, 'active'),
           lte(flashSaleOffers.startsAt, now),
-          gt(flashSaleOffers.endsAt, now),
+                  or(isNull(flashSaleOffers.endsAt), gt(flashSaleOffers.endsAt, now)),
         )),
     ]);
     const providerSettings = new Map(
@@ -97,11 +97,19 @@ export async function GET(request: NextRequest) {
     );
     const saleByProduct = new Map<
       string,
-      { id: string; price: number; compareAtPrice: number | null; discountPercent: number; endsAt: Date; quantityRemaining: number | null }
+      { id: string; price: number; compareAtPrice: number | null; discountPercent: number; endsAt: Date | null; quantityRemaining: number | null }
     >();
     for (const { offer, product } of flashSales) {
       const activeSale = getAvailableFlashSale(product, offer, now, isAgent ? 'agent' : 'user');
-      if (activeSale) saleByProduct.set(product.id, activeSale);
+          if (!activeSale) continue;
+          const currentSale = saleByProduct.get(product.id);
+          if (
+            !currentSale ||
+            (activeSale.endsAt !== null &&
+              (currentSale.endsAt === null || activeSale.endsAt < currentSale.endsAt))
+          ) {
+            saleByProduct.set(product.id, activeSale);
+          }
     }
 
     const payload = {
@@ -118,7 +126,7 @@ export async function GET(request: NextRequest) {
                 flashSalePrice: activeSale.price,
                 flashSaleCompareAtPrice: activeSale.compareAtPrice,
                 flashSaleDiscountPercent: activeSale.discountPercent,
-                flashSaleEndsAt: activeSale.endsAt.toISOString(),
+                flashSaleEndsAt: activeSale.endsAt ? activeSale.endsAt.toISOString() : null,
                 flashSaleRemaining: activeSale.quantityRemaining,
               }
             : {}),

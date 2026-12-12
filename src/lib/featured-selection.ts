@@ -1,5 +1,5 @@
 type Provider = { category: string; operator: string };
-export type FeaturedSelection = { mode: 'auto' | 'manual' | 'semi'; rows: Provider[] };
+export type FeaturedSelection = { mode: 'off' | 'auto' | 'manual' | 'semi'; rows: Provider[]; profitProductOperators?: string[] };
 
 export function featuredProviderKey({ category, operator }: Provider) {
   return `${category}:${operator.trim().toLocaleLowerCase('id-ID')}`;
@@ -10,7 +10,7 @@ export function selectFeaturedProviders<T>(
   active: ReadonlyMap<string, T>,
   ranked: T[],
 ): T[] {
-  if (!selection || selection === 'error') return [];
+  if (!selection || selection === 'error' || selection.mode === 'off') return [];
   if (selection.mode === 'auto') return ranked.slice(0, 6);
   const picked = new Set<T>();
   for (const row of selection.rows) {

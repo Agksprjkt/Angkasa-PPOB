@@ -6,9 +6,11 @@ import Link from 'next/link';
 import { ArrowLeft, ChevronDown, ClipboardCheck } from 'lucide-react';
 import BottomNav from '@/components/BottomNav';
 import AuthModal from '@/components/AuthModal';
+import CustomerHistoryPage from '@/components/CustomerHistoryPage';
 import DepositModal from '@/components/DepositModal';
 import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
+import { usePPOB } from '@/context/PPOBContext';
 import {
   Card,
   CardContent,
@@ -116,6 +118,7 @@ const statusTone: Record<string, string> = {
 
 export default function CheckOrderPage() {
   const router = useRouter();
+  const { isGuest, authPending } = usePPOB();
   const [identifier, setIdentifier] = useState('');
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -174,7 +177,7 @@ export default function CheckOrderPage() {
         onOpenDeposit={() => setIsDepositOpen(true)}
       />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
-        <div className="mx-auto max-w-xl">
+        <div className="mx-auto max-w-2xl">
           <Link href="/" className="mb-5 hidden items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-blue-700 md:inline-flex">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Kembali ke katalog
@@ -249,7 +252,7 @@ export default function CheckOrderPage() {
                                   setExpandedId(expandedId === order.id ? null : order.id);
                                   return;
                                 }
-                                router.push(`/invoice/${encodeURIComponent(order.id)}`);
+                                router.push(`/invoice/${encodeURIComponent(order.id)}?from=lookup`);
                               }}
                               aria-expanded={grant ? undefined : expandedId === order.id}
                               aria-controls={grant ? undefined : `order-detail-${order.id}`}
@@ -354,6 +357,15 @@ export default function CheckOrderPage() {
               )}
             </CardContent>
           </Card>
+
+          {!isGuest && !authPending && (
+            <section aria-labelledby="order-history-heading" className="mt-6">
+              <h2 id="order-history-heading" className="mb-3 px-1 text-base font-bold text-slate-900">
+                Riwayat akun
+              </h2>
+              <CustomerHistoryPage mode="orders" />
+            </section>
+          )}
         </div>
       </main>
 

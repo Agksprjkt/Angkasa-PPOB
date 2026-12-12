@@ -42,13 +42,14 @@ import {
 
 interface ProductCatalogProps {
   view?: 'browse' | 'provider';
+  showCategoryPicker?: boolean;
   initialCategory?: ProductCategory;
   initialSearch?: string;
   initialOperator?: string;
   onCategoryChange?: (category: ProductCategory) => void;
   // Postpaid needs a logged-in buyer before it can quote a bill.
   onRequireAuth?: () => void;
-  onSelectProduct: (
+  onSelectProduct?: (
     product: Product,
     destination: string,
     customerName?: string,
@@ -119,6 +120,7 @@ const categoryStyles: Record<ProductCategory, { active: string; icon: string }> 
 
 export default function ProductCatalog({
   view = 'browse',
+  showCategoryPicker = true,
   initialCategory = 'pulsa',
   initialSearch = '',
   initialOperator,
@@ -386,7 +388,7 @@ export default function ProductCatalog({
       }
       if (productSearch.trim()) {
         const query = productSearch.trim().toLocaleLowerCase('id-ID');
-        if (!`${p.name} ${p.description}`.toLocaleLowerCase('id-ID').includes(query)) {
+        if (!`${p.name} ${p.description} ${p.operator}`.toLocaleLowerCase('id-ID').includes(query)) {
           return false;
         }
       }
@@ -472,8 +474,15 @@ export default function ProductCatalog({
 
   const providerCards = useMemo(() => {
     const groups = new Map<string, { operator: string; product: CatalogProduct; count: number; vendors: string[] }>();
+    const query = productSearch.trim().toLocaleLowerCase('id-ID');
     products
-      .filter((product) => product.status === 'active' && product.category === activeCategory)
+      .filter((product) =>
+        product.status === 'active' &&
+        product.category === activeCategory &&
+        (!query || `${product.name} ${product.operator} ${product.description}`
+          .toLocaleLowerCase('id-ID')
+          .includes(query)),
+      )
       .forEach((product) => {
         // An admin alias merges two vendors selling the same brand into one card.
         const key = providerGroupKey(
@@ -500,11 +509,12 @@ export default function ProductCatalog({
         });
       });
     return [...groups.values()].sort((a, b) => a.operator.localeCompare(b.operator, 'id'));
-  }, [products, activeCategory]);
+  }, [products, activeCategory, productSearch]);
 
   if (view === 'browse') {
     return (
       <Card className="overflow-hidden border-slate-200/80 shadow-sm">
+        {showCategoryPicker && (
         <div className="border-b border-slate-200 bg-slate-50 p-3 sm:p-4">
           <div className="grid grid-cols-4 gap-2 text-center sm:grid-cols-4 lg:grid-cols-8">
             {categoryOrder.map((category) => {
@@ -544,16 +554,19 @@ export default function ProductCatalog({
             </Link>
           </div>
         </div>
+        )}
 
         <CardContent className="p-4 sm:p-6">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                {activeCategory === 'game'
-                  ? 'Pilih Game'
-                  : activeCategory === 'pulsa'
-                    ? 'Pilih Operator'
-                    : `Pilih ${categoryLabels[activeCategory]}`}
+                {showCategoryPicker
+                  ? activeCategory === 'game'
+                    ? 'Pilih Game'
+                    : activeCategory === 'pulsa'
+                      ? 'Pilih Operator'
+                      : `Pilih ${categoryLabels[activeCategory]}`
+                  : activeCategory === 'game' ? 'Pilih game' : 'Pilih provider'}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 Pilih layanan untuk melihat produk dan melanjutkan pesanan.
@@ -589,7 +602,7 @@ export default function ProductCatalog({
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-5">
-              {providerCards.slice(0, 10).map(({ operator, product, count }) => {
+              {providerCards.slice(0, showCategoryPicker ? 10 : undefined).map(({ operator, product, count }) => {
                 const Icon = categoryIcons[activeCategory];
                 return (
                   <ProviderCard
@@ -600,18 +613,21 @@ export default function ProductCatalog({
                       ? product.sellPriceAgent ?? product.sellPriceUser
                       : product.sellPriceUser
                     ).toLocaleString('id-ID')}`}
-                    imageUrl={product.providerCoverUrl || product.providerIconUrl || null}
+                    imageUrl={product.providerIconUrl || null}
                     icon={<Icon className="h-7 w-7" aria-hidden="true" />}
                     portrait={activeCategory === 'game'}
                     onClick={() => {
-                      router.push(
-                        `/checkout/${encodeURIComponent(activeCategory)}/${encodeURIComponent(operator)}`,
-                      );
+                      const checkoutPath =
+                        `/checkout/${encodeURIComponent(activeCategory)}/${encodeURIComponent(operator)}`;
+                      const query = productSearch.trim();
+                      router.push(query
+                        ? `${checkoutPath}?search=${encodeURIComponent(query)}`
+                        : checkoutPath);
                     }}
                   />
                 );
               })}
-              {providerCards.length > 10 && (
+              {showCategoryPicker && providerCards.length > 10 && (
                 <Link
                   href="/produk"
                   className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-2 py-6 text-center text-xs font-semibold text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
@@ -1101,7 +1117,7 @@ export default function ProductCatalog({
                         zone = gameZoneId.trim() || undefined;
                       }
 
-                      onSelectProduct(
+                      onSelectProduct?.(
                         { ...product, sellPriceAgent: memberPrice },
                         normalizeOrderDestination(product.category, dest),
                         cust,

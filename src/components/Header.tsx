@@ -9,27 +9,21 @@ import {
   CheckCircle2,
   ClipboardCheck,
   CircleAlert,
-  Download,
   FileText,
   Headphones,
   Home,
-  LayoutDashboard,
   LogIn,
-  LogOut,
   Menu,
-  Moon,
   Search,
-  Settings,
-  Sun,
   UserRound,
   Wallet,
   X,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useTheme } from '@/lib/theme';
+import { usePathname, useRouter } from 'next/navigation';
 import { markFailedSeen, useUnseenFailedCount } from '@/lib/notification-seen';
-import type { BeforeInstallPromptEvent } from '@/types/pwa';
 import StoreLogo from '@/components/StoreLogo';
+import UserAvatar from '@/components/UserAvatar';
+import { useProfileOverlay } from '@/context/ProfileOverlayContext';
 
 interface HeaderProps {
   onOpenAuth: () => void;
@@ -50,17 +44,6 @@ interface HeaderProps {
   onMobileMenuToggle?: () => void;
   // Mobile-only: header starts transparent and turns into a glass card once scrolled.
   transparentUntilScroll?: boolean;
-  pwaInstallPrompt?: BeforeInstallPromptEvent | null;
-  onInstallPwa?: () => void;
-}
-
-function getInitials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase('id-ID') ?? '')
-    .join('') || '?';
 }
 
 export default function Header({
@@ -80,17 +63,16 @@ export default function Header({
   mobileMenuOpen = false,
   onMobileMenuToggle,
   transparentUntilScroll = false,
-  pwaInstallPrompt,
-  onInstallPwa,
 }: HeaderProps) {
-  const { currentUser, role, authPending, logout, transactions, products, storeName } =
+  const { currentUser, role, authPending, transactions, products, storeName } =
     usePPOB();
+  const { toggleProfile, closeProfile } = useProfileOverlay();
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
+  const pathname = usePathname();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isDesktopSearchOpen, setIsDesktopSearchOpen] = useState(false);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isNotificationsExpanded, setIsNotificationsExpanded] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
   const [isScrolled, setIsScrolled] = useState(false);
@@ -149,6 +131,17 @@ export default function Header({
     }
   };
 
+  const handleProfileToggle = () => {
+    if (pathname === '/profile') {
+      handleBack();
+      return;
+    }
+    toggleProfile();
+    setIsSearchOpen(false);
+    setIsDesktopSearchOpen(false);
+    setIsNotificationsExpanded(false);
+  };
+
   useEffect(() => {
     if (!isSearchOpen) return;
     searchInputRef.current?.focus();
@@ -182,7 +175,6 @@ export default function Header({
       if (!actionsRef.current?.contains(event.target as Node)) {
         setIsSearchOpen(false);
         setIsDesktopSearchOpen(false);
-        setIsProfileOpen(false);
         setIsNotificationsExpanded(false);
       }
     };
@@ -190,7 +182,6 @@ export default function Header({
       if (event.key === 'Escape') {
         setIsSearchOpen(false);
         setIsDesktopSearchOpen(false);
-        setIsProfileOpen(false);
         setIsNotificationsExpanded(false);
       }
     };
@@ -201,6 +192,13 @@ export default function Header({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  const navigateToSearchCategory = (category: string, query: string) => {
+    const currentFrom = new URLSearchParams(window.location.search).get('from');
+    const from = pathname === '/produk' || currentFrom === 'all' ? 'all' : 'home';
+    const params = new URLSearchParams({ search: query, from });
+    router.push(`/produk/${encodeURIComponent(category)}?${params.toString()}`);
+  };
 
   const handleProductSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -213,9 +211,7 @@ export default function Header({
     setSearchError('');
     setIsSearchOpen(false);
     setIsDesktopSearchOpen(false);
-    router.push(
-      `/?category=${encodeURIComponent(firstResult.category)}&search=${encodeURIComponent(query)}`,
-    );
+    navigateToSearchCategory(firstResult.category, query);
   };
 
   const selectSearchResult = (category: string) => {
@@ -223,11 +219,10 @@ export default function Header({
     setSearchError('');
     setIsSearchOpen(false);
     setIsDesktopSearchOpen(false);
-    router.push(`/?category=${encodeURIComponent(category)}&search=${encodeURIComponent(query)}`);
+    navigateToSearchCategory(category, query);
   };
 
   const openHistory = () => {
-    setIsProfileOpen(false);
     setIsNotificationsExpanded(false);
     if (onOpenHistory) {
       onOpenHistory();
@@ -236,13 +231,6 @@ export default function Header({
     router.push(dashboardPath === '/dashboard' ? '/dashboard/transactions' : dashboardPath);
   };
 
-  const roleLabel = currentUser
-    ? role === 'agent'
-      ? 'Member'
-      : role === 'admin'
-        ? 'Admin'
-        : 'Pelanggan'
-    : 'Belum masuk';
   const controlClass = 'liquid-glass-control text-slate-800 hover:text-slate-950';
   const desktopNavButtonClass = (active = false) =>
     `flex min-h-10 items-center gap-2 px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${
@@ -256,11 +244,11 @@ export default function Header({
     }`;
 
   return (
-    <header
-      className="liquid-glass-header"
-      data-transparent={transparentUntilScroll ? 'true' : undefined}
-      data-scrolled={transparentUntilScroll && isScrolled ? 'true' : 'false'}
-    >
+      <header
+        className="liquid-glass-header"
+        data-transparent={transparentUntilScroll ? 'true' : undefined}
+        data-scrolled={transparentUntilScroll && isScrolled ? 'true' : 'false'}
+      >
       <div
         ref={actionsRef}
         className={`relative mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-2 px-2.5 sm:h-16 sm:gap-3 sm:px-4 lg:px-6 ${
@@ -295,11 +283,14 @@ export default function Header({
           <Link
             href="/"
             aria-label={storeName}
+            onClick={() => {
+              if (pathname !== '/profile') closeProfile();
+            }}
             className="-my-2 flex min-h-11 min-w-0 items-center py-2"
           >
             <StoreLogo
-              imageClassName="max-h-9 max-w-[42vw] sm:max-w-56"
-              textClassName={`max-w-[42vw] truncate font-momo-trust text-base font-normal leading-tight sm:max-w-56 sm:text-lg ${
+              imageClassName="max-h-7 max-w-[30vw] sm:max-h-9 sm:max-w-56 min-[800px]:max-h-10"
+              textClassName={`max-w-[30vw] truncate font-momo-trust text-sm font-normal leading-tight sm:max-w-56 sm:text-lg ${
                 dark ? 'text-white' : 'text-slate-900'
               }`}
             />
@@ -312,7 +303,6 @@ export default function Header({
             aria-label="Notifikasi"
             aria-expanded={isNotificationsExpanded}
             onClick={() => {
-              setIsProfileOpen(false);
               setIsSearchOpen(false);
               setIsDesktopSearchOpen(false);
               openNotifications();
@@ -338,7 +328,6 @@ export default function Header({
               onClick={() => {
                 setIsDesktopSearchOpen((open) => !open);
                 setIsSearchOpen(false);
-                setIsProfileOpen(false);
                 setIsNotificationsExpanded(false);
                 setSearchError('');
               }}
@@ -396,7 +385,6 @@ export default function Header({
             onClick={() => {
               setIsSearchOpen((open) => !open);
               setIsDesktopSearchOpen(false);
-              setIsProfileOpen(false);
               setIsNotificationsExpanded(false);
               setSearchError('');
             }}
@@ -407,21 +395,46 @@ export default function Header({
           <button
             type="button"
             aria-label={currentUser ? `Profil ${currentUser.name}` : 'Profil akun'}
-            aria-expanded={isProfileOpen}
-            disabled={authPending}
-            onClick={() => {
-              setIsProfileOpen((open) => !open);
-              setIsSearchOpen(false);
-              setIsDesktopSearchOpen(false);
-              setIsNotificationsExpanded(false);
-            }}
-            className={`liquid-glass-control-strong flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 disabled:animate-pulse ${
+            onClick={handleProfileToggle}
+            className={`liquid-glass-control-strong hidden h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 lg:flex ${
               dark
                 ? 'text-slate-900 ring-slate-700 focus-visible:ring-cyan-200'
                 : 'text-blue-800 ring-slate-200 focus-visible:ring-blue-600'
             }`}
           >
-            {currentUser ? getInitials(currentUser.name) : <UserRound className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />}
+            {currentUser ? (
+              <UserAvatar
+                name={currentUser.name}
+                image={currentUser.image}
+                className="h-10 w-10"
+                fallbackClassName="bg-transparent text-current"
+                iconClassName="h-5 w-5"
+              />
+            ) : (
+              <UserRound className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label={currentUser ? `Profil ${currentUser.name}` : 'Profil akun'}
+            onClick={handleProfileToggle}
+            className={`liquid-glass-control-strong flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 lg:hidden ${
+              dark
+                ? 'text-slate-900 ring-slate-700 focus-visible:ring-cyan-200'
+                : 'text-blue-800 ring-slate-200 focus-visible:ring-blue-600'
+            }`}
+          >
+            {currentUser ? (
+              <UserAvatar
+                name={currentUser.name}
+                image={currentUser.image}
+                className="h-10 w-10"
+                fallbackClassName="bg-transparent text-current"
+                iconClassName="h-5 w-5"
+              />
+            ) : (
+              <UserRound className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+            )}
           </button>
         </div>
 
@@ -471,123 +484,6 @@ export default function Header({
                 <p className="p-4 text-center text-sm text-slate-500">Produk tidak ditemukan.</p>
               )
             )}
-          </div>
-        )}
-
-        {isProfileOpen && (
-          <div className="absolute right-2 top-[calc(100%+0.5rem)] z-50 w-[min(19rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-slate-500">Telah masuk sebagai</p>
-                <p className="mt-0.5 truncate text-sm font-semibold uppercase text-slate-900">
-                  {currentUser?.name ?? 'Tamu'}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">{roleLabel}</p>
-              </div>
-              <button
-                type="button"
-                aria-pressed={theme === 'dark'}
-                aria-label={theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
-                title={theme === 'dark' ? 'Mode gelap aktif' : 'Mode terang aktif'}
-                onClick={toggleTheme}
-                className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  theme === 'dark' ? 'bg-blue-600' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none flex h-5 w-5 items-center justify-center rounded-full shadow transition-transform ${
-                    theme === 'dark'
-                      ? 'translate-x-5 bg-white text-blue-600'
-                      : 'translate-x-0 bg-white text-slate-500'
-                  }`}
-                >
-                  {theme === 'dark'
-                    ? <Sun className="h-3 w-3" aria-hidden="true" />
-                    : <Moon className="h-3 w-3" aria-hidden="true" />}
-                </span>
-              </button>
-            </div>
-            {currentUser && (
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
-                <span className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                  <Wallet className="h-4 w-4 text-amber-500" aria-hidden="true" />
-                  Saldo akun
-                </span>
-                <span className="text-sm font-bold text-slate-900">
-                  Rp {currentUser.balance.toLocaleString('id-ID')}
-                </span>
-              </div>
-            )}
-            <div className="space-y-1 p-2">
-              {currentUser ? (
-                <>
-                  <Link
-                    href={dashboardPath}
-                    onClick={() => setIsProfileOpen(false)}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                    Dashboard
-                  </Link>
-                  {role === 'user' && (
-                    <Link
-                      href="/dashboard/settings"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <Settings className="h-4 w-4" aria-hidden="true" />
-                      Pengaturan akun
-                    </Link>
-                  )}
-                  <Link
-                    href="/legal/tentang"
-                    onClick={() => setIsProfileOpen(false)}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <FileText className="h-4 w-4" aria-hidden="true" />
-                    Dokumen legal
-                  </Link>
-                </>
-              ) : null}
-              {pwaInstallPrompt && onInstallPwa && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsProfileOpen(false);
-                    onInstallPwa();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-50"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Install aplikasi
-                </button>
-              )}
-              {currentUser ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsProfileOpen(false);
-                    void logout();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-rose-700 transition hover:bg-rose-50"
-                >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  Keluar
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsProfileOpen(false);
-                    onOpenAuth();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-blue-700 transition hover:bg-blue-50"
-                >
-                  <LogIn className="h-4 w-4" aria-hidden="true" />
-                  Masuk / Daftar
-                </button>
-              )}
-            </div>
           </div>
         )}
 
@@ -724,6 +620,6 @@ export default function Header({
           </button>
         </nav>
       )}
-    </header>
+      </header>
   );
 }

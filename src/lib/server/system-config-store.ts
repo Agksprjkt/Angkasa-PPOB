@@ -17,6 +17,7 @@ export const systemConfigPath = () =>
 // name is the AAD, so a ciphertext cannot be moved to a different field.
 const secretFields = [
   'auth.google.clientSecret',
+  'auth.turnstileSecretKey',
   'email.resendApiKey',
   'database.password',
   'database.neon.apiKey',
@@ -68,8 +69,8 @@ export function readSystemConfig(): SystemConfig {
   return parseSystemConfig(raw);
 }
 
-// Provider, URLs, and storage driver are not encrypted, so callers that only need
-// those can skip decryption (and the BETTER_AUTH_SECRET requirement).
+// Provider, URLs, and storage driver can be read without decryption; callers that
+// need stored secrets must use readSystemConfig().
 export function readSystemConfigWithoutSecrets(): SystemConfig {
   return parseSystemConfig(readRaw());
 }

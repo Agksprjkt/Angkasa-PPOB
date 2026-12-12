@@ -2,7 +2,7 @@ import { and, count, desc, eq, like, or } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdministrator } from '@/lib/server/authorization';
 import { getDatabase } from '@/lib/server/db/client';
-import { transactions, users } from '@/lib/server/db/schema';
+import { products, transactions, users } from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
 
@@ -64,6 +64,7 @@ export async function GET(request: NextRequest) {
           invoiceId: transactions.invoiceId,
           needsManualReview: transactions.needsManualReview,
           manualReviewAt: transactions.manualReviewAt,
+          vendor: products.vendor,
           sn: transactions.sn,
           vendorResponse: transactions.vendorResponse,
           createdAt: transactions.createdAt,
@@ -71,6 +72,7 @@ export async function GET(request: NextRequest) {
         })
         .from(transactions)
         .leftJoin(users, eq(transactions.userId, users.id))
+        .leftJoin(products, eq(transactions.productId, products.id))
         .where(where)
         .orderBy(desc(transactions.createdAt))
         .limit(pageSize)

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { Download, Printer, Share2, X } from 'lucide-react';
+import Image from 'next/image';
 
 export type PaymentResultTone = 'success' | 'error' | 'pending';
 
@@ -21,6 +22,8 @@ export interface PaymentResultReceipt {
   message?: string;
   /** Store name printed at the top of the printed receipt. */
   storeName?: string;
+  /** Optional member logo printed above the store name. */
+  logoUrl?: string | null;
 }
 
 interface PaymentResultDialogProps {
@@ -243,6 +246,16 @@ export default function PaymentResultDialog({
             {/* Printing from this dialog has no ReceiptModal behind it, so the sheet
                 carries its own printable area. */}
             <div id="payment-receipt-print-area" className="hidden print:block print:text-left">
+              {receipt.logoUrl && (
+                <Image
+                  src={receipt.logoUrl}
+                  alt={receipt.storeName ?? title}
+                  width={192}
+                  height={56}
+                  unoptimized
+                  className="mx-auto mb-2 max-h-14 max-w-48 object-contain"
+                />
+              )}
               <p className="text-center text-base font-bold">{receipt.storeName ?? title}</p>
               <p className="mb-3 text-center text-xs">{title}</p>
               {highlight && (

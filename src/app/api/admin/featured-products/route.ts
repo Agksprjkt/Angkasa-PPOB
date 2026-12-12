@@ -43,7 +43,11 @@ export async function GET(request: NextRequest) {
       .from(featuredProducts)
       .orderBy(asc(featuredProducts.sortOrder), asc(featuredProducts.createdAt));
     return NextResponse.json(
-      { featured: rows, mode: getFeaturedMode() },
+      {
+        featured: rows,
+        mode: getFeaturedMode(),
+        profitProductOperators: getSystemConfig().storefront.profitProductOperators,
+      },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
@@ -64,20 +68,39 @@ export async function PUT(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 });
   }
-  if (
-    !isRecord(payload) ||
-    (payload.mode !== 'auto' && payload.mode !== 'manual' && payload.mode !== 'semi')
-  ) {
+  if (!isRecord(payload)) {
+    return NextResponse.json({ error: 'INVALID_SETTINGS' }, { status: 400 });
+  }
+  const hasMode = 'mode' in payload;
+  const hasProfitOperators = 'profitProductOperators' in payload;
+  if (!hasMode && !hasProfitOperators) {
+    return NextResponse.json({ error: 'INVALID_SETTINGS' }, { status: 400 });
+  }
+  if (hasMode && payload.mode !== 'off' && payload.mode !== 'auto' && payload.mode !== 'manual' && payload.mode !== 'semi') {
     return NextResponse.json({ error: 'INVALID_FEATURED_MODE' }, { status: 400 });
+  }
+  if (hasProfitOperators && (!Array.isArray(payload.profitProductOperators) ||
+    payload.profitProductOperators.some((operator) => typeof operator !== 'string' || !operator.trim() || operator.length > 200))) {
+    return NextResponse.json({ error: 'INVALID_PROFIT_PRODUCT_PROVIDERS' }, { status: 400 });
   }
   try {
     const current = getSystemConfig();
+    const profitProductOperators = hasProfitOperators
+      ? [...new Set((payload.profitProductOperators as string[]).map((operator) => operator.trim()))].slice(0, 100)
+      : current.storefront.profitProductOperators;
     saveSystemConfig({
       ...current,
-      storefront: { ...current.storefront, featuredMode: payload.mode },
+      storefront: {
+        ...current.storefront,
+        ...(hasMode ? { featuredMode: payload.mode as 'off' | 'auto' | 'manual' | 'semi' } : {}),
+        profitProductOperators,
+      },
     });
     await invalidateCatalog();
-    return NextResponse.json({ mode: payload.mode });
+    return NextResponse.json({
+      ...(hasMode ? { mode: payload.mode } : {}),
+      profitProductOperators,
+    });
   } catch (error) {
     console.error('[ADMIN_FEATURED_MODE_FAILED]', error);
     return NextResponse.json({ error: 'FEATURED_MODE_FAILED' }, { status: 503 });

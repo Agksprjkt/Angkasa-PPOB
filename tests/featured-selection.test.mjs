@@ -13,6 +13,10 @@ test('pending or failed config never shows automatic picks during refresh', () =
   assert.deepEqual(selectFeaturedProviders({ mode: 'manual', rows }, active, ranked), [second]);
 });
 
+test('off mode never selects featured providers', () => {
+  assert.deepEqual(selectFeaturedProviders({ mode: 'off', rows }, active, ranked), []);
+});
+
 test('manual excludes unavailable picks without falling back', () => {
   for (const unavailable of [[], rows.slice(1)]) {
     assert.deepEqual(selectFeaturedProviders({ mode: 'manual', rows: unavailable }, active, ranked), []);

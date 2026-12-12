@@ -41,8 +41,8 @@ export async function GET() {
           ],
       categories: ['finance', 'utilities', 'shopping'],
       shortcuts: [
-        { name: 'Beli Pulsa', short_name: 'Pulsa', description: 'Isi pulsa reguler instan', url: '/?category=pulsa' },
-        { name: 'Token PLN', short_name: 'PLN', description: 'Beli token listrik prabayar', url: '/?category=pln' },
+        { name: 'Beli Pulsa', short_name: 'Pulsa', description: 'Isi pulsa reguler instan', url: '/produk/pulsa' },
+        { name: 'Token PLN', short_name: 'PLN', description: 'Beli token listrik prabayar', url: '/produk/pln' },
         { name: 'Deposit Saldo', short_name: 'Top Up', description: 'Isi ulang saldo akun', url: '/?action=deposit' },
       ],
     }, {

@@ -8,6 +8,8 @@ is available through Resend email for real email addresses and through WhatsApp
 OTP for phone accounts.
 Passwords must contain at least 8 characters.
 
+Optional Cloudflare Turnstile challenge protects web login, registration, Google sign-in, and registration OTP requests when both `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are configured. The backend validates one-use tokens with Cloudflare before processing each protected auth request; keep the secret server-only. With either key unset, the challenge is disabled. Existing auth rate limits remain active.
+
 ## Local setup
 
 1. Copy `.env.example` to `.env.local`.
@@ -177,7 +179,8 @@ redirected to `/`.
 Admins can manage homepage banners and scheduled product offers from **Admin →
 Promo & Flash Sale**. Banner destinations must be internal paths; banner images
 may use HTTPS URLs or local paths. Flash Sale schedules for the same product
-cannot overlap. A sale price must be at least the product's vendor cost and
+cannot overlap. Leave the end time empty for an offer without a deadline; it
+stays active until paused or its quota runs out. A sale price must be at least the product's vendor cost and
 lower than both regular customer and member prices; the sale price is the same
 for both roles. An empty quota means unlimited availability. Reserved payment
 orders count against quota so simultaneous purchases cannot exceed the limit.
@@ -186,6 +189,28 @@ release their reservation. AutoMutasi orders release their reservation when the
 invoice expires or enters review, and count as sold once payment is confirmed.
 The SQLite and PostgreSQL runtime migrations must be applied before using these
 features.
+
+## Native (Android) clients
+
+Native clients cannot keep a cookie jar in sync with the API host, so the auth
+instance enables the `bearer` plugin. A native app sends the session token as
+`Authorization: Bearer <token>` and the plugin converts it into the normal
+session lookup; web clients keep using cookies unchanged because the hook only
+runs when an `Authorization` header is present.
+
+The token is returned in the `set-auth-token` response header on sign-in and
+sign-up, and is also exposed through `Access-Control-Expose-Headers`. Store it
+in `EncryptedSharedPreferences`, never in plain preferences or a log.
+
+Two rules matter for the app:
+
+- Do **not** ship `x-frontend-api-secret` inside the APK. It is a server-side
+  proxy credential, it decrypts nothing for the app, and an APK is trivially
+  decompiled. The external-frontend guard skips requests with no `Origin`,
+  `Referer`, or `Sec-Fetch-Site` header, which is exactly what an HTTP client
+  sends, so the app reaches the API without the secret.
+- Guest orders keep working: the invoice endpoints accept
+  `X-Order-Access-Token`, which the app stores next to the bearer token.
 
 ## Current scope
 
@@ -204,9 +229,16 @@ wallet transaction. A retry debits the user's balance again and records the
 admin and provider attempt; an explicit provider failure is refunded. An
 unclear provider outcome remains pending while the payment worker checks
 Digiflazz using the original vendor reference; confirmed failures are refunded
-once. Orders that cannot be queried (for example, because credentials or the
-provider mode changed) still require admin review. Do not use checkout,
-balances, or deposits for real money.
+once. In the admin transaction list, **Sinkron status** checks pending or
+successful Digiflazz wallet orders against the provider using their original
+reference; it does not retry or create an order. A provider result of `pending`
+does not undo a local success. If Digiflazz confirms failure for a locally
+successful order, the status correction and one-time wallet refund are applied
+atomically. Status checks are blocked after the 89-day safety window because a
+late Digiflazz query can create a new provider transaction. Orders that cannot
+be queried (for example, because credentials or the provider mode changed)
+still require admin review. Do not use checkout, balances, or deposits for real
+money.
 
 Customers (role `user`) and agents (shown as `Member` in the UI) must create
 and enter a six-digit transaction PIN for every wallet-balance purchase. The

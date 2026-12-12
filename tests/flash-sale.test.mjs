@@ -58,12 +58,18 @@ test('agent pricing applies to the flash sale amount', () => {
   assert.equal(getAvailableFlashSale(product, offer, now, 'agent')?.price, 11000);
 });
 
+test('offer without end date stays available', () => {
+  const result = getAvailableFlashSale(product, { ...offer, endsAt: null }, now);
+  assert.equal(result?.endsAt, null);
+});
+
 test('active Flash Sale availability accounts for schedule and reserved quota', () => {
   assert.equal(
     getAvailableFlashSale(product, offer, new Date(offer.startsAt.getTime() - 1)),
     null,
   );
   assert.equal(getAvailableFlashSale(product, offer, offer.endsAt), null);
+  assert.equal(getAvailableFlashSale(product, { ...offer, endsAt: null }, now)?.endsAt, null);
   assert.equal(getAvailableFlashSale(product, { ...offer, quantityReserved: 7 }, now), null);
   assert.equal(getAvailableFlashSale({ ...product, status: 'inactive' }, offer, now), null);
 });

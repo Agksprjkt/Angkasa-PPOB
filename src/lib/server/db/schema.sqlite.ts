@@ -42,6 +42,8 @@ export const users = sqliteTable(
     commissionBalance: integer('commissionBalance')
       .notNull()
       .default(0),
+    receiptStoreName: text('receiptStoreName'),
+    receiptLogoFile: text('receiptLogoFile'),
     createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }).notNull(),
   },
@@ -223,7 +225,8 @@ export const flashSaleOffers = sqliteTable(
     title: text('title').notNull(),
     salePrice: integer('salePrice').notNull(),
     startsAt: integer('startsAt', { mode: 'timestamp_ms' }).notNull(),
-    endsAt: integer('endsAt', { mode: 'timestamp_ms' }).notNull(),
+    // Null = no deadline; the offer stays live until paused or quota runs out.
+    endsAt: integer('endsAt', { mode: 'timestamp_ms' }),
     quotaLimit: integer('quotaLimit'),
     quantitySold: integer('quantitySold').notNull().default(0),
     quantityReserved: integer('quantityReserved').notNull().default(0),
@@ -235,7 +238,9 @@ export const flashSaleOffers = sqliteTable(
     index('flash_sale_offers_product_schedule_idx').on(table.productId, table.startsAt, table.endsAt),
     index('flash_sale_offers_status_schedule_idx').on(table.status, table.startsAt, table.endsAt),
     check('flash_sale_offers_positive_price', sql`${table.salePrice} > 0`),
-    check('flash_sale_offers_valid_schedule', sql`${table.startsAt} < ${table.endsAt}`),
+    check('flash_sale_offers_valid_schedule', sql`
+      ${table.endsAt} IS NULL OR ${table.startsAt} < ${table.endsAt}
+    `),
     check('flash_sale_offers_valid_quota', sql`
       ${table.quantitySold} >= 0
       AND ${table.quantityReserved} >= 0

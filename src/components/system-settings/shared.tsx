@@ -9,6 +9,7 @@ export type SystemSnapshot = {
   config: SystemConfig;
   secretsPresent: Record<
     | 'googleClientSecret'
+    | 'turnstileSecretKey'
     | 'resendApiKey'
     | 'databasePassword'
     | 'neonApiKey'
@@ -24,6 +25,8 @@ export type SystemSnapshot = {
     | 'storageDriver'
     | 'googleClientId'
     | 'googleClientSecret'
+    | 'turnstileSiteKey'
+    | 'turnstileSecretKey'
     | 'resendApiKey'
     | 'resendFromAddress',
     'environment' | 'dashboard'
@@ -43,6 +46,7 @@ const errorLabels: Record<string, string> = {
   INVALID_S3_ENDPOINT_PROTOCOL: 'Endpoint S3 wajib https (http hanya untuk host lokal).',
   INVALID_STORAGE_PATH: 'Path penyimpanan tidak boleh mengandung "..".',
   INVALID_GOOGLE_OAUTH_CREDENTIALS: 'Google OAuth perlu Client ID dan Client Secret.',
+  INVALID_TURNSTILE_CONFIG: 'Turnstile Site Key dan Secret Key harus diisi bersama atau dikosongkan bersama.',
   INVALID_RESEND_EMAIL_SETTINGS: 'Resend perlu API key dan alamat pengirim yang valid.',
   STORAGE_S3_NOT_CONFIGURED: 'Lengkapi endpoint, bucket, access key, dan secret key.',
   STORAGE_TEST_FAILED: 'Uji koneksi penyimpanan gagal.',

@@ -6,19 +6,23 @@ import { ArrowRight, X } from 'lucide-react';
 import { fetchActivePromotions } from '@/lib/promotion-feed';
 import type { PromotionalBanner } from '@/types/ppob';
 
-const seenKey = (id: string) => `ppob-promo-popup-${id}`;
+const seenKey = 'ppob-promo-popup-last-shown-at';
+const sessionDurationMs = 24 * 60 * 60 * 1000;
 
-function wasSeen(id: string) {
+function wasShownInCurrentSession() {
   try {
-    return window.sessionStorage.getItem(seenKey(id)) === '1';
+    const lastShownAt = Number(window.localStorage.getItem(seenKey));
+    const elapsed = Date.now() - lastShownAt;
+    return Number.isFinite(lastShownAt) && lastShownAt > 0 &&
+      elapsed >= 0 && elapsed < sessionDurationMs;
   } catch {
     return false;
   }
 }
 
-function markSeen(id: string) {
+function markShown() {
   try {
-    window.sessionStorage.setItem(seenKey(id), '1');
+    window.localStorage.setItem(seenKey, String(Date.now()));
   } catch {
     // A blocked storage only costs the memory of the dismissal.
   }
@@ -28,18 +32,20 @@ export default function PromoPopup() {
   const router = useRouter();
   const [popup, setPopup] = useState<PromotionalBanner | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     void fetchActivePromotions(controller.signal)
       .then((feed) => {
-        // One popup per visit: the first unseen, highest-priority popup wins.
+        // Show only the first eligible popup in each 24-hour session.
+        if (wasShownInCurrentSession()) return;
         const candidate = feed.find(
-          (item) => item.placement === 'popup' && item.imageUrl && !wasSeen(item.id),
+          (item) => item.placement === 'popup' && item.imageUrl,
         );
         if (candidate) {
           setPopup(candidate);
-          markSeen(candidate.id);
+          markShown();
         }
       })
       .catch((error: unknown) => {
@@ -52,12 +58,35 @@ export default function PromoPopup() {
 
   useEffect(() => {
     if (!popup) return;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPopup(null);
+      if (event.key === 'Escape') {
+        setPopup(null);
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previousFocus?.focus();
+    };
   }, [popup]);
 
   const openTarget = useCallback(() => {
@@ -86,6 +115,7 @@ export default function PromoPopup() {
         onClick={() => setPopup(null)}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={popup.title || 'Promo'}

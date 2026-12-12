@@ -18,6 +18,7 @@ export const dynamic = 'force-dynamic';
 
 const secretFields = [
   'auth.google.clientSecret',
+  'auth.turnstileSecretKey',
   'email.resendApiKey',
   'database.password',
   'database.neon.apiKey',
@@ -43,6 +44,7 @@ function redact(config: SystemConfig) {
 function secretsPresent(config: SystemConfig) {
   return {
     googleClientSecret: Boolean(config.auth.google.clientSecret),
+    turnstileSecretKey: Boolean(config.auth.turnstileSecretKey),
     resendApiKey: Boolean(config.email.resendApiKey),
     databasePassword: Boolean(config.database.password),
     neonApiKey: Boolean(config.database.neon.apiKey),
@@ -150,6 +152,16 @@ export async function PUT(request: NextRequest) {
     } else if (!next.auth.google.clientSecret) {
       next.auth.google.clientSecret = stored.auth.google.clientSecret;
     }
+    const clearTurnstileSecret = Array.isArray(body.clearSecrets) &&
+      body.clearSecrets.includes('auth.turnstileSecretKey');
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
+      next.auth.turnstileSiteKey = stored.auth.turnstileSiteKey;
+    }
+    if (process.env.TURNSTILE_SECRET_KEY?.trim()) {
+      next.auth.turnstileSecretKey = stored.auth.turnstileSecretKey;
+    } else if (!clearTurnstileSecret) {
+      next.auth.turnstileSecretKey = stored.auth.turnstileSecretKey;
+    }
     if (process.env.RESEND_API_KEY?.trim()) {
       next.email.resendApiKey = stored.email.resendApiKey;
     } else if (!next.email.resendApiKey) {
@@ -172,8 +184,23 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    if (clearTurnstileSecret && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
+      next.auth.turnstileSiteKey = '';
+    }
+    const savedTurnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
+      ? stored.auth.turnstileSiteKey
+      : next.auth.turnstileSiteKey;
+    const savedTurnstileSecretKey = process.env.TURNSTILE_SECRET_KEY?.trim()
+      ? stored.auth.turnstileSecretKey
+      : next.auth.turnstileSecretKey;
+    if (Boolean(savedTurnstileSiteKey.trim()) !== Boolean(savedTurnstileSecretKey.trim())) {
+      throw new Error('INVALID_TURNSTILE_CONFIG');
+    }
     validateConfig(next);
     saveSystemConfig(next);
+    const turnstileSettingsChanged =
+      stored.auth.turnstileSiteKey !== next.auth.turnstileSiteKey ||
+      stored.auth.turnstileSecretKey !== next.auth.turnstileSecretKey;
     const googleSettingsChanged =
       JSON.stringify(stored.auth.google) !== JSON.stringify(next.auth.google);
     if (
@@ -182,7 +209,8 @@ export async function PUT(request: NextRequest) {
       (!process.env.BETTER_AUTH_TRUSTED_ORIGINS?.trim() &&
         JSON.stringify(next.auth.trustedOrigins) !==
           JSON.stringify(stored.auth.trustedOrigins)) ||
-      googleSettingsChanged
+      googleSettingsChanged ||
+      turnstileSettingsChanged
     ) {
       refreshAuthConfig();
     }

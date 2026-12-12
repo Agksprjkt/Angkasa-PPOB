@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import AgentReceiptSettings from '@/components/AgentReceiptSettings';
 import CustomerAccountSettings from '@/components/CustomerAccountSettings';
 import DashboardWorkspace from '@/components/DashboardWorkspace';
 import { agentDashboardNavigation } from '@/lib/agent-dashboard-navigation';
@@ -22,13 +23,16 @@ export default async function AgentSettingsPage() {
       userName={session.user.name}
       navigation={agentDashboardNavigation}
     >
-      <CustomerAccountSettings
-        initialName={session.user.name}
-        email={session.user.email}
-        emailVerified={session.user.emailVerified}
-        initialPhone={session.user.phoneNumber ?? ''}
-        phoneVerified={session.user.phoneNumberVerified ?? false}
-      />
+      <div className="space-y-5">
+        <CustomerAccountSettings
+          initialName={session.user.name}
+          email={session.user.email}
+          emailVerified={session.user.emailVerified}
+          initialPhone={session.user.phoneNumber ?? ''}
+          phoneVerified={session.user.phoneNumberVerified ?? false}
+        />
+        <AgentReceiptSettings />
+      </div>
     </DashboardWorkspace>
   );
 }

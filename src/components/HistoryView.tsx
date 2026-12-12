@@ -7,6 +7,7 @@ import {
   Search,
   CheckCircle2,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   XCircle,
@@ -27,7 +28,7 @@ interface HistoryViewProps {
   initialStatus?: 'all' | 'success' | 'pending' | 'failed';
 }
 
-export type HistoryViewMode = 'all' | 'transactions' | 'wallet';
+export type HistoryViewMode = 'all' | 'transactions' | 'wallet' | 'orders';
 
 type DepositHistoryItem = {
   id: string;
@@ -84,6 +85,7 @@ export default function HistoryView({
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'pending' | 'failed'>(initialStatus);
+  const [expandedTrxId, setExpandedTrxId] = useState<string | null>(null);
   const [olderHistory, setOlderHistory] = useState<{
     ownerKey: string;
     transactions: Transaction[];
@@ -320,15 +322,17 @@ export default function HistoryView({
               ? 'Lihat status dan detail transaksi produk Anda.'
               : mode === 'wallet'
                 ? 'Pantau perubahan saldo dan riwayat isi saldo.'
-                : 'Lihat transaksi, pengajuan deposit, dan perubahan saldo.'}
+                : mode === 'orders'
+                  ? 'Riwayat transaksi dan mutasi saldo akun Anda.'
+                  : 'Lihat transaksi, pengajuan deposit, dan perubahan saldo.'}
           </p>
         </div>
 
         {mode !== 'transactions' && (
           <div className={`grid gap-1 rounded-xl bg-slate-200/80 p-1 ${
-            mode === 'wallet' ? 'grid-cols-2' : 'grid-cols-3'
+            mode === 'all' ? 'grid-cols-3' : 'grid-cols-2'
           }`}>
-            {mode === 'all' && (
+            {mode !== 'wallet' && (
               <button
                 type="button"
                 aria-pressed={activeTab === 'transactions'}
@@ -342,6 +346,7 @@ export default function HistoryView({
                 Transaksi ({transactionTotal.toLocaleString('id-ID')})
               </button>
             )}
+          {mode === 'all' && (
           <button
             type="button"
             aria-pressed={activeTab === 'deposits'}
@@ -354,6 +359,7 @@ export default function HistoryView({
           >
             Isi saldo
           </button>
+          )}
           <button
             type="button"
             aria-pressed={activeTab === 'mutations'}
@@ -451,46 +457,27 @@ export default function HistoryView({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               {filteredTransactions.map((trx) => {
-                let statusBadge = (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    Sukses
-                  </span>
-                );
-
-                if (trx.status === 'pending') {
-                  statusBadge = (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                      <Clock className="w-3 h-3 text-amber-600" />
-                      Pending
-                    </span>
-                  );
-                } else if (trx.status === 'failed') {
-                  statusBadge = (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
-                      <XCircle className="w-3 h-3 text-rose-600" />
-                      Gagal
-                    </span>
-                  );
-                }
+                const expanded = expandedTrxId === trx.id;
+                const tone = trx.status === 'success'
+                  ? { icon: 'bg-emerald-100 text-emerald-700', badge: 'bg-emerald-100 text-emerald-800', label: 'Sukses' }
+                  : trx.status === 'pending'
+                    ? { icon: 'bg-amber-100 text-amber-700', badge: 'bg-amber-100 text-amber-800', label: 'Pending' }
+                    : { icon: 'bg-rose-100 text-rose-700', badge: 'bg-rose-100 text-rose-800', label: 'Gagal' };
 
                 return (
-                  <div
-                    key={trx.id}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 transition-colors hover:border-blue-400 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 gap-3">
+                  <div key={trx.id}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTrxId(expanded ? null : trx.id)}
+                      aria-expanded={expanded}
+                      aria-controls={`trx-detail-${trx.id}`}
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+                    >
                       <span
                         aria-hidden="true"
-                        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                          trx.status === 'success'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : trx.status === 'pending'
-                              ? 'bg-amber-100 text-amber-700'
-                              : 'bg-rose-100 text-rose-700'
-                        }`}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone.icon}`}
                       >
                         {trx.status === 'success' ? (
                           <CheckCircle2 className="h-4 w-4" />
@@ -500,46 +487,60 @@ export default function HistoryView({
                           <XCircle className="h-4 w-4" />
                         )}
                       </span>
-                      <div className="min-w-0">
-                        <div className="mb-1 flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-slate-500">
-                            {trx.referenceId}
-                          </span>
-                          <CopyButton value={trx.referenceId} label="Salin ID referensi" />
-                          {statusBadge}
-                        </div>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">
+                          {trx.productName}
+                        </span>
+                        <span className="mt-0.5 block truncate font-mono text-[11px] text-slate-500">
+                          {trx.destination}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block font-sans text-sm font-bold text-slate-900">
+                          Rp {trx.amount.toLocaleString('id-ID')}
+                        </span>
+                        <span className={`mt-0.5 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold ${tone.badge}`}>
+                          {tone.label}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
 
-                        <h4 className="font-bold text-sm text-slate-900">{trx.productName}</h4>
-                        <div className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {expanded && (
+                      <div
+                        id={`trx-detail-${trx.id}`}
+                        className="space-y-2 border-t border-slate-100 bg-slate-50/60 px-3 py-3 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-slate-600">{trx.referenceId}</span>
+                          <CopyButton value={trx.referenceId} label="Salin ID referensi" />
+                        </div>
+                        <div className="flex items-center gap-2 text-slate-600">
                           <span>
                             Tujuan: <span className="font-mono font-medium">{trx.destination}</span>
                           </span>
                           <CopyButton value={trx.destination} label="Salin nomor tujuan" />
-                          <span>{new Date(trx.createdAt).toLocaleString('id-ID')}</span>
                         </div>
-
+                        <p className="text-slate-500">{new Date(trx.createdAt).toLocaleString('id-ID')}</p>
                         {trx.sn && (
-                          <div className="mt-2 text-[11px] font-mono text-slate-700 bg-slate-50 p-1.5 rounded-lg border border-slate-200 inline-block">
+                          <p className="inline-block rounded-lg border border-slate-200 bg-white p-1.5 font-mono text-[11px] text-slate-700">
                             SN: {trx.sn}
-                          </div>
+                          </p>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => onSelectReceipt(trx)}
+                          aria-label={`Lihat detail transaksi ${trx.referenceId}`}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                        >
+                          Lihat detail
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </button>
                       </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2 sm:flex-col sm:items-end sm:justify-center sm:border-t-0 sm:pt-0">
-                      <div className="text-sm sm:text-base font-bold text-slate-900 font-sans">
-                        Rp {trx.amount.toLocaleString('id-ID')}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onSelectReceipt(trx)}
-                        aria-label={`Lihat detail transaksi ${trx.referenceId}`}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-                      >
-                        Lihat detail
-                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </div>
+                    )}
                   </div>
                 );
               })}

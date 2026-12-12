@@ -9,16 +9,20 @@ export default function AuthProvidersCard({
   draft,
   snapshot,
   onChange,
+  onClearTurnstileSecret,
 }: {
   draft: SystemConfig;
   snapshot: SystemSnapshot;
   onChange: (next: SystemConfig) => void;
+  onClearTurnstileSecret: () => void;
 }) {
   const updateGoogle = (patch: Partial<SystemConfig['auth']['google']>) =>
     onChange({
       ...draft,
       auth: { ...draft.auth, google: { ...draft.auth.google, ...patch } },
     });
+  const updateTurnstile = (patch: Partial<Pick<SystemConfig['auth'], 'turnstileSiteKey' | 'turnstileSecretKey'>>) =>
+    onChange({ ...draft, auth: { ...draft.auth, ...patch } });
   const updateEmail = (patch: Partial<SystemConfig['email']>) =>
     onChange({ ...draft, email: { ...draft.email, ...patch } });
   const callbackUrl = `${draft.auth.baseUrl.replace(/\/+$/, '')}/api/auth/callback/google`;
@@ -29,6 +33,14 @@ export default function AuthProvidersCard({
   const resendConfigured =
     (snapshot.secretsPresent.resendApiKey || Boolean(draft.email.resendApiKey)) &&
     Boolean(draft.email.fromAddress);
+  const turnstileSiteKeyConfigured = Boolean(draft.auth.turnstileSiteKey.trim());
+  const turnstileSourceLocked = snapshot.sources.turnstileSiteKey === 'environment' ||
+    snapshot.sources.turnstileSecretKey === 'environment';
+  const turnstileSecretConfigured = snapshot.sources.turnstileSecretKey === 'environment'
+    ? snapshot.secretsPresent.turnstileSecretKey
+    : snapshot.secretsPresent.turnstileSecretKey || Boolean(draft.auth.turnstileSecretKey.trim());
+  const turnstileConfigured = turnstileSiteKeyConfigured && turnstileSecretConfigured;
+  const turnstileMissingEnvironmentKey = turnstileSourceLocked && !turnstileConfigured;
 
   return (
     <div className="space-y-5">
@@ -36,7 +48,7 @@ export default function AuthProvidersCard({
         <div>
           <h3 className="text-base font-semibold text-slate-900">Login dan pemulihan akun</h3>
           <p className="text-xs text-slate-500">
-            Konfigurasi Google OAuth dan pengiriman email pemulihan. Secret tersimpan terenkripsi.
+            Konfigurasi login Google, Turnstile, dan email pemulihan. Secret tersimpan terenkripsi.
           </p>
         </div>
         <Badge variant={googleConfigured ? 'success' : 'secondary'}>
@@ -90,6 +102,78 @@ export default function AuthProvidersCard({
         >
           <Input readOnly value={callbackUrl} />
         </Field>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold text-slate-900">Cloudflare Turnstile</h4>
+            <p className="text-[11px] text-slate-500">
+              Tantangan saat login dan pendaftaran. Secret disimpan terenkripsi; isi kedua key agar perlindungan aktif.
+            </p>
+          </div>
+          <Badge variant={turnstileConfigured ? 'success' : 'secondary'}>
+            {turnstileConfigured
+              ? 'Aktif'
+              : turnstileSourceLocked
+                ? 'Environment · periksa konfigurasi'
+                : turnstileSiteKeyConfigured || turnstileSecretConfigured
+                  ? 'Belum lengkap · tidak aktif'
+                  : 'Tidak aktif'}
+          </Badge>
+        </div>
+        {!turnstileConfigured && (
+          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            {turnstileMissingEnvironmentKey
+              ? 'Environment mengunci salah satu key. Lengkapi kedua key di environment agar Turnstile aktif.'
+              : turnstileSiteKeyConfigured || turnstileSecretConfigured
+                ? 'Login dan pendaftaran belum dilindungi Turnstile. Lengkapi site key dan secret key.'
+                : 'Turnstile belum dikonfigurasi; login dan pendaftaran tidak memakai challenge.'}
+          </p>
+        )}
+        {(snapshot.secretsPresent.turnstileSecretKey || turnstileSiteKeyConfigured) && !turnstileSourceLocked && (
+          <button
+            type="button"
+            onClick={onClearTurnstileSecret}
+            className="text-xs font-medium text-rose-700 underline underline-offset-2 hover:text-rose-800"
+          >
+            Hapus konfigurasi Turnstile
+          </button>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Turnstile Site Key"
+            hint={snapshot.sources.turnstileSiteKey === 'environment'
+              ? 'Dikunci oleh NEXT_PUBLIC_TURNSTILE_SITE_KEY.'
+              : 'Site key bersifat publik dan dikirim ke browser.'}
+          >
+            <Input
+              value={draft.auth.turnstileSiteKey}
+              disabled={snapshot.sources.turnstileSiteKey === 'environment'}
+              autoComplete="off"
+              maxLength={256}
+              onChange={(event) => updateTurnstile({ turnstileSiteKey: event.target.value })}
+            />
+          </Field>
+          <Field
+            label="Turnstile Secret Key"
+            hint={snapshot.sources.turnstileSecretKey === 'environment'
+              ? 'Dikunci oleh TURNSTILE_SECRET_KEY.'
+              : snapshot.secretsPresent.turnstileSecretKey
+                ? 'Secret tersimpan terenkripsi. Isi hanya untuk mengganti.'
+                : 'Secret tidak pernah dikirim kembali ke browser.'}
+          >
+            <Input
+              type="password"
+              value={draft.auth.turnstileSecretKey}
+              disabled={snapshot.sources.turnstileSecretKey === 'environment'}
+              placeholder={snapshot.secretsPresent.turnstileSecretKey ? '••••••••' : ''}
+              autoComplete="new-password"
+              maxLength={256}
+              onChange={(event) => updateTurnstile({ turnstileSecretKey: event.target.value })}
+            />
+          </Field>
+        </div>
       </div>
 
       <div className="space-y-3 rounded-xl border border-slate-200 p-4">

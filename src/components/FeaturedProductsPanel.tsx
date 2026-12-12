@@ -25,9 +25,14 @@ type FeaturedRow = {
   enabled: boolean;
 };
 
-type FeaturedMode = 'auto' | 'manual' | 'semi';
+type FeaturedMode = 'off' | 'auto' | 'manual' | 'semi';
 
 const modeOptions: Array<{ id: FeaturedMode; label: string; hint: string }> = [
+  {
+    id: 'off',
+    label: 'Mati',
+    hint: 'Bagian Produk Unggulan disembunyikan dari beranda.',
+  },
   {
     id: 'auto',
     label: 'Otomatis',
@@ -74,6 +79,7 @@ export default function FeaturedProductsPanel() {
   const [category, setCategory] = useState<ProductCategory>('game');
   const [operator, setOperator] = useState('');
   const [mode, setMode] = useState<FeaturedMode>('semi');
+  const [profitProductOperators, setProfitProductOperators] = useState<string[]>([]);
   const [modeSaving, setModeSaving] = useState(false);
 
   const providers = useMemo(() => {
@@ -89,6 +95,7 @@ export default function FeaturedProductsPanel() {
     const body = await response.json() as {
       featured?: FeaturedRow[];
       mode?: FeaturedMode;
+      profitProductOperators?: string[];
       error?: string;
     };
     if (!response.ok || !Array.isArray(body.featured)) {
@@ -96,9 +103,12 @@ export default function FeaturedProductsPanel() {
     }
     return {
       rows: body.featured,
-      mode: body.mode === 'auto' || body.mode === 'manual' || body.mode === 'semi'
+      mode: body.mode === 'off' || body.mode === 'auto' || body.mode === 'manual' || body.mode === 'semi'
         ? body.mode
         : 'semi' as FeaturedMode,
+      profitProductOperators: Array.isArray(body.profitProductOperators)
+        ? body.profitProductOperators.filter((operator): operator is string => typeof operator === 'string')
+        : [],
     };
   }, []);
 
@@ -107,6 +117,7 @@ export default function FeaturedProductsPanel() {
       const result = await fetchFeatured();
       setRows(result.rows);
       setMode(result.mode);
+      setProfitProductOperators(result.profitProductOperators);
     } catch (error) {
       addToast(
         'Produk unggulan gagal dimuat',
@@ -125,6 +136,7 @@ export default function FeaturedProductsPanel() {
         if (!active) return;
         setRows(result.rows);
         setMode(result.mode);
+        setProfitProductOperators(result.profitProductOperators);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -140,6 +152,27 @@ export default function FeaturedProductsPanel() {
     return () => { active = false; };
   }, [addToast, fetchFeatured]);
 
+  const saveProfitOperators = async (next: string[]) => {
+    setModeSaving(true);
+    try {
+      const response = await fetch('/api/admin/featured-products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profitProductOperators: next }),
+      });
+      const body = await response.json() as { profitProductOperators?: string[]; error?: string };
+      if (!response.ok || !Array.isArray(body.profitProductOperators)) {
+        throw new Error(body.error ?? 'Gagal menyimpan Produk Cuan.');
+      }
+      setProfitProductOperators(body.profitProductOperators);
+      addToast('Produk Cuan disimpan', 'Pilihan provider pascabayar diperbarui.', 'success');
+    } catch (error) {
+      addToast('Gagal menyimpan Produk Cuan', error instanceof Error ? error.message : 'Silakan coba kembali.', 'error');
+    } finally {
+      setModeSaving(false);
+    }
+  };
+
   const saveMode = async (next: FeaturedMode) => {
     if (next === mode || modeSaving) return;
     setModeSaving(true);
@@ -149,11 +182,12 @@ export default function FeaturedProductsPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: next }),
       });
-      const body = await response.json() as { mode?: FeaturedMode; error?: string };
+      const body = await response.json() as { mode?: FeaturedMode; profitProductOperators?: string[]; error?: string };
       if (!response.ok || !body.mode) {
         throw new Error(body.error ?? 'Gagal menyimpan mode.');
       }
       setMode(body.mode);
+      if (body.profitProductOperators) setProfitProductOperators(body.profitProductOperators);
       addToast('Mode disimpan', `Produk populer memakai mode ${next}.`, 'success');
     } catch (error) {
       addToast(
@@ -270,7 +304,7 @@ export default function FeaturedProductsPanel() {
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               Mode tampil
             </p>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {modeOptions.map((option) => {
                 const active = mode === option.id;
                 return (
@@ -293,6 +327,36 @@ export default function FeaturedProductsPanel() {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Produk Cuan Pascabayar</p>
+              <p className="text-xs text-slate-500">Pilih provider aktif yang tampil di beranda.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {products.filter((product) => product.category === 'tagihan' && product.status === 'active')
+                .reduce((providers, product) => {
+                  if (!providers.some((provider) => provider.operator === product.operator)) providers.push(product);
+                  return providers;
+                }, [] as typeof products)
+                .sort((a, b) => a.operator.localeCompare(b.operator, 'id'))
+                .map((product) => {
+                  const checked = profitProductOperators.includes(product.operator);
+                  return (
+                    <label key={product.id} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 p-2 text-xs font-medium text-slate-700">
+                      <input type="checkbox" checked={checked} disabled={modeSaving}
+                        onChange={() => void saveProfitOperators(checked
+                          ? profitProductOperators.filter((operator) => operator !== product.operator)
+                          : [...profitProductOperators, product.operator])} />
+                      <span className="line-clamp-2">{product.operator}</span>
+                    </label>
+                  );
+                })}
+              {products.every((product) => product.category !== 'tagihan' || product.status !== 'active') && (
+                <p className="col-span-full text-xs text-slate-500">Belum ada produk pascabayar aktif. Sinkronkan dan aktifkan produk di Manajemen Produk.</p>
+              )}
             </div>
           </div>
 

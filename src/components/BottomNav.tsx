@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { usePPOB } from '@/context/PPOBContext';
 import { ClipboardCheck, Home, Megaphone, Plus, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { pageBottomEvent } from '@/components/StoreFooter';
+import { useProfileOverlay } from '@/context/ProfileOverlayContext';
 
 type ActiveTab = 'home' | 'promo' | 'orders' | 'account';
 
@@ -16,9 +17,9 @@ interface BottomNavProps {
   onOpenHome?: () => void;
   onOpenPromo?: () => void;
   onOpenOrders?: () => void;
-  onOpenAccount?: () => void;
   className?: string;
   dark?: boolean;
+  position?: 'fixed' | 'static';
 }
 
 export default function BottomNav({
@@ -29,38 +30,25 @@ export default function BottomNav({
   onOpenHome,
   onOpenPromo,
   onOpenOrders,
-  onOpenAccount,
   className,
   dark = false,
+  position = 'fixed',
 }: BottomNavProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const { isGuest, authPending } = usePPOB();
-  // The footer announces when the page is scrolled to its very end; the nav then
-  // slides out of the way so it never covers the footer links, and slides back
-  // when the user scrolls up again.
-  const [atBottom, setAtBottom] = useState(false);
-
-  useEffect(() => {
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent<boolean>).detail;
-      setAtBottom(detail === true);
-    };
-    window.addEventListener(pageBottomEvent, handler);
-    return () => window.removeEventListener(pageBottomEvent, handler);
-  }, []);
+  const { toggleProfile } = useProfileOverlay();
 
   const itemClass = 'liquid-glass-nav-item flex h-full min-w-0 flex-col items-center justify-center gap-1 px-1 text-[10px] font-medium leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:text-[11px]';
 
   return (
     <nav
       aria-label="Navigasi utama"
-      aria-hidden={atBottom || undefined}
-      inert={atBottom || undefined}
       className={cn(
         // Docked flush on mobile; still floating from sm: upwards.
-        'liquid-glass-nav fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-none transition-[transform,opacity] duration-300 sm:inset-x-6 sm:bottom-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-xl',
-        atBottom
-          ? 'pointer-events-none translate-y-[130%] opacity-0'
-          : 'translate-y-0 opacity-100',
+        'liquid-glass-nav w-full max-w-none',
+        position === 'fixed' ? 'mx-auto sm:max-w-xl' : 'sm:max-w-none',
+        position === 'fixed' && 'fixed inset-x-0 bottom-0 z-40 sm:inset-x-6 sm:bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
         dark ? 'liquid-glass-nav-dark' : '',
         className,
       )}
@@ -104,7 +92,7 @@ export default function BottomNav({
           className={cn(itemClass, 'liquid-glass-nav-accent h-full w-full justify-center')}
         >
           <Plus className="h-[19px] w-[19px]" aria-hidden="true" />
-          <span className="text-[9px] font-semibold leading-none sm:text-[10px]">
+          <span className="text-[10px] font-semibold leading-none sm:text-[10px]">
             {isGuest || authPending ? 'Masuk' : 'Isi saldo'}
           </span>
         </button>
@@ -124,14 +112,14 @@ export default function BottomNav({
         <button
           type="button"
           aria-current={activeTab === 'account' ? 'page' : undefined}
-          aria-label={isGuest ? 'Masuk ke akun' : 'Akun saya'}
-          title={isGuest ? 'Masuk ke akun' : 'Akun saya'}
+          aria-label="Akun"
+          title="Akun"
           onClick={() => {
-            if (isGuest || authPending) {
-              onOpenAuth();
+            if (pathname === '/profile') {
+              router.back();
               return;
             }
-            onOpenAccount?.();
+            toggleProfile();
           }}
           className={itemClass}
         >

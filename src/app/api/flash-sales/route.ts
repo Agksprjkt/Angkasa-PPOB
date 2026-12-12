@@ -1,4 +1,4 @@
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import type { CatalogProduct } from '@/types/ppob';
 import { getAvailableFlashSale } from '@/lib/flash-sale';
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
           eq(flashSaleOffers.status, 'active'),
           eq(products.status, 'active'),
           lte(flashSaleOffers.startsAt, now),
-          gt(flashSaleOffers.endsAt, now),
+                  or(isNull(flashSaleOffers.endsAt), gt(flashSaleOffers.endsAt, now)),
         )),
       getDatabase().select().from(productProviderSettings),
     ]);
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
         flashSalePrice: available.price,
         flashSaleCompareAtPrice: available.compareAtPrice,
         flashSaleDiscountPercent: available.discountPercent,
-        flashSaleEndsAt: offer.endsAt.toISOString(),
+        flashSaleEndsAt: offer.endsAt ? offer.endsAt.toISOString() : null,
         flashSaleRemaining: available.quantityRemaining,
         providerIconUrl: provider?.iconUrl ?? null,
         providerCoverUrl: provider?.coverUrl ?? null,

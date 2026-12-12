@@ -520,7 +520,7 @@ export default function CustomerAccountSettings({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="kata-sandi" className="scroll-mt-24">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Lock className="h-4 w-4 text-blue-600" aria-hidden="true" />
@@ -583,7 +583,7 @@ export default function CustomerAccountSettings({
 
       <SessionList endpoint="/api/user/sessions" />
 
-      <Card>
+      <Card id="pin-transaksi" className="scroll-mt-24">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="h-4 w-4 text-blue-600" aria-hidden="true" />

@@ -8,7 +8,7 @@ import ReceiptModal from '@/components/ReceiptModal';
 import { Transaction } from '@/types/ppob';
 
 interface CustomerHistoryPageProps {
-  mode: Extract<HistoryViewMode, 'transactions' | 'wallet'>;
+  mode: Extract<HistoryViewMode, 'transactions' | 'wallet' | 'orders'>;
   initialStatus?: 'all' | 'success' | 'pending' | 'failed';
 }
 

@@ -6,21 +6,16 @@ import Header from '@/components/Header';
 import BottomNav from '@/components/BottomNav';
 import PromotionSlider from '@/components/PromotionSlider';
 import StorefrontSections from '@/components/StorefrontSections';
+import FeaturedProductsSection from '@/components/FeaturedProductsSection';
 import AuthModal from '@/components/AuthModal';
 import DepositModal from '@/components/DepositModal';
 import { usePPOB } from '@/context/PPOBContext';
 
 export default function PromoPage() {
   const router = useRouter();
-  const { role, isGuest, authPending } = usePPOB();
+  const { isGuest, authPending } = usePPOB();
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isDepositOpen, setIsDepositOpen] = useState(false);
-
-  const dashboardPath = role === 'admin'
-    ? '/admin'
-    : role === 'agent'
-      ? '/agent'
-      : '/dashboard';
 
   return (
     <div className="min-h-screen bg-transparent font-sans text-slate-900">
@@ -46,6 +41,7 @@ export default function PromoPage() {
               </p>
             </div>
             <PromotionSlider />
+            <FeaturedProductsSection />
             <StorefrontSections />
           </div>
         </main>
@@ -57,7 +53,6 @@ export default function PromoPage() {
           onOpenHome={() => router.push('/')}
           onOpenPromo={() => router.push('/promo')}
           onOpenOrders={() => router.push('/cek-pesanan')}
-          onOpenAccount={() => router.push(dashboardPath)}
           onOpenAuth={() => setIsAuthOpen(true)}
           onOpenDeposit={() => setIsDepositOpen(true)}
         />

@@ -155,6 +155,20 @@
       "when": 1796553600000,
       "tag": "0021_webhook_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796580000000,
+      "tag": "0022_flash_sale_open_deadline",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797100597467,
+      "tag": "0023_agent_receipt_branding",
+      "breakpoints": true
     }
   ]
 }

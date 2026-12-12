@@ -1,14 +1,17 @@
 import 'server-only';
 
+import { randomInt } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
-import { phoneNumber } from 'better-auth/plugins';
+import { captcha, phoneNumber } from 'better-auth/plugins';
+import { bearer } from 'better-auth/plugins/bearer';
 import { accounts, sessions, users, verifications } from './db/schema';
 import { getDatabase } from './db/client';
 import { databaseMode } from './db/database-mode';
 import {
   getAuthSettings,
   getGoogleOAuthSettings,
+  getTurnstileSettings,
 } from './system-config';
 import { resolveTrustedOrigins } from '@/lib/frontend-integration';
 import { sendEmail } from './email-delivery';
@@ -19,6 +22,7 @@ import { syntheticEmailForPhone } from '@/lib/synthetic-email';
 const createAuth = (secret: string) => {
   const settings = getAuthSettings();
   const google = getGoogleOAuthSettings();
+  const turnstile = getTurnstileSettings();
   return betterAuth({
     appName: DEFAULT_STORE_NAME,
     baseURL: {
@@ -46,6 +50,24 @@ const createAuth = (secret: string) => {
       },
     },
     plugins: [
+      ...(turnstile.siteKey && turnstile.secretKey ? [captcha({
+        provider: 'cloudflare-turnstile',
+        secretKey: turnstile.secretKey,
+        endpoints: [
+          '/sign-in/email',
+          '/sign-in/phone-number',
+          '/sign-in/social',
+          '/sign-up/email',
+          '/phone-number/send-otp',
+        ],
+        expectedAction: 'auth',
+        allowedHostnames: turnstile.allowedHostnames,
+      })] : []),
+      // Native clients (Android) cannot keep a cookie jar in sync with the API
+      // host, so they send the session token as a bearer token instead. Web
+      // clients keep using cookies; this hook only runs when Authorization is
+      // present, so enabling it changes nothing for the browser flow.
+      bearer(),
       phoneNumber({
         requireVerification: true,
         phoneNumberValidator: (phoneNumber) =>
@@ -79,6 +101,15 @@ const createAuth = (secret: string) => {
         '/phone-number/reset-password': { window: 600, max: 5 },
         '/request-password-reset': { window: 600, max: 3 },
         '/reset-password': { window: 600, max: 5 },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => user.image
+            ? undefined
+            : { data: { ...user, image: `icon:${randomInt(23)}` } },
+        },
       },
     },
     database: drizzleAdapter(getDatabase(), {

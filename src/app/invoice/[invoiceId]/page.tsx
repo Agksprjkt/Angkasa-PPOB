@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toDataURL } from 'qrcode';
 import { ArrowLeft, CheckCircle2, Clock3, Download, Printer, QrCode, Receipt, RefreshCw, RotateCcw, History, MessageCircleQuestion, Share2, XCircle } from 'lucide-react';
 import ReceiptModal from '@/components/ReceiptModal';
@@ -82,6 +82,8 @@ const transactionStatusLabels: Record<OrderInvoice['transactionStatus'], string>
 export default function OrderInvoicePage() {
   const params = useParams<{ invoiceId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnToOrders = searchParams.get('from') === 'lookup';
   const { currentUser, addToast } = usePPOB();
   const invoiceId = params.invoiceId;
   const [invoice, setInvoice] = useState<OrderInvoice | null>(null);
@@ -117,7 +119,7 @@ export default function OrderInvoicePage() {
 
   useEffect(() => {
     let active = true;
-    void fetch('/api/store-settings')
+    void fetch('/api/receipt-identity', { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: Partial<StoreIdentity> | null) => {
         if (!active) return;
@@ -482,6 +484,7 @@ export default function OrderInvoicePage() {
       busy: receiptBusy,
       message: receiptMessage,
       storeName: storeIdentity.storeName,
+      logoUrl: storeIdentity.logoUrl,
       onPrint: () => window.print(),
       onShare: () => void runReceiptAction(shareReceiptImage),
       onSave: () => void runReceiptAction(downloadReceiptImage),
@@ -498,15 +501,14 @@ export default function OrderInvoicePage() {
         onOpenLegal={() => router.push('/legal')}
         onOpenDeposit={() => setIsDepositOpen(true)}
         mobileBack
-        // A finished order sends the buyer back to the shop; anything still open
-        // belongs in Cek Pesanan, where they can retry or track it.
-        backFallback={orderSucceeded ? '/' : '/cek-pesanan'}
+        // Lookup invoices return to Cek Pesanan even when already completed.
+        backFallback={returnToOrders ? '/cek-pesanan' : orderSucceeded ? '/' : '/cek-pesanan'}
       />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-xl">
-        <Link href="/" className="mb-5 hidden items-center gap-2 text-sm font-semibold text-slate-600 hover:text-sky-700 md:inline-flex">
+        <Link href={returnToOrders ? '/cek-pesanan' : '/'} className="mb-5 hidden items-center gap-2 text-sm font-semibold text-slate-600 hover:text-sky-700 md:inline-flex">
           <ArrowLeft className="h-4 w-4" />
-          Kembali ke katalog
+          {returnToOrders ? 'Kembali ke daftar pesanan' : 'Kembali ke katalog'}
         </Link>
 
         <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_24px_60px_-32px_rgba(15,23,42,0.28)]">

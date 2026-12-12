@@ -11,7 +11,7 @@
     "worker:payments": "node --env-file=.env scripts/payment-reconciler.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:integrations": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/openwa-request.test.mjs tests/integration-settings-crypto.test.mjs tests/integration-settings-resolution.test.mjs tests/frontend-integration.test.mjs tests/session-activity.test.mjs tests/resend-email.test.mjs",
+    "test:integrations": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/openwa-request.test.mjs tests/integration-settings-crypto.test.mjs tests/integration-settings-resolution.test.mjs tests/frontend-integration.test.mjs tests/session-activity.test.mjs tests/resend-email.test.mjs tests/auth-bearer.test.mjs",
     "test:digiflazz-sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/digiflazz-product-sync.test.mjs tests/digiflazz-protocol.test.mjs",
     "test:database": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/postgres-schema.test.mjs tests/database-connection-options.test.mjs tests/system-config.test.mjs tests/db-snapshot.test.mjs",
     "test:payments": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/operational-hours.test.mjs tests/deposit-validation.test.mjs tests/listener-protocol.test.mjs tests/webhook-log.test.mjs tests/listener-order-options.test.mjs tests/order-lookup.test.mjs tests/flash-sale.test.mjs tests/legal-content.test.mjs tests/order-actions.test.mjs tests/recovery.test.mjs tests/account-verification.test.mjs tests/auth-rate-limit.test.mjs tests/synthetic-email.test.mjs tests/social-links.test.mjs tests/contact-message.test.mjs tests/voucher-core.test.mjs tests/tokovoucher-protocol.test.mjs tests/vendor-registry.test.mjs tests/vendor-status.test.mjs tests/product-bulk-status.test.mjs tests/provider-alias.test.mjs tests/secret-generate.test.mjs tests/tokovoucher-category.test.mjs tests/seo.test.mjs tests/catalog-cache.test.mjs tests/postpaid-protocol.test.mjs tests/product-health.test.mjs tests/product-variant.test.mjs tests/stuck-orders.test.mjs tests/phone-normalization.test.mjs tests/vendor-message.test.mjs tests/qris-image.test.mjs tests/promotion-placement.test.mjs tests/product-pricing.test.mjs tests/listener-reconciliation.test.mjs",
@@ -29,6 +29,7 @@
     "better-auth": "^1.7.18",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^0.454.0",
     "next": "^16.4.5",
@@ -37,7 +38,9 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "redis": "^6.3.1",
-    "tailwind-merge": "^3.7.0"
+    "shadcn": "^4.24.1",
+    "tailwind-merge": "^3.7.0",
+    "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",

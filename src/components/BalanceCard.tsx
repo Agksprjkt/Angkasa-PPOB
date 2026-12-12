@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
+import UserAvatar from '@/components/UserAvatar';
 
 interface BalanceCardProps {
   userName: string;
@@ -49,12 +50,14 @@ export default function BalanceCard({ userName, onOpenDeposit }: BalanceCardProp
     <section aria-label="Akun dan saldo" className="dashboard-hero rounded-2xl p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-base font-semibold uppercase ring-1 ring-white/30"
-          >
-            {(currentUser?.name || userName || '?').trim().charAt(0)}
-          </span>
+          <UserAvatar
+            name={currentUser?.name || userName}
+            image={currentUser?.image}
+            size="lg"
+            className="h-11 w-11 ring-1 ring-white/30"
+            fallbackClassName="bg-white/15 text-white"
+            iconClassName="h-5 w-5"
+          />
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold sm:text-lg">
               {currentUser?.name || userName}

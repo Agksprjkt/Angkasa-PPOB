@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Semua produk',
-  description: 'Daftar lengkap pulsa, paket data, voucher game, token PLN, dan tagihan.',
+  title: 'Semua layanan',
+  description: 'Pilih kategori untuk melihat provider dan produk PPOB yang tersedia.',
   alternates: { canonical: '/produk' },
 };
 

@@ -3,98 +3,44 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePPOB } from '@/context/PPOBContext';
-import { Product, ProductCategory } from '@/types/ppob';
 import Header from '@/components/Header';
 import BottomNav from '@/components/BottomNav';
 import PromotionSlider from '@/components/PromotionSlider';
 import PromoMarquee from '@/components/PromoMarquee';
 import PromoPopup from '@/components/PromoPopup';
 import StorefrontSections from '@/components/StorefrontSections';
+import FeaturedProductsSection from '@/components/FeaturedProductsSection';
 import ProductCatalog from '@/components/ProductCatalog';
-import StoreFooter from '@/components/StoreFooter';
-import { AuthModal, DepositModal, DirectOrderModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
-import type { BeforeInstallPromptEvent } from '@/types/pwa';
-
-const productCategories: ProductCategory[] = [
-  'pulsa',
-  'data',
-  'voucher',
-  'pln',
-  'tagihan',
-  'ewallet',
-  'game',
-];
+import ProductCategoryGrid from '@/components/ProductCategoryGrid';
+import { AuthModal, DepositModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
+import { PRODUCT_CATEGORY_ORDER } from '@/lib/product-categories';
+import type { ProductCategory } from '@/types/ppob';
 
 export default function HomePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isGuest, authPending, role, storeName, storeTagline, storeSocialLinks, storeContact } = usePPOB();
-  const phone = storeContact.supportPhone.trim();
-  const supportPhone = phone.replace(/\D/g, '').length >= 8 ? phone : '';
+  const { isGuest, authPending } = usePPOB();
 
   const [activeTab, setActiveTab] = useState<'home' | 'promo' | 'orders' | 'account'>('home');
   const requestedCategory = searchParams.get('category');
-  const catalogSearch = searchParams.get('search')?.trim() ?? '';
-  const homeCategory =
-    requestedCategory && productCategories.includes(requestedCategory as ProductCategory)
-      ? requestedCategory as ProductCategory
-      : 'pulsa';
-  // The chosen category lives in the URL so the device back gesture returns to the
-  // tab the buyer came from. The page itself stays the full home page: the promo
-  // slider and popular products are never hidden.
   const hasCategoryInUrl = Boolean(requestedCategory);
-
-  // Modals state
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [destinationNumber, setDestinationNumber] = useState<string>('');
-  const [customerName, setCustomerName] = useState<string | undefined>(undefined);
-  const [serverZoneId, setServerZoneId] = useState<string | undefined>(undefined);
 
   const [isDepositModalOpen, setIsDepositModalOpen, depositVisited] = useDeferredModal();
   const [isAuthModalOpen, setIsAuthModalOpen, authVisited] = useDeferredModal();
-  const [isOrderModalOpen, setIsOrderModalOpen, orderVisited] = useDeferredModal();
-
-  // PWA Install Prompt State
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    };
-  }, []);
-
-  const handleInstallPwa = async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    console.log(`PWA install outcome: ${outcome}`);
-    setDeferredPrompt(null);
-  };
-
-  const handleSelectProduct = (
-    product: Product,
-    destination: string,
-    custName?: string,
-    zoneId?: string
-  ) => {
-    setSelectedProduct(product);
-    setDestinationNumber(destination);
-    setCustomerName(custName);
-    setServerZoneId(zoneId);
-    setIsOrderModalOpen(true);
-  };
+    if (!requestedCategory || !PRODUCT_CATEGORY_ORDER.includes(requestedCategory as ProductCategory)) {
+      return;
+    }
+    const search = searchParams.get('search')?.trim();
+    const query = search ? `?search=${encodeURIComponent(search)}` : '';
+    router.replace(`/produk/${requestedCategory}${query}`);
+  }, [requestedCategory, router, searchParams]);
 
   return (
     <div className="min-h-screen bg-transparent font-sans text-slate-900 selection:bg-blue-200 selection:text-slate-950">
       <PromoMarquee />
-      <div className="relative flex min-h-screen flex-col lg:pb-0">
+      <div className="relative flex min-h-screen flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
         <Header
           onOpenAuth={() => setIsAuthModalOpen(true)}
           onOpenHome={() => {
@@ -116,8 +62,6 @@ export default function HomePage() {
           mobileBack={hasCategoryInUrl}
           backFallback="/"
           transparentUntilScroll
-          pwaInstallPrompt={deferredPrompt}
-          onInstallPwa={handleInstallPwa}
         />
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -126,54 +70,20 @@ export default function HomePage() {
                 <PromotionSlider />
               </div>
               <div className="mx-auto max-w-6xl">
+                <FeaturedProductsSection />
+              </div>
+              <div className="mx-auto max-w-6xl">
                 <StorefrontSections />
               </div>
-
-              <div className="grid grid-cols-1 items-start gap-5">
-                <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5">
-                  <section id="product-catalog" aria-label="Katalog produk" className="scroll-mt-36">
-                    <ProductCatalog
-                      key={`${homeCategory}:${catalogSearch}`}
-                      initialCategory={homeCategory}
-                      initialSearch={catalogSearch}
-                      onRequireAuth={() => setIsAuthModalOpen(true)}
-                      // The tab goes into the URL so a back gesture returns to the
-                      // same category; the page stays mounted, so the slider and
-                      // popular products are never lost.
-                      onCategoryChange={(category) => {
-                        if (homeCategory === category) return;
-                        const params = new URLSearchParams(searchParams.toString());
-                        params.set('category', category);
-                        router.push(`/?${params.toString()}`, { scroll: false });
-                      }}
-                      onSelectProduct={handleSelectProduct}
-                    />
-                  </section>
-                </div>
+              <div className="lg:hidden">
+                <ProductCategoryGrid variant="home" />
+              </div>
+              <div className="hidden lg:block">
+                <ProductCatalog onRequireAuth={() => setIsAuthModalOpen(true)} />
               </div>
           </div>
         </main>
 
-        <StoreFooter
-          storeName={storeName}
-          tagline={storeTagline}
-          socialLinks={storeSocialLinks}
-          supportPhone={supportPhone}
-          contactEmail={storeContact.contactEmail.trim()}
-          businessAddress={storeContact.businessAddress.trim()}
-        />
-
-      {orderVisited && (
-        <DirectOrderModal
-          open={isOrderModalOpen}
-          onOpenChange={setIsOrderModalOpen}
-          onRequireAuth={() => setIsAuthModalOpen(true)}
-          product={selectedProduct}
-          destination={destinationNumber}
-          customerName={customerName}
-          serverZoneId={serverZoneId}
-        />
-      )}
       {authVisited && <AuthModal open={isAuthModalOpen} onOpenChange={setIsAuthModalOpen} />}
       {depositVisited && <DepositModal open={isDepositModalOpen} onOpenChange={setIsDepositModalOpen} />}
 
@@ -198,9 +108,6 @@ export default function HomePage() {
           router.push('/promo');
         }}
         onOpenOrders={() => router.push('/cek-pesanan')}
-        onOpenAccount={() => router.push(
-          role === 'admin' ? '/admin' : role === 'agent' ? '/agent' : '/dashboard',
-        )}
         className="lg:hidden"
       />
       </div>

@@ -1,8 +1,18 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { LockKeyhole, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  History,
+  LockKeyhole,
+  Mail,
+  Phone,
+  ReceiptText,
+  Smartphone,
+  Sparkles,
+  UserRound,
+} from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -26,7 +36,42 @@ interface AuthModalProps {
 type AuthTab = 'login' | 'register';
 
 const authInputClassName =
-  'h-11 rounded-xl border-border bg-background text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
+  'h-12 rounded-xl border-border bg-background pl-11 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
+
+const authPasswordClassName =
+  'h-12 rounded-xl border-border bg-background pl-11 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
+
+const authPlainInputClassName =
+  'h-12 rounded-xl border-border bg-background text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:border-fintech-emerald focus-visible:ring-2 focus-visible:ring-fintech-accent/30';
+
+function FieldIcon({ icon: Icon }: { icon: typeof Mail }) {
+  return (
+    <Icon
+      aria-hidden="true"
+      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+    />
+  );
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          action: string;
+          callback: (token: string) => void;
+          'expired-callback': () => void;
+          'error-callback': () => void;
+          theme: 'light';
+        },
+      ) => string;
+      remove: (widgetId: string) => void;
+      reset: (widgetId: string) => void;
+    };
+  }
+}
 
 function toInternationalPhoneNumber(phone: string) {
   const digits = phone.replace(/\D/g, '');
@@ -67,6 +112,12 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileError, setTurnstileError] = useState('');
+  const [turnstileApiReady, setTurnstileApiReady] = useState(false);
+  const turnstileLoadHandler = useRef<(() => void) | null>(null);
+  const turnstileWidgetId = useRef<string | null>(null);
   const [emailRecoveryEnabled, setEmailRecoveryEnabled] = useState(false);
   const [providerStatusError, setProviderStatusError] = useState('');
 
@@ -105,19 +156,81 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   }, [open]);
 
   useEffect(() => {
+    if (!open || !turnstileSiteKey || !['login', 'register'].includes(activeTab)) return;
+    let widgetId: string | null = null;
+    let cancelled = false;
+    let script: HTMLScriptElement | null = null;
+    const renderWidget = () => {
+      if (cancelled || !window.turnstile || !turnstileApiReady) return false;
+      const container = document.getElementById('auth-turnstile-widget');
+      if (!container) return false;
+      widgetId = window.turnstile.render(container, {
+        sitekey: turnstileSiteKey,
+        action: 'auth',
+        callback: (token) => {
+          setTurnstileToken(token);
+          setTurnstileError('');
+        },
+        'expired-callback': () => {
+          setTurnstileToken('');
+          setTurnstileError('Verifikasi kedaluwarsa. Silakan ulangi.');
+        },
+        'error-callback': () => {
+          setTurnstileToken('');
+          setTurnstileError('Verifikasi belum tersedia. Coba lagi.');
+        },
+        theme: 'light',
+      });
+      turnstileWidgetId.current = widgetId;
+      return true;
+    };
+    if (!renderWidget()) {
+      script = document.querySelector<HTMLScriptElement>('script[data-turnstile-api]');
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstileApi = 'true';
+        document.head.append(script);
+      }
+      const handleLoad = () => setTurnstileApiReady(true);
+      turnstileLoadHandler.current = handleLoad;
+      script.addEventListener('load', handleLoad, { once: true });
+      script.addEventListener('error', () => setTurnstileError('Widget verifikasi tidak dapat dimuat.'), { once: true });
+    }
+    return () => {
+      cancelled = true;
+      if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
+      turnstileWidgetId.current = null;
+      setTurnstileToken('');
+      if (script && turnstileLoadHandler.current) {
+        script.removeEventListener('load', turnstileLoadHandler.current);
+        turnstileLoadHandler.current = null;
+      }
+    };
+  }, [activeTab, open, turnstileApiReady, turnstileSiteKey]);
+
+  useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     void fetch('/api/auth/providers', { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json() as { google?: unknown; email?: unknown };
+        const result = await response.json() as {
+          google?: unknown;
+          email?: unknown;
+          turnstileSiteKey?: unknown;
+        };
         if (
           !response.ok ||
           typeof result.google !== 'boolean' ||
-          typeof result.email !== 'boolean'
+          typeof result.email !== 'boolean' ||
+          (result.turnstileSiteKey !== undefined && typeof result.turnstileSiteKey !== 'string')
         ) {
           throw new Error('AUTH_PROVIDERS_UNAVAILABLE');
         }
         setGoogleEnabled(result.google);
+        setTurnstileSiteKey(typeof result.turnstileSiteKey === 'string' ? result.turnstileSiteKey : '');
         setEmailRecoveryEnabled(result.email);
         setProviderStatusError('');
       })
@@ -129,8 +242,26 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     return () => controller.abort();
   }, [open]);
 
+  const captchaRequestOptions = () => {
+    const headers: Record<string, string> = {};
+    if (turnstileSiteKey && turnstileToken) {
+      headers['x-captcha-response'] = turnstileToken;
+    }
+    setTurnstileToken('');
+    if (turnstileWidgetId.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidgetId.current);
+    }
+    return { headers };
+  };
+
   const handleTabChange = (value: string) => {
     if (value !== 'login' && value !== 'register') return;
+    if (turnstileWidgetId.current && window.turnstile) {
+      window.turnstile.remove(turnstileWidgetId.current);
+      turnstileWidgetId.current = null;
+    }
+    setTurnstileToken('');
+    setTurnstileError('');
     setActiveTab(value);
     setErrorMessage('');
   };
@@ -139,17 +270,22 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     event.preventDefault();
     setIsLoading(true);
     setErrorMessage('');
-
+    if (turnstileSiteKey && (!turnstileToken || !turnstileWidgetId.current)) {
+      setTurnstileError('Selesaikan verifikasi sebelum masuk.');
+      setIsLoading(false);
+      return;
+    }
+    const captchaOptions = captchaRequestOptions();
     try {
       const { error } = loginIdentifier.includes('@')
         ? await authClient.signIn.email({
             email: loginIdentifier.trim().toLowerCase(),
             password: loginPassword,
-          })
+          }, captchaOptions)
         : await authClient.signIn.phoneNumber({
             phoneNumber: toInternationalPhoneNumber(loginIdentifier),
             password: loginPassword,
-          });
+          }, captchaOptions);
 
       if (error) {
         setErrorMessage(getErrorMessage(error));
@@ -169,11 +305,17 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
     setErrorMessage('');
+    if (turnstileSiteKey && (!turnstileToken || !turnstileWidgetId.current)) {
+      setTurnstileError('Selesaikan verifikasi sebelum masuk.');
+      setIsLoading(false);
+      return;
+    }
+    const captchaOptions = captchaRequestOptions();
     try {
       const { data, error } = await authClient.signIn.social({
         provider: 'google',
         callbackURL: window.location.origin,
-      });
+      }, captchaOptions);
       if (error) {
         setErrorMessage(getSocialErrorMessage(error));
         return;
@@ -186,8 +328,8 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
     }
   };
 
-  const requestRegistrationOtp = async (phoneNumber: string) => {
-    const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber });
+  const requestRegistrationOtp = async (phoneNumber: string, captchaOptions?: { headers: Record<string, string> }) => {
+    const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber }, captchaOptions);
     if (error) throw new Error(getErrorMessage(error));
     setVerifiedPhone(phoneNumber);
     setOtpSent(true);
@@ -202,6 +344,10 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
       setErrorMessage('Konfirmasi kata sandi tidak cocok.');
       return;
     }
+    if (turnstileSiteKey && (!turnstileToken || !turnstileWidgetId.current)) {
+      setTurnstileError('Selesaikan verifikasi sebelum mendaftar.');
+      return;
+    }
 
     setIsLoading(true);
     let accountCreated = false;
@@ -211,7 +357,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         email,
         name: regName.trim(),
         password: regPassword,
-      });
+      }, captchaRequestOptions());
       if (error) throw new Error(getErrorMessage(error));
       accountCreated = true;
       setRegistrationCreated(true);
@@ -234,7 +380,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         );
       }
 
-      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone));
+      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone), captchaRequestOptions());
     } catch (error) {
       setErrorMessage(
         accountCreated
@@ -251,8 +397,13 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const retryRegistrationOtp = async () => {
     setIsLoading(true);
     setErrorMessage('');
+    if (turnstileSiteKey && (!turnstileToken || !turnstileWidgetId.current)) {
+      setTurnstileError('Selesaikan verifikasi sebelum mengirim ulang kode.');
+      setIsLoading(false);
+      return;
+    }
     try {
-      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone));
+      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone), captchaRequestOptions());
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'OTP WhatsApp tidak dapat dikirim.',
@@ -309,10 +460,10 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
 
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} wide>
+    <Dialog open={open} onOpenChange={handleOpenChange} wide solidOverlay>
       <DialogContent
         onClose={() => handleOpenChange(false)}
-        className="mx-auto max-h-[92vh] max-w-[32rem] overflow-hidden border border-border bg-card p-0 text-card-foreground shadow-2xl sm:rounded-2xl lg:mx-0 lg:max-w-5xl"
+        className="mx-auto max-h-[92vh] max-w-[32rem] overflow-hidden border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-2xl lg:mx-0 lg:max-w-5xl"
       >
         <div className="grid max-h-[92vh] overflow-y-auto lg:grid-cols-[0.84fr_1.16fr]">
           <aside className="hidden min-h-[620px] flex-col justify-between bg-fintech-dark px-8 py-9 text-white lg:flex lg:px-10 lg:py-10">
@@ -323,8 +474,8 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
             />
 
             <div className="max-w-sm">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-xs font-medium text-slate-200">
-                <ShieldCheck className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-fintech-primary px-3 py-1.5 text-xs font-medium text-slate-200">
+                <Sparkles className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                 Belanja produk digital
               </div>
               <h2 className="text-3xl font-semibold leading-tight tracking-tight lg:text-[2.1rem]">
@@ -337,14 +488,29 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               <p className="mt-3 text-sm leading-6 text-slate-300">
                 Akses layanan dan pantau transaksi dari satu tempat.
               </p>
-              <ul className="mt-7 space-y-3 border-t border-white/10 pt-5 text-sm text-slate-200">
-                <li>Pulsa dan paket data</li>
-                <li>Pembayaran tagihan</li>
-                <li>Riwayat transaksi akun Anda</li>
+              <ul className="mt-7 space-y-3 border-t border-fintech-primary pt-5 text-sm text-slate-200">
+                <li className="flex items-center gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fintech-primary">
+                    <Smartphone className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                  </span>
+                  Pulsa dan paket data
+                </li>
+                <li className="flex items-center gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fintech-primary">
+                    <ReceiptText className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                  </span>
+                  Pembayaran tagihan
+                </li>
+                <li className="flex items-center gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-fintech-primary">
+                    <History className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                  </span>
+                  Riwayat transaksi akun Anda
+                </li>
               </ul>
             </div>
 
-            <div className="flex items-center gap-2 border-t border-white/10 pt-5 text-xs text-slate-300">
+            <div className="flex items-center gap-2 border-t border-fintech-primary pt-5 text-xs text-slate-300">
               <LockKeyhole className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
               Verifikasi keamanan sebelum transaksi.
             </div>
@@ -378,7 +544,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
             )}
 
             <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className="mb-5 grid w-full grid-cols-2 rounded-xl bg-muted text-muted-foreground">
+              <TabsList className="mb-5 grid w-full grid-cols-2 rounded-xl bg-slate-100 text-slate-600">
                 <TabsTrigger
                   value="login"
                   className="h-10 text-sm font-semibold"
@@ -408,6 +574,16 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               {providerStatusError ? (
                 <p role="status" className="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-800">{providerStatusError}</p>
               ) : null}
+              {turnstileSiteKey && (activeTab === 'login' || (activeTab === 'register' && !registrationCreated)) && (
+                <div className="space-y-2">
+                  <div
+                    id="auth-turnstile-widget"
+                    key={`${activeTab}-${turnstileSiteKey}`}
+                    className="min-h-[65px]"
+                  />
+                  {turnstileError && <p role="alert" className="text-xs text-rose-700">{turnstileError}</p>}
+                </div>
+              )}
               {googleEnabled ? (
                 <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
                   <span aria-hidden="true" className="h-px flex-1 bg-border" />
@@ -420,27 +596,33 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                 <form onSubmit={handleLoginSubmit} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="login-identifier">Email atau nomor WhatsApp</Label>
-                    <Input
-                      id="login-identifier"
-                      type="text"
-                      autoComplete="username"
-                      placeholder="nama@email.com atau 08xxxxxxxxxx"
-                      required
-                      value={loginIdentifier}
-                      onChange={(event) => setLoginIdentifier(event.target.value)}
-                      className={authInputClassName}
-                    />
+                    <div className="relative">
+                      <FieldIcon icon={loginIdentifier.includes('@') ? Mail : Phone} />
+                      <Input
+                        id="login-identifier"
+                        type="text"
+                        autoComplete="username"
+                        placeholder="nama@email.com atau 08xxxxxxxxxx"
+                        required
+                        value={loginIdentifier}
+                        onChange={(event) => setLoginIdentifier(event.target.value)}
+                        className={authInputClassName}
+                      />
+                    </div>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="login-password">Kata sandi</Label>
-                    <PasswordInput
-                      id="login-password"
-                      autoComplete="current-password"
-                      required
-                      value={loginPassword}
-                      onChange={(event) => setLoginPassword(event.target.value)}
-                      className={authInputClassName}
-                    />
+                    <div className="relative">
+                      <FieldIcon icon={LockKeyhole} />
+                      <PasswordInput
+                        id="login-password"
+                        autoComplete="current-password"
+                        required
+                        value={loginPassword}
+                        onChange={(event) => setLoginPassword(event.target.value)}
+                        className={authPasswordClassName}
+                      />
+                    </div>
                   </div>
                   {errorMessage && (
                     <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -451,9 +633,10 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                     type="submit"
                     variant="emerald"
                     disabled={isLoading}
-                    className="h-11 w-full rounded-xl font-semibold"
+                    className="h-12 w-full rounded-xl font-semibold"
                   >
                     {isLoading ? 'Memverifikasi…' : 'Masuk'}
+                    {!isLoading && <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />}
                   </Button>
                   <Link
                     href={loginIdentifier.includes('@') ? '/lupa-sandi?method=email' : '/lupa-sandi?method=whatsapp'}
@@ -470,64 +653,79 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                   <form onSubmit={handleRegister} className="space-y-4">
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-name">Nama</Label>
-                      <Input
-                        id="reg-name"
-                        autoComplete="name"
-                        required
-                        maxLength={100}
-                        value={regName}
-                        onChange={(event) => setRegName(event.target.value)}
-                        className={authInputClassName}
-                      />
+                      <div className="relative">
+                        <FieldIcon icon={UserRound} />
+                        <Input
+                          id="reg-name"
+                          autoComplete="name"
+                          required
+                          maxLength={100}
+                          value={regName}
+                          onChange={(event) => setRegName(event.target.value)}
+                          className={authInputClassName}
+                        />
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-email">Email</Label>
-                      <Input
-                        id="reg-email"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        value={regEmail}
-                        onChange={(event) => setRegEmail(event.target.value)}
-                        className={authInputClassName}
-                      />
+                      <div className="relative">
+                        <FieldIcon icon={Mail} />
+                        <Input
+                          id="reg-email"
+                          type="email"
+                          autoComplete="email"
+                          required
+                          value={regEmail}
+                          onChange={(event) => setRegEmail(event.target.value)}
+                          className={authInputClassName}
+                        />
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-phone">WhatsApp</Label>
-                      <Input
-                        id="reg-phone"
-                        type="tel"
-                        autoComplete="tel"
-                        placeholder="08xxxxxxxxxx"
-                        required
-                        value={regPhone}
-                        onChange={(event) => setRegPhone(event.target.value)}
-                        className={authInputClassName}
-                      />
+                      <div className="relative">
+                        <FieldIcon icon={Phone} />
+                        <Input
+                          id="reg-phone"
+                          type="tel"
+                          autoComplete="tel"
+                          placeholder="08xxxxxxxxxx"
+                          required
+                          value={regPhone}
+                          onChange={(event) => setRegPhone(event.target.value)}
+                          className={authInputClassName}
+                        />
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-password">Kata sandi</Label>
-                      <PasswordInput
-                        id="reg-password"
-                        autoComplete="new-password"
-                        minLength={8}
-                        required
-                        value={regPassword}
-                        onChange={(event) => setRegPassword(event.target.value)}
-                        className={authInputClassName}
-                      />
+                      <div className="relative">
+                        <FieldIcon icon={LockKeyhole} />
+                        <PasswordInput
+                          id="reg-password"
+                          autoComplete="new-password"
+                          minLength={8}
+                          required
+                          value={regPassword}
+                          onChange={(event) => setRegPassword(event.target.value)}
+                          className={authPasswordClassName}
+                        />
+                      </div>
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="reg-password-confirm">Konfirmasi kata sandi</Label>
-                      <PasswordInput
-                        id="reg-password-confirm"
-                        autoComplete="new-password"
-                        minLength={8}
-                        required
-                        value={confirmRegPassword}
-                        onChange={(event) => setConfirmRegPassword(event.target.value)}
-                        className={authInputClassName}
-                      />
+                      <div className="relative">
+                        <FieldIcon icon={LockKeyhole} />
+                        <PasswordInput
+                          id="reg-password-confirm"
+                          autoComplete="new-password"
+                          minLength={8}
+                          required
+                          value={confirmRegPassword}
+                          onChange={(event) => setConfirmRegPassword(event.target.value)}
+                          className={authPasswordClassName}
+                        />
+                      </div>
                     </div>
                     <p className="rounded-xl border border-border bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                       Nomor WhatsApp perlu diverifikasi sebelum transaksi. Akses member ditetapkan setelah persetujuan admin.
@@ -541,9 +739,10 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                       type="submit"
                       variant="emerald"
                       disabled={isLoading}
-                      className="h-11 w-full rounded-xl font-semibold"
+                      className="h-12 w-full rounded-xl font-semibold"
                     >
                       {isLoading ? 'Membuat akun…' : 'Daftar'}
+                      {!isLoading && <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />}
                     </Button>
                   </form>
                 ) : otpSent ? (
@@ -565,7 +764,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         required
                         value={regPhone}
                         onChange={(event) => setRegPhone(event.target.value)}
-                        className={authInputClassName}
+                        className={authPlainInputClassName}
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -581,7 +780,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         onChange={(event) =>
                           setVerificationCode(event.target.value.replace(/\D/g, ''))
                         }
-                        className={authInputClassName}
+                        className={authPlainInputClassName}
                       />
                     </div>
                     {errorMessage && (
@@ -620,7 +819,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         required
                         value={regPhone}
                         onChange={(event) => setRegPhone(event.target.value)}
-                        className={authInputClassName}
+                        className={authPlainInputClassName}
                       />
                     </div>
                     {registrationNotice && (

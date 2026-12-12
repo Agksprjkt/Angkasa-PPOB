@@ -2,8 +2,24 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { ArrowRight } from 'lucide-react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Clock3,
+  CreditCard,
+  FileText,
+  Gamepad2,
+  Share2,
+  ShieldCheck,
+  Smartphone,
+  Ticket,
+  Wallet,
+  Wifi,
+  Zap,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import ProductCatalog from '@/components/ProductCatalog';
 import BottomNav from '@/components/BottomNav';
 import { AuthModal, DepositModal, DirectOrderModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
@@ -33,6 +49,68 @@ const categoryLabels: Record<ProductCategory, string> = {
   game: 'Game',
 };
 
+const categoryIcons: Record<ProductCategory, LucideIcon> = {
+  pulsa: Smartphone,
+  data: Wifi,
+  voucher: Ticket,
+  pln: Zap,
+  tagihan: FileText,
+  ewallet: Wallet,
+  game: Gamepad2,
+};
+
+const serviceBadges: { label: string; icon: LucideIcon; iconClass: string }[] = [
+  { label: 'Proses cepat', icon: Zap, iconClass: 'text-amber-500' },
+  { label: 'Jaminan aman', icon: ShieldCheck, iconClass: 'text-blue-600' },
+  { label: 'Pembayaran aman & terpercaya', icon: CreditCard, iconClass: 'text-emerald-600' },
+  { label: 'Buka 24 jam', icon: Clock3, iconClass: 'text-violet-500' },
+];
+
+const orderSteps: Record<ProductCategory, string[]> = {
+  pulsa: [
+    'Masukkan nomor handphone tujuan.',
+    'Pilih nominal pulsa yang diinginkan.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Pesanan diproses otomatis; status bisa dicek di halaman Cek Pesanan.',
+  ],
+  data: [
+    'Masukkan nomor handphone tujuan.',
+    'Pilih paket data yang diinginkan.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Pesanan diproses otomatis; status bisa dicek di halaman Cek Pesanan.',
+  ],
+  voucher: [
+    'Masukkan nomor handphone penerima notifikasi.',
+    'Pilih voucher yang diinginkan.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Kode voucher dikirim setelah pesanan berhasil.',
+  ],
+  ewallet: [
+    'Masukkan nomor akun e-wallet tujuan.',
+    'Pilih nominal saldo yang diinginkan.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Saldo masuk otomatis; status bisa dicek di halaman Cek Pesanan.',
+  ],
+  game: [
+    'Masukkan User ID; tambahkan Zone / Server ID bila game memerlukannya.',
+    'Pilih nominal yang diinginkan.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Pesanan diproses otomatis; status bisa dicek di halaman Cek Pesanan.',
+  ],
+  pln: [
+    'Masukkan nomor meter / ID pelanggan.',
+    'Pilih nominal token yang diinginkan.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Nomor token dikirim setelah pesanan berhasil.',
+  ],
+  tagihan: [
+    'Masukkan nomor pelanggan, lalu jalankan pengecekan tagihan.',
+    'Periksa nama dan jumlah tagihan yang muncul.',
+    'Pilih metode pembayaran, lalu selesaikan pembayaran.',
+    'Pembayaran diteruskan ke penyedia layanan secara otomatis.',
+  ],
+};
+
 function decodeRouteSegment(value: string) {
   try {
     return decodeURIComponent(value);
@@ -44,11 +122,13 @@ function decodeRouteSegment(value: string) {
 export default function ProviderCheckoutPage() {
   const params = useParams<{ category: string; provider: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { products, role } = usePPOB();
   const category = categories.has(params.category as ProductCategory)
     ? params.category as ProductCategory
     : null;
   const providerName = decodeRouteSegment(params.provider);
+  const initialSearch = searchParams.get('search')?.trim() ?? '';
   const providerProducts = useMemo(
     () => products.filter((product) =>
       product.status === 'active' &&
@@ -68,11 +148,40 @@ export default function ProviderCheckoutPage() {
   const [orderOpen, setOrderOpen, orderVisited] = useDeferredModal();
   const [isAuthOpen, setIsAuthOpen, authVisited] = useDeferredModal();
   const [isDepositOpen, setIsDepositOpen, depositVisited] = useDeferredModal();
+  const [shareCopied, setShareCopied] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const selectedPrice = selectedProduct
     ? role === 'agent'
       ? selectedProduct.sellPriceAgent
       : selectedProduct.sellPriceUser
     : 0;
+
+  const shareProvider = async () => {
+    const shareData = {
+      title: `${categoryLabels[category ?? 'game']} ${providerName}`,
+      text: `Lihat produk ${providerName}`,
+      url: window.location.href,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(shareData.url);
+        setShareCopied(true);
+        window.setTimeout(() => setShareCopied(false), 2000);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(shareData.url);
+        setShareCopied(true);
+        window.setTimeout(() => setShareCopied(false), 2000);
+      } catch {
+        setShareCopied(false);
+      }
+    }
+  };
 
   const handleSelectProduct = (
     product: Product,
@@ -97,47 +206,140 @@ export default function ProviderCheckoutPage() {
     );
   }
 
+  const CategoryIcon = categoryIcons[category];
+
   return (
-    <div className="flex min-h-screen flex-col bg-white pb-28">
+    <div className="flex min-h-screen flex-col bg-white pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
       <Header
         activeTab="home"
         onOpenAuth={() => setIsAuthOpen(true)}
         onOpenOrders={() => router.push('/cek-pesanan')}
         onOpenDeposit={() => setIsDepositOpen(true)}
         mobileBack
-        backFallback={category ? `/?category=${encodeURIComponent(category)}` : '/'}
+        backFallback={category ? `/produk/${encodeURIComponent(category)}` : '/produk'}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-8">
-        <section className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {provider?.providerCoverUrl && (
-            <div
-              role="img"
-              aria-label={`Sampul ${providerName}`}
-              className="h-36 bg-cover bg-center sm:h-52"
-              style={{ backgroundImage: `url("${provider.providerCoverUrl}")` }}
-            />
-          )}
-          <div className="flex items-center gap-3 p-4 sm:p-5">
-            {provider?.providerIconUrl ? (
-              <span
-                role="img"
-                aria-label={`Ikon ${providerName}`}
-                className="h-12 w-12 shrink-0 rounded-xl bg-contain bg-center bg-no-repeat"
-                style={{ backgroundImage: `url("${provider.providerIconUrl}")` }}
+      <div className="relative flex flex-1 flex-col">
+        <div className="relative aspect-[800/300] max-h-52 w-full overflow-hidden bg-slate-100 sm:max-h-56">
+          {provider?.providerCoverUrl ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={provider.providerCoverUrl}
+                alt={`Sampul ${providerName}`}
+                className="h-full w-full object-cover"
               />
-            ) : null}
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-sky-700">{categoryLabels[category]}</p>
-              <h1 className="text-xl font-bold text-slate-900">{providerName}</h1>
-              {provider?.providerDescription && (
-                <p className="mt-1 text-sm text-slate-600">{provider.providerDescription}</p>
-              )}
-            </div>
-          </div>
-        </section>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white via-white/70 to-transparent sm:h-32"
+              />
+            </>
+          ) : (
+            <>
+              <div className="absolute inset-0 bg-gradient-to-br from-sky-600 via-blue-700 to-slate-900" />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 opacity-30 [background-image:radial-gradient(rgba(255,255,255,0.55)_1px,transparent_1px)] [background-size:18px_18px]"
+              />
+            </>
+          )}
+        </div>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <main className="relative mx-auto -mt-16 w-full max-w-6xl flex-1 px-4 pb-6 sm:-mt-24 sm:px-6 sm:pb-8">
+          <section className="relative mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 pb-12 shadow-lg sm:p-5 sm:pb-16">
+            <div className="flex items-start gap-3 sm:gap-4">
+              <span className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-visible rounded-xl border-4 border-white bg-white shadow-md sm:h-28 sm:w-28">
+                <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[0.6rem]">
+                  {provider?.providerIconUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={provider.providerIconUrl}
+                      alt={`Ikon ${providerName}`}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <span className="text-2xl font-bold text-sky-700" aria-hidden="true">
+                      {providerName.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-white text-sky-600 shadow"
+                  aria-hidden="true"
+                >
+                  <CategoryIcon className="h-4 w-4" />
+                </span>
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <h1 className="pr-10 text-2xl font-bold leading-tight text-slate-900 sm:pr-12 sm:text-3xl">{providerName}</h1>
+                <p className="mt-0.5 text-sm text-slate-500">{categoryLabels[category]}</p>
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow-sm">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  100% Legal &amp; Aman
+                </p>
+                {/* Chips stay a single scrollable line on mobile so the card never grows tall. */}
+                <div className="mt-3 flex gap-2 overflow-x-auto pb-1 pr-24 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-x-visible sm:pr-0">
+                  {serviceBadges.map(({ label, icon: Icon, iconClass }) => (
+                    <span
+                      key={label}
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600"
+                    >
+                      <Icon className={`h-3.5 w-3.5 ${iconClass}`} aria-hidden="true" />
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={shareProvider}
+              aria-label={shareCopied ? 'Tautan disalin' : 'Bagikan halaman produk'}
+              className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full text-emerald-700 transition hover:bg-emerald-50 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              {shareCopied ? <Check className="h-5 w-5" aria-hidden="true" /> : <Share2 className="h-5 w-5" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGuideOpen((open) => !open)}
+              aria-expanded={guideOpen}
+              aria-controls="provider-order-guide"
+              className="absolute bottom-0 right-0 inline-flex h-9 items-center gap-1 rounded-tl-lg rounded-br-2xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:h-12 sm:gap-1.5 sm:px-6 sm:text-sm"
+            >
+              Detail
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${guideOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            <div
+              id="provider-order-guide"
+              hidden={!guideOpen}
+              className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4"
+            >
+              <h2 className="text-sm font-semibold text-slate-900">
+                Cara pesan {categoryLabels[category]} {providerName}
+              </h2>
+              <ol className="mt-2 space-y-1.5 text-sm text-slate-600">
+                {orderSteps[category].map((step, index) => (
+                  <li key={step} className="flex gap-2">
+                    <span className="font-semibold text-emerald-700">{index + 1}.</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            {provider?.providerDescription && (
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">{provider.providerDescription}</p>
+            )}
+          </section>
+
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0">
             {providerProducts.length === 0 ? (
               <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
@@ -155,6 +357,7 @@ export default function ProviderCheckoutPage() {
                 view="provider"
                 initialCategory={category}
                 initialOperator={providerName}
+                initialSearch={initialSearch}
                 onRequireAuth={() => setIsAuthOpen(true)}
                 onSelectProduct={handleSelectProduct}
               />
@@ -203,10 +406,11 @@ export default function ProviderCheckoutPage() {
             </p>
           </aside>
         </div>
-      </main>
+        </main>
+      </div>
 
       {selectedProduct ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate text-xs text-slate-500">{selectedProduct.name}</p>
@@ -231,7 +435,8 @@ export default function ProviderCheckoutPage() {
           onOpenDeposit={() => setIsDepositOpen(true)}
           onOpenHome={() => router.push('/')}
           onOpenOrders={() => router.push('/cek-pesanan')}
-          className="lg:hidden"
+          position="static"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden"
         />
       )}
 

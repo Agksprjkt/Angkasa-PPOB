@@ -18,7 +18,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       `/checkout/${encodeURIComponent(category)}/${encodeURIComponent(operator)}`,
     ),
   );
-  const staticPaths = ['/', '/produk', '/promo', '/bantuan', '/kontak', '/legal'];
+  const staticPaths = [
+    '/',
+    '/produk',
+    '/produk/pulsa',
+    '/produk/data',
+    '/produk/voucher',
+    '/produk/ewallet',
+    '/produk/game',
+    '/produk/pln',
+    '/produk/tagihan',
+    '/promo',
+    '/bantuan',
+    '/kontak',
+    '/legal',
+  ];
   return [
     ...staticPaths.map((path) => ({
       url: new URL(path, baseUrl).toString(),

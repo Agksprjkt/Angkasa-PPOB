@@ -3,14 +3,22 @@
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/crystal-loader';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { usePPOB } from '@/context/PPOBContext';
+import { getPaginationTokens } from '@/lib/pagination';
 import type { Transaction } from '@/types/ppob';
 import {
-  ChevronLeft,
-  ChevronRight,
   CircleAlert,
   FileCode2,
   RefreshCw,
@@ -23,6 +31,7 @@ interface AdminTransaction extends Omit<Transaction, 'userId'> {
   userName: string | null;
   userEmail: string | null;
   userPhone: string | null;
+  vendor: 'Digiflazz' | 'TokoVoucher' | null;
 }
 
 interface TransactionPage {
@@ -60,8 +69,15 @@ const reviewErrorMessages: Record<string, string> = {
 
 const syncErrorMessages: Record<string, string> = {
   FORBIDDEN: 'Akses admin diperlukan.',
+  SYNC_CONFIRMATION_REQUIRED: 'Konfirmasi pemeriksaan status diperlukan.',
+  TRANSACTION_NOT_SYNCABLE: 'Status transaksi ini tidak dapat disinkronkan.',
+  DIGIFLAZZ_STATUS_CHECK_TOO_OLD: 'Transaksi melewati batas aman status Digiflazz. Jangan sinkronkan ulang.',
+  VENDOR_SETTINGS_UNAVAILABLE: 'Pengaturan vendor tidak dapat dibaca.',
+  VENDOR_NOT_CONFIGURED: 'Kredensial Digiflazz belum dikonfigurasi.',
+  TRANSACTION_ALREADY_REFUNDED: 'Status sukses→gagal diblokir karena refund sudah tercatat.',
+  SYNC_REQUIRES_DIGIFLAZZ_ORDER: 'Sinkronisasi ini hanya untuk transaksi Digiflazz.',
+
   TRANSACTION_NOT_FOUND: 'Transaksi tidak ditemukan.',
-  SYNC_REQUIRES_A_LISTENER_ORDER: 'Sinkronisasi hanya untuk transaksi pembayaran otomatis.',
   ONLY_PENDING_TRANSACTIONS_CAN_BE_SYNCED: 'Hanya transaksi yang masih menunggu yang dapat disinkronkan.',
   SYNC_ALREADY_RUNNING: 'Sinkronisasi sedang berjalan. Coba lagi sebentar.',
   TRANSACTION_SYNC_FAILED: 'Status vendor belum dapat dibaca. Coba lagi nanti.',
@@ -91,6 +107,7 @@ export default function AdminTransactionsPanel({
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [transactionToFlag, setTransactionToFlag] = useState<AdminTransaction | null>(null);
   const [transactionToRefund, setTransactionToRefund] = useState<AdminTransaction | null>(null);
+  const [transactionToSync, setTransactionToSync] = useState<AdminTransaction | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -167,12 +184,16 @@ export default function AdminTransactionsPanel({
     }
   };
 
-  const syncTransaction = async (transaction: AdminTransaction) => {
+  const syncTransaction = async (transaction: AdminTransaction, confirmProviderSync = false) => {
     setSyncingId(transaction.id);
     try {
       const response = await fetch(
         `/api/admin/transactions/${encodeURIComponent(transaction.id)}/sync-status`,
-        { method: 'POST' },
+        {
+          method: 'POST',
+          headers: confirmProviderSync ? { 'Content-Type': 'application/json' } : undefined,
+          body: confirmProviderSync ? JSON.stringify({ confirmProviderSync: true }) : undefined,
+        },
       );
       const result = await response.json() as {
         error?: string;
@@ -193,12 +214,14 @@ export default function AdminTransactionsPanel({
           : status === 'failed'
             ? 'Transaksi Gagal'
             : 'Masih Menunggu',
-        status === 'success'
-          ? 'Vendor sudah menyelesaikan transaksi ini.'
-          : status === 'failed'
-            ? 'Vendor menolak transaksi. Refund dicatat sesuai metode pembayaran.'
-            : syncErrorMessages[result.error ?? ''] ??
-              'Vendor belum memberi status final. Coba lagi beberapa saat.',
+        status === 'success' && transaction.status === 'success'
+          ? 'Digiflazz masih mengonfirmasi berhasil; status lokal tidak berubah.'
+          : status === 'success'
+            ? 'Vendor mengonfirmasi transaksi berhasil.'
+            : status === 'failed'
+              ? 'Vendor mengonfirmasi gagal. Saldo dikembalikan otomatis satu kali.'
+              : syncErrorMessages[result.error ?? ''] ??
+                'Vendor belum memberi status final. Coba lagi beberapa saat.',
         status === 'success' ? 'success' : status === 'failed' ? 'error' : 'warning',
       );
       refresh();
@@ -258,6 +281,11 @@ export default function AdminTransactionsPanel({
   };
 
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize ?? 50)));
+  const goToPage = (nextPage: number) => {
+    if (isLoading || nextPage === page) return;
+    setIsLoading(true);
+    setPage(Math.max(1, Math.min(totalPages, nextPage)));
+  };
   const refresh = () => {
     setErrorMessage('');
     setIsLoading(true);
@@ -469,6 +497,26 @@ export default function AdminTransactionsPanel({
                             Sinkronkan status
                           </Button>
                         )}
+                      {transaction.paymentMethod === 'balance' &&
+                        transaction.vendor === 'Digiflazz' &&
+                        (transaction.status === 'pending' || transaction.status === 'success') && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={syncingId === transaction.id}
+                            onClick={() => transaction.status === 'success'
+                              ? setTransactionToSync(transaction)
+                              : void syncTransaction(transaction, true)}
+                            className="h-8 border-sky-300 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+                            aria-label={`Sinkronkan status Digiflazz ${transaction.referenceId}`}
+                          >
+                            {syncingId === transaction.id
+                              ? <RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                              : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+                            Sinkron status
+                          </Button>
+                        )}
                       {transaction.status === 'pending' &&
                         transaction.paymentMethod === 'balance' &&
                         (transaction.needsManualReview ? (
@@ -526,34 +574,62 @@ export default function AdminTransactionsPanel({
             {isLoading ? 'Memuat...' : `${data?.total ?? 0} transaksi`}
             {(data?.total ?? 0) > 0 && ` · Halaman ${page} dari ${totalPages}`}
           </p>
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || isLoading}
-              onClick={() => {
-                setIsLoading(true);
-                setPage((value) => Math.max(1, value - 1));
-              }}
-            >
-              <ChevronLeft className="mr-1 h-4 w-4" />
-              Sebelumnya
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages || isLoading}
-              onClick={() => {
-                setIsLoading(true);
-                setPage((value) => Math.min(totalPages, value + 1));
-              }}
-            >
-              Berikutnya
-              <ChevronRight className="ml-1 h-4 w-4" />
-            </Button>
-          </div>
+          {totalPages > 1 && (
+            <Pagination className="mx-0 w-auto justify-end" aria-label="Halaman transaksi">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    disabled={page <= 1 || isLoading}
+                    onClick={() => goToPage(page - 1)}
+                  />
+                </PaginationItem>
+                {getPaginationTokens(page, totalPages).map((token) => (
+                  <PaginationItem key={token}>
+                    {typeof token === 'number' ? (
+                      <PaginationLink
+                        isActive={token === page}
+                        aria-label={`Halaman ${token}`}
+                        disabled={isLoading && token !== page}
+                        onClick={() => goToPage(token)}
+                      >
+                        {token}
+                      </PaginationLink>
+                    ) : (
+                      <PaginationEllipsis />
+                    )}
+                  </PaginationItem>
+                ))}
+                <PaginationItem>
+                  <PaginationNext
+                    disabled={page >= totalPages || isLoading}
+                    onClick={() => goToPage(page + 1)}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          )}
         </div>
       </div>
+      <ConfirmationDialog
+        open={transactionToSync !== null}
+        onOpenChange={(open) => {
+          if (!open) setTransactionToSync(null);
+        }}
+        title="Sinkronkan ulang status sukses?"
+        description={
+          transactionToSync
+            ? `Status Digiflazz untuk ${transactionToSync.referenceId} akan diperiksa ulang memakai referensi transaksi lama. Jika provider sekarang menyatakan gagal, status lokal berubah gagal dan saldo ${formatCurrency(transactionToSync.amount)} otomatis dikembalikan satu kali. Tidak ada transaksi baru yang dikirim.`
+            : ''
+        }
+        confirmLabel="Periksa status Digiflazz"
+        confirmDisabled={syncingId !== null}
+        onConfirm={() => {
+          if (!transactionToSync) return;
+          const transaction = transactionToSync;
+          setTransactionToSync(null);
+          void syncTransaction(transaction, true);
+        }}
+      />
       <ConfirmationDialog
         open={transactionToRetry !== null}
         onOpenChange={(open) => {

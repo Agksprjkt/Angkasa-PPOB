@@ -16,6 +16,16 @@ import {
   sameProviderName,
 } from '@/lib/provider-alias';
 import { Button } from '@/components/ui/button';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
+import { getPaginationTokens } from '@/lib/pagination';
 import { ProviderAssetPicker } from '@/components/ProviderAssetPicker';
 import {
   Card,
@@ -1380,32 +1390,43 @@ function ProviderDetailPanel({
           </table>
         </div>
         {productPageCount > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-            <span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
+            <span className="text-xs text-slate-500">
               Produk {currentProductPage * productsPerPage + 1}–
               {Math.min(filteredProducts.length, (currentProductPage + 1) * productsPerPage)} dari{' '}
               {filteredProducts.length.toLocaleString('id-ID')}
             </span>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={currentProductPage === 0}
-                onClick={() => setProductPage(currentProductPage - 1)}
-              >
-                Sebelumnya
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={currentProductPage >= productPageCount - 1}
-                onClick={() => setProductPage(currentProductPage + 1)}
-              >
-                Berikutnya
-              </Button>
-            </div>
+            <Pagination className="mx-0 w-auto justify-end" aria-label="Halaman produk">
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    disabled={currentProductPage === 0}
+                    onClick={() => setProductPage(currentProductPage - 1)}
+                  />
+                </PaginationItem>
+                {getPaginationTokens(currentProductPage + 1, productPageCount).map((token) => (
+                  <PaginationItem key={token}>
+                    {typeof token === 'number' ? (
+                      <PaginationLink
+                        isActive={token === currentProductPage + 1}
+                        aria-label={`Halaman ${token}`}
+                        onClick={() => setProductPage(token - 1)}
+                      >
+                        {token}
+                      </PaginationLink>
+                    ) : (
+                      <PaginationEllipsis />
+                    )}
+                  </PaginationItem>
+                ))}
+                <PaginationItem>
+                  <PaginationNext
+                    disabled={currentProductPage >= productPageCount - 1}
+                    onClick={() => setProductPage(currentProductPage + 1)}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
           </div>
         )}
       </section>
@@ -1985,32 +2006,43 @@ export default function ProductManagementPanel({
                   </tbody>
                 </table>
                 {pricingPageCount > 1 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-                    <span>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
+                    <span className="text-xs text-slate-500">
                       Produk {currentPricingPage * pricingPerPage + 1}–
                       {Math.min(visibleProducts.length, (currentPricingPage + 1) * pricingPerPage)} dari{' '}
                       {visibleProducts.length.toLocaleString('id-ID')}
                     </span>
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={currentPricingPage === 0}
-                        onClick={() => setPricingPage(currentPricingPage - 1)}
-                      >
-                        Sebelumnya
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={currentPricingPage >= pricingPageCount - 1}
-                        onClick={() => setPricingPage(currentPricingPage + 1)}
-                      >
-                        Berikutnya
-                      </Button>
-                    </div>
+                    <Pagination className="mx-0 w-auto justify-end" aria-label="Halaman harga produk">
+                      <PaginationContent>
+                        <PaginationItem>
+                          <PaginationPrevious
+                            disabled={currentPricingPage === 0}
+                            onClick={() => setPricingPage(currentPricingPage - 1)}
+                          />
+                        </PaginationItem>
+                        {getPaginationTokens(currentPricingPage + 1, pricingPageCount).map((token) => (
+                          <PaginationItem key={token}>
+                            {typeof token === 'number' ? (
+                              <PaginationLink
+                                isActive={token === currentPricingPage + 1}
+                                aria-label={`Halaman ${token}`}
+                                onClick={() => setPricingPage(token - 1)}
+                              >
+                                {token}
+                              </PaginationLink>
+                            ) : (
+                              <PaginationEllipsis />
+                            )}
+                          </PaginationItem>
+                        ))}
+                        <PaginationItem>
+                          <PaginationNext
+                            disabled={currentPricingPage >= pricingPageCount - 1}
+                            onClick={() => setPricingPage(currentPricingPage + 1)}
+                          />
+                        </PaginationItem>
+                      </PaginationContent>
+                    </Pagination>
                   </div>
                 )}
               </div>
@@ -2117,32 +2149,43 @@ export default function ProductManagementPanel({
                 })}
               </div>
               {groupPageCount > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
-                  <span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
+                  <span className="text-xs text-slate-500">
                     Provider {currentGroupPage * groupsPerPage + 1}–
                     {Math.min(groupTotal, (currentGroupPage + 1) * groupsPerPage)} dari{' '}
                     {groupTotal.toLocaleString('id-ID')}
                   </span>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={currentGroupPage === 0}
-                      onClick={() => setGroupPage(currentGroupPage - 1)}
-                    >
-                      Sebelumnya
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={currentGroupPage >= groupPageCount - 1}
-                      onClick={() => setGroupPage(currentGroupPage + 1)}
-                    >
-                      Berikutnya
-                    </Button>
-                  </div>
+                  <Pagination className="mx-0 w-auto justify-end" aria-label="Halaman provider">
+                    <PaginationContent>
+                      <PaginationItem>
+                        <PaginationPrevious
+                          disabled={currentGroupPage === 0}
+                          onClick={() => setGroupPage(currentGroupPage - 1)}
+                        />
+                      </PaginationItem>
+                      {getPaginationTokens(currentGroupPage + 1, groupPageCount).map((token) => (
+                        <PaginationItem key={token}>
+                          {typeof token === 'number' ? (
+                            <PaginationLink
+                              isActive={token === currentGroupPage + 1}
+                              aria-label={`Halaman ${token}`}
+                              onClick={() => setGroupPage(token - 1)}
+                            >
+                              {token}
+                            </PaginationLink>
+                          ) : (
+                            <PaginationEllipsis />
+                          )}
+                        </PaginationItem>
+                      ))}
+                      <PaginationItem>
+                        <PaginationNext
+                          disabled={currentGroupPage >= groupPageCount - 1}
+                          onClick={() => setGroupPage(currentGroupPage + 1)}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
                 </div>
               )}
             </>

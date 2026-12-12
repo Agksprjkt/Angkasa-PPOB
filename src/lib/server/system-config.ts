@@ -4,6 +4,7 @@ import {
   defaultSystemConfig,
   parseSystemConfig,
   resolveAuthSettings,
+  resolveTurnstileKeys,
   type DatabaseConfig,
   type FeaturedMode,
   type AuthOriginsConfig,
@@ -20,6 +21,8 @@ export type SystemConfigSnapshot = {
     trustedOrigins: SystemConfigSource;
     googleClientId: SystemConfigSource;
     googleClientSecret: SystemConfigSource;
+    turnstileSiteKey: SystemConfigSource;
+    turnstileSecretKey: SystemConfigSource;
     resendApiKey: SystemConfigSource;
     resendFromAddress: SystemConfigSource;
     databaseProvider: SystemConfigSource;
@@ -51,6 +54,8 @@ export function getSystemConfig(): SystemConfig {
     ...stored,
     auth: {
       ...getAuthSettingsFrom(stored.auth),
+      turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || stored.auth.turnstileSiteKey,
+      turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY?.trim() || stored.auth.turnstileSecretKey,
       google: {
         ...stored.auth.google,
         clientId: googleClientId || stored.auth.google.clientId,
@@ -91,6 +96,26 @@ export function getAuthSettings(): AuthOriginsConfig {
 export function getGoogleOAuthSettings() {
   const { auth } = getSystemConfig();
   return auth.google;
+}
+
+export function getTurnstileSettings() {
+  const config = getSystemConfig();
+  const { auth } = config;
+  const keys = resolveTurnstileKeys(auth.turnstileSiteKey, auth.turnstileSecretKey);
+  return {
+    siteKey: keys.siteKey,
+    secretKey: keys.secretKey,
+    allowedHostnames: [...new Set([
+      new URL(auth.baseUrl).hostname,
+      ...auth.trustedOrigins.flatMap((origin) => {
+        try {
+          return [new URL(origin).hostname];
+        } catch {
+          return [];
+        }
+      }),
+    ])],
+  };
 }
 
 export function getEmailSettings() {
@@ -142,6 +167,8 @@ export function getSystemConfigSnapshot(
       googleClientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim()
         ? 'environment'
         : 'dashboard',
+      turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ? 'environment' : 'dashboard',
+      turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY?.trim() ? 'environment' : 'dashboard',
       resendApiKey: process.env.RESEND_API_KEY?.trim() ? 'environment' : 'dashboard',
       resendFromAddress: process.env.RESEND_FROM_EMAIL?.trim()
         ? 'environment'

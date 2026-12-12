@@ -66,20 +66,24 @@ export type StorageConfig = {
 
 // When disabled, the built-in storefront is closed and only the admin dashboard
 // stays reachable. The API keeps serving external frontends.
-// `featuredMode` decides how the "Produk Populer" row is filled:
+// `featuredMode` controls the homepage featured-products section:
+//   off    — section is hidden
 //   auto   — catalog ranking only, the admin list is ignored
 //   manual — the admin list only, no catalog fallback
 //   semi   — the admin list first, then catalog entries fill the rest
-export type FeaturedMode = 'auto' | 'manual' | 'semi';
+export type FeaturedMode = 'off' | 'auto' | 'manual' | 'semi';
 
 export type StorefrontConfig = {
   enabled: boolean;
   featuredMode: FeaturedMode;
+  profitProductOperators: string[];
 };
 
 export type AuthConfig = {
   baseUrl: string;
   trustedOrigins: string[];
+  turnstileSiteKey: string;
+  turnstileSecretKey: string;
   google: {
     enabled: boolean;
     clientId: string;
@@ -104,6 +108,17 @@ export type SystemConfig = {
 
 export type AuthOriginsConfig = Pick<AuthConfig, 'baseUrl' | 'trustedOrigins'>;
 
+export function resolveTurnstileKeys(siteKey: string, secretKey: string) {
+  const site = siteKey.trim();
+  const secret = secretKey.trim();
+  const enabled = Boolean(site && secret);
+  return {
+    enabled,
+    siteKey: enabled ? site : '',
+    secretKey: enabled ? secret : '',
+  };
+}
+
 export function resolveAuthSettings(
   stored: AuthOriginsConfig,
   environmentBaseUrl?: string,
@@ -123,6 +138,8 @@ export const defaultSystemConfig: SystemConfig = {
   auth: {
     baseUrl: 'http://localhost:3000',
     trustedOrigins: [],
+    turnstileSiteKey: '',
+    turnstileSecretKey: '',
     google: {
       enabled: false,
       clientId: '',
@@ -178,6 +195,7 @@ export const defaultSystemConfig: SystemConfig = {
   storefront: {
     enabled: true,
     featuredMode: 'semi',
+    profitProductOperators: [],
   },
   operations: defaultOperationalHours,
 };
@@ -209,7 +227,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export function normalizeFeaturedMode(value: unknown): FeaturedMode {
-  return value === 'auto' || value === 'manual' || value === 'semi' ? value : 'semi';
+  return value === 'off' || value === 'auto' || value === 'manual' || value === 'semi' ? value : 'semi';
 }
 
 export function parseSystemConfig(raw: unknown): SystemConfig {
@@ -235,6 +253,8 @@ export function parseSystemConfig(raw: unknown): SystemConfig {
             .filter(Boolean)
             .slice(0, 32)
         : [],
+      turnstileSiteKey: text(auth.turnstileSiteKey, '', 256),
+      turnstileSecretKey: text(auth.turnstileSecretKey, '', 256),
       google: {
         enabled: bool(google.enabled, defaults.auth.google.enabled),
         clientId: text(google.clientId, '', 512),
@@ -290,6 +310,11 @@ export function parseSystemConfig(raw: unknown): SystemConfig {
     storefront: {
       enabled: bool(storefront.enabled, defaults.storefront.enabled),
       featuredMode: normalizeFeaturedMode(storefront.featuredMode),
+      profitProductOperators: Array.isArray(storefront.profitProductOperators)
+        ? storefront.profitProductOperators.filter((operator): operator is string =>
+            typeof operator === 'string' && operator.trim().length > 0 && operator.length <= 200,
+          ).slice(0, 100).map((operator) => operator.trim())
+        : defaults.storefront.profitProductOperators,
     },
     // Hours are validated against 0-23 and fall back to the default window when
     // unreadable, so a corrupt config can never widen the pause to a full day.

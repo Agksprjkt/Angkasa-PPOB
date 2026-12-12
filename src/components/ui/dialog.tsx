@@ -70,6 +70,7 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
   wide?: boolean;
   drawer?: boolean;
+  solidOverlay?: boolean;
   children: React.ReactNode;
 }
 
@@ -78,6 +79,7 @@ const Dialog: React.FC<DialogProps> = ({
   onOpenChange,
   wide = false,
   drawer = false,
+  solidOverlay = false,
   children,
 }) => {
   React.useEffect(() => {
@@ -89,7 +91,7 @@ const Dialog: React.FC<DialogProps> = ({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className={`fixed inset-x-0 top-0 z-[100] flex h-dvh bg-black/50 ${
+    <div className={`fixed inset-x-0 top-0 z-[100] flex h-dvh ${solidOverlay ? 'bg-black/80' : 'bg-black/50'} ${
       drawer
         ? 'items-end justify-center p-0 sm:p-4'
         : 'items-center justify-center p-4'

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { getFlashSalePrice } from '@/lib/flash-sale';
+import { parseFlashSaleProductIds } from '@/lib/flash-sale-batch';
 import { isAdministrator } from '@/lib/server/authorization';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
@@ -13,7 +14,7 @@ type FlashSaleInput = {
   productId: string;
   title: string;
   startsAt: Date;
-  endsAt: Date;
+  endsAt: Date | null;
   quotaLimit: number | null;
   status: 'draft' | 'active' | 'paused';
 };
@@ -41,16 +42,17 @@ function parseOffer(value: unknown): FlashSaleInput | null {
   ]);
   if (Object.keys(value).some((key) => !allowedFields.has(key))) return null;
   const startsAt = parseDate(value.startsAt);
-  const endsAt = parseDate(value.endsAt);
+  // An omitted or null end date means the offer has no deadline.
+  const hasEnd = value.endsAt !== null && value.endsAt !== undefined;
+  const endsAt = hasEnd ? parseDate(value.endsAt) : null;
   if (
     typeof value.productId !== 'string' ||
     !value.productId.trim() ||
     typeof value.title !== 'string' ||
     !value.title.trim() ||
     value.title.trim().length > 120 ||
-    startsAt === null ||
-    endsAt === null ||
-    startsAt >= endsAt ||
+    (hasEnd && endsAt === null) ||
+    (endsAt !== null && startsAt >= endsAt) ||
     !(
       value.quotaLimit === null ||
       (Number.isSafeInteger(value.quotaLimit) && Number(value.quotaLimit) > 0)
@@ -107,11 +109,12 @@ async function validateOffer(
       eq(flashSaleOffers.productId, input.productId),
       eq(flashSaleOffers.status, 'active'),
     ));
-  if (overlapping.some((offer) =>
-    offer.id !== excludeId &&
-    input.startsAt < offer.endsAt &&
-    input.endsAt > offer.startsAt
-  )) {
+  // Open-ended offers never end, so they overlap any other schedule for the
+  // same product.
+  const overlaps = (offer: { startsAt: Date; endsAt: Date | null }) =>
+    (input.endsAt === null || offer.startsAt < input.endsAt) &&
+    (offer.endsAt === null || offer.endsAt > input.startsAt);
+  if (overlapping.some((offer) => offer.id !== excludeId && overlaps(offer))) {
     return 'FLASH_SALE_SCHEDULE_CONFLICT';
   }
 
@@ -148,31 +151,52 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 });
   }
-  const input = parseOffer(payload);
-  if (!input) return NextResponse.json({ error: 'INVALID_FLASH_SALE' }, { status: 400 });
+  const batchPayload = isRecord(payload) && 'productIds' in payload ? payload : null;
+  const productIds = batchPayload ? parseFlashSaleProductIds(batchPayload.productIds) : null;
+  if (batchPayload && !productIds) {
+    return NextResponse.json({ error: 'INVALID_FLASH_SALE_PRODUCTS' }, { status: 400 });
+  }
+  const sharedPayload = batchPayload
+    ? Object.fromEntries(Object.entries(batchPayload).filter(([key]) => key !== 'productIds'))
+    : null;
+  const inputs = batchPayload
+    ? productIds!.map((productId) => parseOffer({ ...sharedPayload!, productId }))
+    : [parseOffer(payload)];
+  if (inputs.some((input) => input === null)) {
+    return NextResponse.json({ error: 'INVALID_FLASH_SALE' }, { status: 400 });
+  }
+  const validInputs = inputs as FlashSaleInput[];
 
   try {
-    const invalid = await validateOffer(input);
-    if (invalid) {
-      const status = invalid === 'FLASH_SALE_SCHEDULE_CONFLICT' ? 409 : 400;
-      return NextResponse.json({ error: invalid }, { status });
+    const prepared: { input: FlashSaleInput; salePrice: number }[] = [];
+    for (const input of validInputs) {
+      const invalid = await validateOffer(input);
+      if (invalid) {
+        const status = invalid === 'FLASH_SALE_SCHEDULE_CONFLICT' ? 409 : 400;
+        return NextResponse.json({ error: invalid, productId: input.productId }, { status });
+      }
+      const [product] = await getDatabase()
+        .select()
+        .from(products)
+        .where(eq(products.id, input.productId))
+        .limit(1);
+      const salePrice = product ? getFlashSalePrice(product, 'user') : null;
+      if (salePrice === null) {
+        return NextResponse.json({ error: 'FLASH_SALE_PRICE_INVALID', productId: input.productId }, { status: 400 });
+      }
+      prepared.push({ input, salePrice });
     }
     const db = getDatabase();
-    const [product] = await db
-      .select()
-      .from(products)
-      .where(eq(products.id, input.productId))
-      .limit(1);
-    const salePrice = getFlashSalePrice(product, 'user');
-    if (salePrice === null) {
-      return NextResponse.json({ error: 'FLASH_SALE_PRICE_INVALID' }, { status: 400 });
-    }
-    const [offer] = await db
-      .insert(flashSaleOffers)
-      .values({ ...input, salePrice, id: randomUUID() })
-      .returning();
+    const offerValues = prepared.map(({ input, salePrice }) => ({
+      ...input,
+      salePrice,
+      id: randomUUID(),
+    }));
+    const offers = batchPayload
+      ? await db.transaction(async (tx) => tx.insert(flashSaleOffers).values(offerValues).returning())
+      : await db.insert(flashSaleOffers).values(offerValues[0]).returning();
     await invalidateCatalog();
-    return NextResponse.json({ offer }, { status: 201 });
+    return NextResponse.json(batchPayload ? { offers } : { offer: offers[0] }, { status: 201 });
   } catch (error) {
     console.error(
       '[ADMIN_FLASH_SALE_CREATE_FAILED]',
@@ -212,7 +236,7 @@ export async function PATCH(request: NextRequest) {
     const saleFieldsChanged =
       next.productId !== current.productId ||
       next.startsAt.getTime() !== current.startsAt.getTime() ||
-      next.endsAt.getTime() !== current.endsAt.getTime() ||
+      (next.endsAt?.getTime() ?? null) !== (current.endsAt?.getTime() ?? null) ||
       next.quotaLimit !== current.quotaLimit;
     if (current.quantityReserved > 0 && saleFieldsChanged) {
       return NextResponse.json({ error: 'FLASH_SALE_HAS_PENDING_ORDERS' }, { status: 409 });

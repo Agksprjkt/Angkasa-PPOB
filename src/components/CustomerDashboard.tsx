@@ -16,7 +16,6 @@ import { usePPOB } from '@/context/PPOBContext';
 import BalanceCard from '@/components/BalanceCard';
 import DepositModal from '@/components/DepositModal';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface CustomerDashboardProps {
@@ -68,7 +67,7 @@ const dailyMetrics: {
 ];
 
 export default function CustomerDashboard({ userName }: CustomerDashboardProps) {
-  const { currentUser, transactions, transactionsPending, products } = usePPOB();
+  const { currentUser, transactions, transactionsPending } = usePPOB();
   const isMember = currentUser?.role === 'agent';
   const dashboardBase = isMember ? '/agent' : '/dashboard';
   const [overview, setOverview] = useState<DailyOverview | null>(null);
@@ -261,7 +260,7 @@ export default function CustomerDashboard({ userName }: CustomerDashboardProps) 
         </Card>
 
         {isMember ? (
-          <MemberPanel products={products} />
+          <MemberPanel />
         ) : (
           <Card>
             <CardHeader className="pb-3">
@@ -294,7 +293,7 @@ export default function CustomerDashboard({ userName }: CustomerDashboardProps) 
   );
 }
 
-function MemberPanel({ products }: { products: ReturnType<typeof usePPOB>['products'] }) {
+function MemberPanel() {
   const [overview, setOverview] = useState<MemberOverview | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -331,8 +330,6 @@ function MemberPanel({ products }: { products: ReturnType<typeof usePPOB>['produ
     return () => controller.abort();
   }, []);
 
-  const memberPrices = products.slice(0, 5);
-
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -342,9 +339,8 @@ function MemberPanel({ products }: { products: ReturnType<typeof usePPOB>['produ
               <Coins className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               Keuntungan Member
             </CardTitle>
-            <CardDescription>Margin transaksi sukses dan harga khusus member.</CardDescription>
+            <CardDescription>Ringkasan margin dari transaksi yang berhasil.</CardDescription>
           </div>
-          <Badge variant="success" className="text-[10px]">Harga Member</Badge>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -387,46 +383,6 @@ function MemberPanel({ products }: { products: ReturnType<typeof usePPOB>['produ
           </p>
         ) : null}
 
-        {memberPrices.length > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs text-slate-600">
-              <caption className="sr-only">Perbandingan harga jual dan harga member</caption>
-              <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase text-slate-500">
-                <tr>
-                  <th scope="col" className="px-3 py-2.5">Produk</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Jual</th>
-                  <th scope="col" className="px-3 py-2.5 text-right text-emerald-700">Member</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Selisih</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {memberPrices.map((product) => {
-                  const memberPrice = product.sellPriceAgent ?? product.sellPriceUser;
-                  const margin = product.sellPriceUser - memberPrice;
-                  return (
-                    <tr key={product.id}>
-                      <td className="px-3 py-2.5">
-                        <span className="block font-semibold text-slate-900">{product.name}</span>
-                        <span className="block text-[10px] text-slate-400">
-                          {product.operator} · {product.category}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-500">
-                        Rp {product.sellPriceUser.toLocaleString('id-ID')}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">
-                        Rp {memberPrice.toLocaleString('id-ID')}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-bold text-blue-600">
-                        +Rp {margin.toLocaleString('id-ID')}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
       </CardContent>
     </Card>
   );

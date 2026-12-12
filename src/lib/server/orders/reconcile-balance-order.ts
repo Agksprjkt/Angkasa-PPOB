@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { checkDigiflazzTransactionStatus } from '@/lib/digiflazz';
 import { checkDigiflazzPostpaidStatus } from '@/lib/digiflazz-postpaid';
 import {
@@ -32,9 +32,12 @@ export const tokoVoucherReconciliationCooldownMs = 10 * 60_000;
 export async function reconcileBalanceOrder(
   transactionId: string,
   config?: DigiflazzConfig,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; allowSettledCorrection?: boolean } = {},
 ) {
   const db = getDatabase();
+  const allowedStatuses = options.allowSettledCorrection
+    ? ['pending', 'success'] as const
+    : ['pending'] as const;
   const transaction = await db
     .select({
       transaction: transactions,
@@ -46,7 +49,7 @@ export async function reconcileBalanceOrder(
     .leftJoin(billInquiries, eq(transactions.billInquiryId, billInquiries.id))
     .where(and(
       eq(transactions.id, transactionId),
-      eq(transactions.status, 'pending'),
+      inArray(transactions.status, [...allowedStatuses]),
       eq(transactions.paymentMethod, 'balance'),
     ))
     .limit(1)
@@ -60,6 +63,7 @@ export async function reconcileBalanceOrder(
   // Orders created before the vendor column existed are Digiflazz orders.
   const vendor = reconciliation?.vendor ?? 'Digiflazz';
   if (vendor === 'TokoVoucher') {
+    if (options.allowSettledCorrection) throw new Error('SYNC_REQUIRES_DIGIFLAZZ_ORDER');
     return reconcileTokoVoucherOrder(
       transactionId,
       transaction,
@@ -84,10 +88,12 @@ export async function reconcileBalanceOrder(
   if (!buyerSkuCode || !customerNo) {
     throw new Error('Digiflazz request details are unavailable for this pending order.');
   }
-  // Re-querying a pending order older than 90 days makes Digiflazz create a brand
-  // new transaction, which would charge the customer twice. Park it for an admin
-  // instead of throwing, otherwise the reconciler retries it every minute forever.
+  // Digiflazz can create a new transaction on a late status query. Never run
+  // that query for an old payment, including admin-triggered resync.
   if (!isDigiflazzStatusCheckSafe(transaction.transaction.createdAt, new Date())) {
+    if (transaction.transaction.status !== 'pending') {
+      throw new Error('DIGIFLAZZ_STATUS_CHECK_TOO_OLD');
+    }
     const now = new Date();
     await db
       .update(transactions)
@@ -103,19 +109,31 @@ export async function reconcileBalanceOrder(
     return true;
   }
 
+  const claimTime = new Date();
+  const priorUpdatedAt = transaction.transaction.updatedAt;
   const claimed = await db
     .update(transactions)
-    .set({ updatedAt: new Date() })
+    .set({ updatedAt: claimTime })
     .where(and(
       eq(transactions.id, transactionId),
-      eq(transactions.status, 'pending'),
+      inArray(transactions.status, [...allowedStatuses]),
       eq(transactions.paymentMethod, 'balance'),
-      lt(
-        transactions.updatedAt,
-        new Date(Date.now() - (
-          options.force ? 30_000 : digiflazzReconciliationCooldownMs
-        )),
-      ),
+      ...(databaseMode === 'postgres'
+        ? [
+            eq(transactions.updatedAt, priorUpdatedAt),
+            lt(
+              transactions.updatedAt,
+              new Date(Date.now() - (
+                options.force ? 30_000 : digiflazzReconciliationCooldownMs
+              )),
+            ),
+          ]
+        : [
+            sql`${transactions.updatedAt} = ${priorUpdatedAt.getTime()}`,
+            sql`${transactions.updatedAt} < ${Date.now() - (
+              options.force ? 30_000 : digiflazzReconciliationCooldownMs
+            )}`,
+          ]),
     ))
     .returning({ id: transactions.id });
   if (!claimed[0]) return false;
@@ -179,8 +197,10 @@ export async function reconcileBalanceOrder(
     vendorResponse,
     vendorLabel: 'Digiflazz',
     sn: status === 'success' ? responseSn : null,
+    currentStatus: transaction.transaction.status === 'success' ? 'success' : 'pending',
     currentNeedsManualReview: transaction.transaction.needsManualReview,
     currentManualReviewAt: transaction.transaction.manualReviewAt,
+    claimTime,
   });
 
   // The vendor answered "pending", so this order is progressing normally. Clear
@@ -274,8 +294,10 @@ async function reconcileTokoVoucherOrder(
     vendorResponse,
     vendorLabel: 'TokoVoucher',
     sn: status === 'success' ? response.sn || null : null,
+    currentStatus: 'pending',
     currentNeedsManualReview: transaction.transaction.needsManualReview,
     currentManualReviewAt: transaction.transaction.manualReviewAt,
+    claimTime: new Date(),
   });
 
   // Same reasoning as the Digiflazz path: an explicit "pending" clears the
@@ -301,12 +323,17 @@ async function settleReconciledOrder(input: {
   vendorResponse: NonNullable<typeof transactions.$inferSelect.vendorResponse>;
   vendorLabel: string;
   sn: string | null;
+  currentStatus: 'pending' | 'success';
   currentNeedsManualReview: boolean;
   currentManualReviewAt: Date | null;
+  claimTime?: Date;
 }) {
   const db = getDatabase();
   if (input.status === 'failed') {
     await db.transaction(async (tx) => {
+      const allowedStatuses = input.currentStatus === 'success'
+        ? ['success'] as const
+        : ['pending'] as const;
       const updated = await tx
         .update(transactions)
         .set({
@@ -318,9 +345,11 @@ async function settleReconciledOrder(input: {
         })
         .where(and(
           eq(transactions.id, input.transactionId),
-          eq(transactions.status, 'pending'),
+          inArray(transactions.status, [...allowedStatuses]),
+          ...(input.claimTime ? [eq(transactions.updatedAt, input.claimTime)] : []),
         ))
         .returning({
+          id: transactions.id,
           userId: transactions.userId,
           amount: transactions.amount,
           referenceId: transactions.referenceId,
@@ -329,17 +358,22 @@ async function settleReconciledOrder(input: {
         .then((rows) => rows[0]);
 
       if (!updated) return;
-      if (!updated.userId) throw new Error('Pending balance order has no owner to refund.');
-      await settleFlashSaleForTransaction(tx, input.transactionId, 'released', new Date());
-      await settleVoucherForTransaction(tx, input.transactionId, 'released', new Date());
-
+      if (input.currentStatus === 'success') {
+        const priorRefund = await tx
+          .select({ id: balanceLedger.id })
+          .from(balanceLedger)
+          .where(eq(balanceLedger.idempotencyKey, `refund:${updated.referenceId}`))
+          .limit(1);
+        if (priorRefund[0]) throw new Error('REFUND_ALREADY_RECORDED');
+      }
+      if (!updated.userId) throw new Error('Balance transaction has no owner to refund.');
       const refundKey = `refund:${updated.referenceId}`;
       const existingRefund = await tx
         .select({ id: balanceLedger.id })
         .from(balanceLedger)
         .where(eq(balanceLedger.idempotencyKey, refundKey))
         .limit(1);
-      if (existingRefund[0]) return;
+      if (existingRefund[0]) throw new Error('REFUND_ALREADY_RECORDED');
 
       const walletResult = await applyBalanceDelta(tx, {
         idempotencyKey: refundKey,
@@ -350,11 +384,18 @@ async function settleReconciledOrder(input: {
         note: `Refund gagal ${input.vendorLabel} ${updated.productName}`,
       });
       if ('error' in walletResult) throw new Error(walletResult.error);
+      await settleFlashSaleForTransaction(tx, input.transactionId, 'released', new Date());
+      await settleVoucherForTransaction(tx, input.transactionId, 'released', new Date());
     });
     return;
   }
 
+  if (input.currentStatus === 'success' && input.status === 'pending') return;
+
   await db.transaction(async (tx) => {
+    const allowedStatuses = input.currentStatus === 'success'
+      ? ['success'] as const
+      : ['pending'] as const;
     const updated = await tx
       .update(transactions)
       .set({
@@ -371,7 +412,8 @@ async function settleReconciledOrder(input: {
       })
       .where(and(
         eq(transactions.id, input.transactionId),
-        eq(transactions.status, 'pending'),
+        inArray(transactions.status, [...allowedStatuses]),
+        ...(input.claimTime ? [eq(transactions.updatedAt, input.claimTime)] : []),
       ))
       .returning({ id: transactions.id });
     if (updated[0] && input.status === 'success') {
