@@ -5,8 +5,8 @@ import { memoryAdapter } from 'better-auth/adapters/memory';
 import { NextRequest } from 'next/server.js';
 import { publicAuthRequest, resolveAuthPublicOrigin } from '../src/lib/auth-public-origin.ts';
 
-const backend = 'https://srva.cloud';
-const frontend = 'https://semart.web.id';
+const backend = 'https://angkasapay.store';
+const frontend = 'https://shop.example.com';
 const secret = 'test-proxy-secret';
 
 test('public origin requires exact allowlist and authenticated proxy; raw forwarding ignored', async () => {
@@ -19,7 +19,7 @@ test('public origin requires exact allowlist and authenticated proxy; raw forwar
     method: 'POST', headers, body: JSON.stringify({ provider: 'google' }),
   }), frontend);
   assert.equal(new URL(req.url).origin, frontend);
-  assert.equal(req.headers.get('host'), 'semart.web.id');
+  assert.equal(req.headers.get('host'), 'shop.example.com');
   assert.equal(req.headers.get('x-frontend-api-secret'), null);
   assert.deepEqual(await req.json(), { provider: 'google' });
 
@@ -36,7 +36,7 @@ for (const origin of [frontend, backend]) {
     const db = { user: [], session: [], account: [], verification: [] };
     const auth = betterAuth({
       secret: 'test-only-secret-with-at-least-thirty-two-characters',
-      baseURL: { allowedHosts: ['semart.web.id', 'srva.cloud'], fallback: backend },
+      baseURL: { allowedHosts: ['shop.example.com', 'angkasapay.store'], fallback: backend },
       advanced: { trustedProxyHeaders: false, useSecureCookies: true },
       trustedOrigins: [frontend, backend],
       database: memoryAdapter(db),

@@ -4,7 +4,7 @@ import { betterAuth } from 'better-auth';
 import { bearer } from 'better-auth/plugins/bearer';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 
-const baseURL = 'https://srva.cloud';
+const baseURL = 'https://angkasapay.store';
 
 // One shared store so both instances see the same session rows; only the plugin
 // list differs, which is what the assertions turn on.

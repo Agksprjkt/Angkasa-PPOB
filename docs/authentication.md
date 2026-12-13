@@ -72,7 +72,12 @@ session cookie. Sign-in from the same external frontend can still succeed while
 logout returns `INVALID_ORIGIN`: a cookie-less request skips the check, so only
 the cookie-bearing requests are validated.
 
-Add the external frontend origin in one of two places:
+This also applies to a second hostname of the *same* app, such as the `www`
+alias beside the apex. Unlisted, it is read as an external frontend and its
+`signOut` answers `401 INVALID_FRONTEND_API_SECRET` instead of `INVALID_ORIGIN`,
+because the external-frontend API guard runs before Better Auth.
+
+Add every frontend origin in one of two places:
 
 - Admin > Pengaturan > Integrasi Frontend, one origin per line, saved to the
   system configuration and applied without a restart.
@@ -92,12 +97,13 @@ akun**:
 
 - Enable Google login and enter the Google OAuth Client ID and Client Secret.
 - Add the **Authorized redirect URI** shown in the panel to the Web application
-  OAuth client in Google Cloud Console. Also add
-  `https://semart.web.id/api/auth/callback/google` (and the equivalent URI for
-  any other trusted frontend origin that proxies OAuth requests). Direct backend
-  sign-in uses the backend callback; proxied frontend sign-in uses that
-  frontend's callback so the OAuth state cookie stays on the same browser origin
-  through the callback.
+  OAuth client in Google Cloud Console. Also add the equivalent URI for any other
+  trusted frontend origin that proxies OAuth requests (for example
+  `https://shop.example.com/api/auth/callback/google`). Direct backend sign-in
+  uses the backend callback; proxied frontend sign-in uses that frontend's
+  callback so the OAuth state cookie stays on the same browser origin through the
+  callback. A single-origin deployment that serves its own storefront needs only
+  the backend callback.
 - Enter a Resend API key and a sender address on a domain verified by Resend.
   Resend is used for email verification and password-reset links.
 

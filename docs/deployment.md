@@ -57,39 +57,68 @@ signatures. PPOB-Frontend adds the header in its own server-side proxy
 
 ### Google OAuth through a frontend proxy
 
-Add the backend callback URI shown in the backend's Login dan pemulihan akun
-settings and `https://semart.web.id/api/auth/callback/google` (plus the
-equivalent URI for any other trusted frontend origin) to the Google OAuth
-client's authorized redirect URIs. The frontend proxy routes both OAuth
-initiation and callback through the frontend's public origin, preserving the
-state cookie on that browser origin. Keep the backend callback URI registered
-for sign-in started directly on the backend domain.
+Only relevant when a separate external frontend is deployed. This deployment
+serves its storefront and API from one origin, so skip this section and register
+just the backend callback URI.
 
-### Logout fails with `INVALID_ORIGIN`
+Add the backend callback URI shown in the backend's Login dan pemulihan akun
+settings and the equivalent URI for any trusted frontend origin that proxies
+OAuth requests (for example `https://shop.example.com/api/auth/callback/google`)
+to the Google OAuth client's authorized redirect URIs. The frontend proxy routes
+both OAuth initiation and callback through the frontend's public origin,
+preserving the state cookie on that browser origin. Keep the backend callback URI
+registered for sign-in started directly on the backend domain.
+
+### One deployment, several hostnames
+
+`PPOB_SITE_ADDRESS` accepts a comma-separated list, so `angkasapay.store,
+www.angkasapay.store` serves both names from one Caddy site block. Caddy only
+terminates TLS for each name; the app still decides what is internal. Every host
+that serves the app must also appear in the trusted origin list, otherwise the
+second hostname is read as an *external* frontend and its `signOut` answers
+`401 INVALID_FRONTEND_API_SECRET` while the primary host works.
+
+```
+BETTER_AUTH_URL=https://angkasapay.store
+BETTER_AUTH_TRUSTED_ORIGINS=https://angkasapay.store,https://www.angkasapay.store
+```
+
+`BETTER_AUTH_TRUSTED_ORIGINS` is an environment override, so it locks the
+dashboard field — keep every hostname there once it is used.
+
+### Logout fails with `INVALID_ORIGIN` or `INVALID_FRONTEND_API_SECRET`
 
 `authClient.signOut()` is a `POST` that carries the session cookie, so Better
 Auth runs its origin check and compares the request `Origin` header against
 `trustedOrigins`. Signing in can still work without this entry, because a
 request with no cookie skips the check — which is why only logout fails.
 
-Register the external frontend origin before the first logout:
+A missing origin entry shows up two different ways depending on the request:
 
-1. **Dashboard** — Admin > Pengaturan > Integrasi Frontend, add the frontend
-   origin (for example `https://ppob-frontend.example.com`) one per line under
-   Trusted frontend origins, then save. The auth instance picks it up without a
-   restart.
+- `INVALID_ORIGIN` from Better Auth when the origin is not trusted.
+- `401 INVALID_FRONTEND_API_SECRET` from the external-frontend API guard when
+  the origin is not recognized as belonging to this deployment. That happens
+  with a second hostname of the *same* app (for example `www.` beside the apex)
+  until it is listed as trusted.
+
+Register every hostname the app is served from:
+
+1. **Dashboard** — Admin > Pengaturan > Integrasi Frontend, add each origin one
+   per line under Trusted frontend origins, then save. The auth instance picks
+   it up without a restart.
 2. **Environment** — or set `BETTER_AUTH_TRUSTED_ORIGINS` on the backend host,
    comma-separated, for example
-   `BETTER_AUTH_TRUSTED_ORIGINS=https://app.example.com,https://ppob-frontend.example.com`.
+   `BETTER_AUTH_TRUSTED_ORIGINS=https://angkasapay.store,https://www.angkasapay.store`.
    A non-empty environment value overrides and locks the dashboard field, so
    keep every origin there once it is used.
 
 Origins are bare `scheme://host[:port]` values with no path, no trailing slash,
-and no wildcard. `http://localhost:3001` is the usual local PPOB-Frontend value.
-A mismatch between `http`/`https` or a missing `www` counts as a different
-origin and is rejected the same way. If the origin is correct and logout still
-fails, check the backend log for `Invalid origin: <value>`; it prints the value
-it compared against the current trusted list.
+and no wildcard. `http://localhost:3001` is the usual local PPOB-Frontend value
+when a separate external frontend is deployed. A mismatch between `http`/`https`
+or a missing `www` counts as a different origin and is rejected the same way. If
+the origin is correct and logout still fails, check the backend log for
+`Invalid origin: <value>`; it prints the value it compared against the current
+trusted list.
 
 ## Admin > Pengaturan > Sistem
 

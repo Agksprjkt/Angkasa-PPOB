@@ -62,6 +62,27 @@ test('trusted origins are internal and need no frontend API secret', () => {
   );
 });
 
+test('a sibling host of the deployment is internal once it is a trusted origin', () => {
+  // The www alias serves the same app, so its sign-out must not be treated as an
+  // external frontend that needs the proxy secret.
+  assert.equal(
+    isInternalOrigin('https://www.angkasapay.store', 'https://angkasapay.store', [
+      'https://www.angkasapay.store',
+    ]),
+    true,
+  );
+  assert.equal(
+    isInternalOrigin('https://www.angkasapay.store', 'https://angkasapay.store', []),
+    false,
+  );
+  assert.equal(
+    isInternalOrigin('https://angkasapay.store', 'https://angkasapay.store', [
+      'https://www.angkasapay.store',
+    ]),
+    true,
+  );
+});
+
 test('external API requests are identified from origin or referrer', () => {
   const backend = 'https://api.example.com';
   const requestOrigin = backend;
