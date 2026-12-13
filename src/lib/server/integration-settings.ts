@@ -57,6 +57,9 @@ const settingNames = [
   'tokovoucherEnabled',
   'tokovoucherWebhookSecret',
   'frontendApiSecret',
+  'vapidPublicKey',
+  'vapidPrivateKey',
+  'vapidSubject',
   // Dashboard visibility only: hides a vendor's products from the admin list
   // without touching orders or the storefront catalogue.
   'digiflazzShowProducts',
@@ -127,6 +130,9 @@ export const integrationSettingEnvironmentNames: Record<
   tokovoucherEnabled: 'TOKOVOUCHER_ENABLED',
   tokovoucherWebhookSecret: 'TOKOVOUCHER_WEBHOOK_SECRET',
   frontendApiSecret: null,
+  vapidPublicKey: 'VAPID_PUBLIC_KEY',
+  vapidPrivateKey: 'VAPID_PRIVATE_KEY',
+  vapidSubject: 'VAPID_SUBJECT',
   digiflazzShowProducts: 'DIGIFLAZZ_SHOW_PRODUCTS',
   tokovoucherShowProducts: 'TOKOVOUCHER_SHOW_PRODUCTS',
   digiflazzPostpaidEnabled: 'DIGIFLAZZ_POSTPAID_ENABLED',
@@ -207,6 +213,8 @@ export function isIntegrationSettingEnvironmentOverridden(
       : name === 'tokovoucherAutoSyncInterval'
         ? 'tokovoucherAutoSyncIntervalDays'
         : null;
+  const vapidNames: IntegrationSettingName[] = ['vapidPublicKey', 'vapidPrivateKey', 'vapidSubject'];
+  if (vapidNames.includes(name)) return Boolean(process.env[integrationSettingEnvironmentNames[name]!]?.trim());
   return [name, legacyIntervalName]
     .some((settingName) => {
       if (!settingName) return false;
@@ -217,6 +225,9 @@ export function isIntegrationSettingEnvironmentOverridden(
 
 export const internalIntegrationSettingNames = [
   'frontendApiSecret',
+  'vapidPublicKey',
+  'vapidPrivateKey',
+  'vapidSubject',
   'digiflazzAutoSyncEnabled',
   'digiflazzAutoSyncInterval',
   'digiflazzAutoSyncIntervalDays',

@@ -4,7 +4,7 @@ import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { pushSubscriptions } from '@/lib/server/db/schema';
 import { eq } from 'drizzle-orm';
-import { getVapidPublicKey, removePushSubscription, savePushSubscription } from '@/lib/server/web-push';
+import { getWebPushConfig, removePushSubscription, savePushSubscription } from '@/lib/server/web-push';
 
 export const runtime = 'nodejs';
 
@@ -17,16 +17,16 @@ async function getMember(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const userId = await getMember(request);
   if (!userId) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
-  const publicKey = getVapidPublicKey();
+  const config = await getWebPushConfig();
   const subscriptions = await getDatabase().select({ id: pushSubscriptions.id })
     .from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId)).limit(1);
-  return NextResponse.json({ enabled: Boolean(publicKey && process.env.VAPID_PRIVATE_KEY?.trim()), subscribed: subscriptions.length > 0, publicKey });
+  return NextResponse.json({ enabled: config.enabled, subscribed: subscriptions.length > 0, publicKey: config.publicKey });
 }
 
 export async function POST(request: NextRequest) {
   const userId = await getMember(request);
   if (!userId) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
-  if (!getVapidPublicKey() || !process.env.VAPID_PRIVATE_KEY) return NextResponse.json({ error: 'PUSH_UNAVAILABLE' }, { status: 503 });
+  if (!(await getWebPushConfig()).enabled) return NextResponse.json({ error: 'PUSH_UNAVAILABLE' }, { status: 503 });
   let body: unknown;
   try { body = await request.json(); } catch { return NextResponse.json({ error: 'INVALID_BODY' }, { status: 400 }); }
   const subscription = (body as { subscription?: unknown } | null)?.subscription;

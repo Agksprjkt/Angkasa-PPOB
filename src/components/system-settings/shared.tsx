@@ -15,7 +15,10 @@ export type SystemSnapshot = {
     | 'neonApiKey'
     | 'redisPassword'
     | 's3AccessKeyId'
-    | 's3SecretAccessKey',
+    | 's3SecretAccessKey'
+    | 'vapidPublicKey'
+    | 'vapidPrivateKey'
+    | 'vapidSubject',
     boolean
   >;
   sources: Record<
@@ -47,6 +50,9 @@ const errorLabels: Record<string, string> = {
   INVALID_STORAGE_PATH: 'Path penyimpanan tidak boleh mengandung "..".',
   INVALID_GOOGLE_OAUTH_CREDENTIALS: 'Google OAuth perlu Client ID dan Client Secret.',
   INVALID_TURNSTILE_CONFIG: 'Turnstile Site Key dan Secret Key harus diisi bersama atau dikosongkan bersama.',
+  INVALID_VAPID_KEYS: 'VAPID public/private key tidak valid atau tidak berpasangan.',
+  INVALID_VAPID_SUBJECT: 'Subject VAPID harus berupa email mailto: atau URL HTTPS.',
+  VAPID_ENVIRONMENT_LOCKED: 'VAPID dikunci oleh environment. Kosongkan VAPID_* di .env server agar dashboard dapat mengubahnya.',
   INVALID_RESEND_EMAIL_SETTINGS: 'Resend perlu API key dan alamat pengirim yang valid.',
   STORAGE_S3_NOT_CONFIGURED: 'Lengkapi endpoint, bucket, access key, dan secret key.',
   STORAGE_TEST_FAILED: 'Uji koneksi penyimpanan gagal.',

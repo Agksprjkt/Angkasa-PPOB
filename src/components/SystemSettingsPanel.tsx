@@ -12,6 +12,7 @@ import StorefrontCard from './system-settings/StorefrontCard';
 import OperationalHoursCard from './system-settings/OperationalHoursCard';
 import SecurityCard from './system-settings/SecurityCard';
 import AuthProvidersCard from './system-settings/AuthProvidersCard';
+import WebPushCard from './system-settings/WebPushCard';
 import { errorText, SettingsSection, type SystemSnapshot } from './system-settings/shared';
 import type { SystemConfig } from '@/lib/system-config-core';
 
@@ -145,6 +146,10 @@ export default function SystemSettingsPanel() {
           setClearSecrets((current) => current.includes('auth.turnstileSecretKey') ? current : [...current, 'auth.turnstileSecretKey']);
         }} />
         <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('Login dan pemulihan', (config) => ({ auth: config.auth, email: config.email }), clearSecrets)}>{saving === 'Login dan pemulihan' ? 'Menyimpan…' : 'Simpan Login dan Pemulihan'}</Button></div>
+      </SettingsSection>
+
+      <SettingsSection title="Web Push" description="VAPID keys untuk notifikasi status transaksi user.">
+        <WebPushCard />
       </SettingsSection>
 
       <SettingsSection title="Backup & restore database" description="Unduh cadangan atau pulihkan data.">

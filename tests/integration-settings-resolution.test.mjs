@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveIntegrationSetting } from '../src/lib/server/integration-settings-resolver.ts';
+import { encryptIntegrationSetting, decryptIntegrationSetting } from '../src/lib/server/integration-settings-crypto.ts';
 
 test('environment settings override dashboard values', () => {
   assert.deepEqual(
@@ -21,4 +22,14 @@ test('unconfigured settings are explicitly unset', () => {
     resolveIntegrationSetting(undefined, undefined),
     { value: undefined, source: 'unset' },
   );
+});
+
+test('dashboard VAPID private key round-trips encrypted and ciphertext does not reveal it', () => {
+  process.env.BETTER_AUTH_SECRET = 'test-secret-for-integration-setting-encryption';
+  const privateKey = 'test-vapid-private-key-that-must-not-appear';
+  const encrypted = encryptIntegrationSetting('vapidPrivateKey', privateKey);
+  assert.notEqual(encrypted, privateKey);
+  assert.equal(encrypted.includes(privateKey), false);
+  assert.equal(decryptIntegrationSetting('vapidPrivateKey', encrypted), privateKey);
+  assert.throws(() => decryptIntegrationSetting('vapidPublicKey', encrypted));
 });

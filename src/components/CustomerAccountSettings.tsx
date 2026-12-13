@@ -53,6 +53,7 @@ export default function CustomerAccountSettings({
   const [emailError, setEmailError] = useState('');
   const [isChangingEmail, setIsChangingEmail] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushAvailable, setPushAvailable] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
   const [googleEnabled, setGoogleEnabled] = useState(false);
@@ -78,12 +79,17 @@ export default function CustomerAccountSettings({
   const [pinStatusError, setPinStatusError] = useState('');
 
   useEffect(() => {
+    let active = true;
     fetch('/api/user/push-subscription', { cache: 'no-store' })
       .then(async (response) => response.ok ? response.json() as Promise<{ enabled: boolean; subscribed: boolean }> : null)
       .then((data) => {
-        if (data) setPushEnabled(data.enabled && data.subscribed);
+        if (active && data) {
+          setPushAvailable(data.enabled);
+          setPushEnabled(data.enabled && data.subscribed);
+        }
       })
       .catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   async function togglePushNotifications() {
@@ -96,19 +102,20 @@ export default function CustomerAccountSettings({
       const settingsResponse = await fetch('/api/user/push-subscription', { cache: 'no-store' });
       const settings = await settingsResponse.json() as { enabled: boolean; publicKey: string };
       if (!settingsResponse.ok || !settings.enabled) throw new Error('Notifikasi belum tersedia.');
+      setPushAvailable(true);
       if (pushEnabled) {
         const registration = await navigator.serviceWorker.getRegistration('/');
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription) {
           const response = await fetch('/api/user/push-subscription', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: subscription.endpoint }) });
           if (!response.ok) throw new Error('Gagal mematikan notifikasi.');
-          await subscription.unsubscribe();
+          if (!(await subscription.unsubscribe())) throw new Error('Browser gagal mematikan notifikasi.');
         }
         setPushEnabled(false);
       } else {
-        const registration = await navigator.serviceWorker.register('/sw.js');
-        if (!('PushManager' in window) || !('serviceWorker' in navigator)) throw new Error('Browser tidak mendukung notifikasi push.');
         if (!window.isSecureContext) throw new Error('Notifikasi push memerlukan koneksi HTTPS.');
+        const registration = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') throw new Error(permission === 'denied'
           ? 'Izin notifikasi diblokir di browser. Ubah izin situs di pengaturan browser.'
@@ -117,11 +124,21 @@ export default function CustomerAccountSettings({
           atob(settings.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - settings.publicKey.length % 4) % 4)),
           (char) => char.charCodeAt(0),
         );
-        const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+        let subscription = await registration.pushManager.getSubscription();
+        const existingKey = subscription?.options.applicationServerKey;
+        const keyMatches = Boolean(existingKey && new Uint8Array(existingKey).length === applicationServerKey.length && new Uint8Array(existingKey).every((byte, index) => byte === applicationServerKey[index]));
+        if (subscription && !keyMatches) {
+          const removed = await fetch('/api/user/push-subscription', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: subscription.endpoint }) });
+          if (!removed.ok) throw new Error('Gagal memperbarui subscription notifikasi.');
+          await subscription.unsubscribe();
+          subscription = null;
+        }
+        const created = !subscription;
+        subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
         const response = await fetch('/api/user/push-subscription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: subscription.toJSON() }) });
         if (!response.ok) {
-          await subscription.unsubscribe();
-          throw new Error('Gagal mengaktifkan notifikasi.');
+          if (created) await subscription.unsubscribe();
+          throw new Error(response.status === 503 ? 'Notifikasi belum tersedia di server.' : 'Gagal mengaktifkan notifikasi.');
         }
         setPushEnabled(true);
       }
@@ -417,8 +434,9 @@ export default function CustomerAccountSettings({
           <section className="rounded-xl border border-slate-200 p-4" aria-labelledby="push-settings-title">
             <h3 id="push-settings-title" className="text-sm font-semibold text-slate-900">Notifikasi status transaksi</h3>
             <p className="mt-1 text-sm text-slate-600">Dapatkan notifikasi saat transaksi berhasil atau gagal.</p>
+            {!pushAvailable && <p className="mt-2 text-xs text-slate-500">Notifikasi belum tersedia di server.</p>}
             {pushError && <p role="alert" className="mt-2 text-sm text-red-700">{pushError}</p>}
-            <button type="button" onClick={togglePushNotifications} disabled={pushBusy} className="mt-3 min-h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+            <button type="button" onClick={togglePushNotifications} disabled={pushBusy || !pushAvailable} className="mt-3 min-h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
               {pushBusy ? 'Menyimpan…' : pushEnabled ? 'Matikan notifikasi' : 'Aktifkan notifikasi'}
             </button>
           </section>

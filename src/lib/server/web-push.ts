@@ -6,23 +6,49 @@ import { setVapidDetails, sendNotification, type PushSubscription } from 'web-pu
 import { getDatabase } from '@/lib/server/db/client';
 import { pushSubscriptions } from '@/lib/server/db/schema';
 import { decryptSecret, encryptSecret } from '@/lib/server/integration-settings-crypto';
+import { getIntegrationConfig } from '@/lib/server/integration-settings';
+import { isValidVapidKeyPair, isValidVapidSubject } from '@/lib/vapid-core';
 
 const AAD = 'buyer-web-push-subscription';
 
-export function getVapidPublicKey() {
-  return process.env.VAPID_PUBLIC_KEY?.trim() || '';
+export type WebPushConfig = {
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+  sources: {
+    publicKey: 'environment' | 'dashboard' | 'unset';
+    privateKey: 'environment' | 'dashboard' | 'unset';
+    subject: 'environment' | 'dashboard' | 'unset';
+  };
+};
+
+export async function getWebPushConfig(): Promise<WebPushConfig & { enabled: boolean }> {
+  const { values, sources } = await getIntegrationConfig();
+  const config: WebPushConfig = {
+    publicKey: values.vapidPublicKey?.trim() ?? '',
+    privateKey: values.vapidPrivateKey?.trim() ?? '',
+    subject: values.vapidSubject?.trim() || 'mailto:admin@angkasapay.store',
+    sources: {
+      publicKey: sources.vapidPublicKey,
+      privateKey: sources.vapidPrivateKey,
+      subject: sources.vapidSubject,
+    },
+  };
+  const keyPairConfigured = isValidVapidKeyPair(config.publicKey, config.privateKey) && isValidVapidSubject(config.subject);
+  return {
+    publicKey: config.publicKey,
+    privateKey: config.privateKey,
+    subject: config.subject,
+    sources: config.sources,
+    enabled: keyPairConfigured,
+  };
 }
 
-function getPushClient() {
-  const publicKey = getVapidPublicKey();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
-  if (!publicKey || !privateKey) throw new Error('Web Push is not configured');
-  const subject = process.env.VAPID_SUBJECT?.trim();
-  if (!subject || (!subject.startsWith('mailto:') && !subject.startsWith('https://'))) {
-    throw new Error('VAPID_SUBJECT must be mailto: or https URL');
-  }
-  setVapidDetails(subject, publicKey, privateKey);
-  return { sendNotification };
+async function getPushClient() {
+  const config = await getWebPushConfig();
+  if (!config.enabled) throw new Error('Web Push is not configured');
+  setVapidDetails(config.subject, config.publicKey, config.privateKey);
+  return { sendNotification, publicKey: config.publicKey };
 }
 
 function endpointHash(endpoint: string) {
@@ -59,7 +85,8 @@ export async function removePushSubscription(userId: string, endpoint: string) {
 export async function sendOrderStatusPush(userId: string, status: 'success' | 'failed', invoiceId: string) {
   const db = getDatabase();
   const rows = await db.select({ id: pushSubscriptions.id, subscriptionEncrypted: pushSubscriptions.subscriptionEncrypted }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
-  const client = getPushClient();
+  if (rows.length === 0) return;
+  const client = await getPushClient();
   await Promise.all(rows.map(async (row) => {
     const subscription = JSON.parse(decryptSecret(AAD, row.subscriptionEncrypted)) as PushSubscription;
     try {

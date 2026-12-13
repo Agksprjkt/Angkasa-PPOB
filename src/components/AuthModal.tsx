@@ -498,17 +498,6 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
             {providerStatusError ? (
               <p role="status" className="rounded-md border border-[var(--auth-warning-border)] bg-[var(--auth-warning)] px-3 py-2 text-xs text-[var(--auth-warning-text)]">{providerStatusError}</p>
             ) : null}
-            {turnstileSiteKey && (activeTab === 'login' || activeTab === 'register') && (
-              <div className="space-y-2">
-                <div
-                  id="auth-turnstile-widget"
-                  key={`${activeTab}-${turnstileSiteKey}`}
-                  className="min-h-[65px]"
-                />
-                {turnstileError && <p role="alert" className="text-xs text-[var(--auth-error-text)]">{turnstileError}</p>}
-              </div>
-            )}
-
             {activeTab === 'login' ? (
               <>
                 <form onSubmit={handleLoginSubmit} className="space-y-5">
@@ -549,6 +538,12 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                     <p role="alert" className="rounded-md border border-[var(--auth-error-border)] bg-[var(--auth-error)] px-3 py-2 text-sm text-[var(--auth-error-text)]">
                       {errorMessage}
                     </p>
+                  )}
+                  {turnstileSiteKey && (
+                    <div className="space-y-2">
+                      <div id="auth-turnstile-widget" key={`login-${turnstileSiteKey}`} className="min-h-[65px]" />
+                      {turnstileError && <p role="alert" className="text-xs text-[var(--auth-error-text)]">{turnstileError}</p>}
+                    </div>
                   )}
                   <Button
                     type="submit"
@@ -654,6 +649,12 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                         {errorMessage}
                       </p>
                     )}
+                    {turnstileSiteKey && (
+                      <div className="space-y-2">
+                        <div id="auth-turnstile-widget" key={`register-${turnstileSiteKey}`} className="min-h-[65px]" />
+                        {turnstileError && <p role="alert" className="text-xs text-[var(--auth-error-text)]">{turnstileError}</p>}
+                      </div>
+                    )}
                     <Button
                       type="submit"
                       disabled={isLoading}
@@ -748,6 +749,12 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                       <p role="alert" className="rounded-md border border-[var(--auth-error-border)] bg-[var(--auth-error)] px-3 py-2 text-sm text-[var(--auth-error-text)]">
                         {errorMessage}
                       </p>
+                    )}
+                    {turnstileSiteKey && (
+                      <div className="space-y-2">
+                        <div id="auth-turnstile-widget" key={`register-${turnstileSiteKey}`} className="min-h-[65px]" />
+                        {turnstileError && <p role="alert" className="text-xs text-[var(--auth-error-text)]">{turnstileError}</p>}
+                      </div>
                     )}
                     <Button
                       type="button"
