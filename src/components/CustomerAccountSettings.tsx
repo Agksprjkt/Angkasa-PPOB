@@ -431,7 +431,7 @@ export default function CustomerAccountSettings({
           <CardDescription>Verifikasi email atau nomor WhatsApp sebelum transaksi dan deposit.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <section className="rounded-xl border border-slate-200 p-4" aria-labelledby="push-settings-title">
+          <section id="notifikasi-transaksi" className="scroll-mt-24 rounded-xl border border-slate-200 p-4" aria-labelledby="push-settings-title">
             <h3 id="push-settings-title" className="text-sm font-semibold text-slate-900">Notifikasi status transaksi</h3>
             <p className="mt-1 text-sm text-slate-600">Dapatkan notifikasi saat transaksi berhasil atau gagal.</p>
             {!pushAvailable && <p className="mt-2 text-xs text-slate-500">Notifikasi belum tersedia di server.</p>}

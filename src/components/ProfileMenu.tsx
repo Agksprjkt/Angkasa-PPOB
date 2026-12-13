@@ -110,19 +110,32 @@ export default function ProfileMenu({
           </Link>
         )}
 
-        <div className="flex min-h-12 items-center gap-3 rounded-xl px-3">
-          <BellRing className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-          <span className="flex-1 text-sm font-medium text-slate-700">Notifikasi</span>
-          <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
-            Segera hadir
-          </span>
-          <Switch
-            checked={false}
-            onCheckedChange={() => undefined}
-            disabled
-            aria-label="Notifikasi promosi, segera hadir"
-          />
-        </div>
+        {currentUser && role !== 'admin' ? (
+          <Link
+            href={`${settingsPath}#notifikasi-transaksi`}
+            onClick={onNavigate}
+            className={linkClass}
+          >
+            <BellRing className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+            <span className="flex-1">Notifikasi transaksi</span>
+            <span className="text-xs font-medium text-blue-700">Atur</span>
+            <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <div className="flex min-h-12 items-center gap-3 rounded-xl px-3">
+            <BellRing className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+            <span className="flex-1 text-sm font-medium text-slate-700">Notifikasi</span>
+            <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
+              Segera hadir
+            </span>
+            <Switch
+              checked={false}
+              onCheckedChange={() => undefined}
+              disabled
+              aria-label="Notifikasi promosi, segera hadir"
+            />
+          </div>
+        )}
 
         {currentUser && role !== 'admin' && (
           <details className="group rounded-xl">
