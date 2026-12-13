@@ -18,6 +18,7 @@ window_minutes=${FAILURE_WINDOW_MINUTES:-5}
 # Alerts must read on the store clock, not UTC: a failure at 22:10 WIB used to
 # arrive as 15:10.
 report_tz=${REPORT_TZ:-${TZ:-Asia/Jakarta}}
+dashboard_url=${DASHBOARD_URL:-https://angkasapay.store/admin}
 
 script_dir=$(dirname "$0")
 . "$script_dir/telegram.sh"
@@ -126,7 +127,7 @@ $(printf '%s\n' "$new_rows" | while IFS='|' read -r kind id time product destina
 done)"
 
 message="$message
-<a href=\"https://srva.cloud/admin\">Buka dashboard admin</a>"
+<a href=\"${dashboard_url}\">Buka dashboard admin</a>"
 
 if telegram_send_message "$message" > /dev/null; then
   log "reported $failed_count failed and $review_count review"

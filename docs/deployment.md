@@ -432,8 +432,8 @@ crontab, or environment variable.
 
 Install the three scripts and schedule them. The VPS clock must be set to
 `Asia/Jakarta` (`sudo timedatectl set-timezone Asia/Jakarta`), otherwise a crontab
-hour does not mean WIB. The recap runs at `22:00` WIB and the nightly backup
-follows at `23:00` WIB:
+hour does not mean WIB. The recap runs at `23:00` WIB and the nightly backup
+follows at `00:00` WIB:
 
 ```sh
 sudo mkdir -p /opt/ppob/backups && sudo chown "$USER":"$USER" /opt/ppob/backups
@@ -443,8 +443,8 @@ install -m 750 scripts/vps-notify-failures.sh /opt/ppob/notify-failures.sh
 install -m 750 scripts/vps-daily-report.sh    /opt/ppob/daily-report.sh
 ( crontab -l 2>/dev/null
   echo '*/5 * * * * /opt/ppob/notify-failures.sh >> /opt/ppob/backups/notify.log 2>&1'
-  echo '0 22 * * * /opt/ppob/daily-report.sh >> /opt/ppob/backups/report.log 2>&1'
-  echo '0 23 * * * /opt/ppob/backup.sh >> /opt/ppob/backups/backup.log 2>&1'
+  echo '0 23 * * * /opt/ppob/daily-report.sh >> /opt/ppob/backups/report.log 2>&1'
+  echo '0 0 * * * /opt/ppob/backup.sh >> /opt/ppob/backups/backup.log 2>&1'
 ) | crontab -
 ```
 

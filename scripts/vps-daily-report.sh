@@ -1,17 +1,18 @@
 #!/bin/sh
-# Daily recap to Telegram at 22:00 WIB.
+# Daily recap to Telegram at 23:00 WIB.
 #
 # Sent an hour before the nightly backup so a failed report still leaves time to
 # notice before the next cycle.
 #
 # Install:
 #   install -m 750 scripts/vps-daily-report.sh /opt/ppob/daily-report.sh
-#   crontab -e  ->  0 22 * * * /opt/ppob/daily-report.sh >/dev/null 2>&1
+#   crontab -e  ->  0 23 * * * /opt/ppob/daily-report.sh >/dev/null 2>&1
 set -eu
 
 deploy_dir=${DEPLOY_DIR:-/opt/ppob}
 backup_dir=${BACKUP_DIR:-$deploy_dir/backups}
 log_file=${REPORT_LOG:-$backup_dir/report.log}
+dashboard_url=${DASHBOARD_URL:-https://angkasapay.store/admin}
 
 script_dir=$(dirname "$0")
 . "$script_dir/telegram.sh"
@@ -140,7 +141,7 @@ message="$message
 <b>Sistem</b>
 Backup  $(telegram_escape "$backup_line")
 Disk    ${disk}%
-<a href=\"https://srva.cloud/admin\">Buka dashboard</a>"
+<a href=\"${dashboard_url}\">Buka dashboard</a>"
 
 if telegram_send_message "$message" > /dev/null; then
   log "daily report sent"
