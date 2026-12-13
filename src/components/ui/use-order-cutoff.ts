@@ -7,14 +7,17 @@ import {
   isOrderCutoffActive,
   nextOrderCutoffEndAt,
   parseOperationalHours,
+  timezoneLabel,
   type OperationalHoursConfig,
 } from '@/lib/operational-hours';
 
 export type OrderCutoffState = {
   /** True while the nightly cutoff blocks new orders. */
   active: boolean;
-  /** `HH:MM` WIB when ordering resumes. */
+  /** `HH:MM` in the configured zone when ordering resumes. */
   resumeAt: string;
+  /** Display abbreviation for the configured time zone. */
+  timezoneLabel: string;
   /** The configured window, so callers can explain it without refetching. */
   config: OperationalHoursConfig;
 };
@@ -58,7 +61,8 @@ export function useOrderCutoff(enabled = true): OrderCutoffState {
 
   return {
     active: isOrderCutoffActive(now, config),
-    resumeAt: formatWibTime(nextOrderCutoffEndAt(now, config)),
+    resumeAt: formatWibTime(nextOrderCutoffEndAt(now, config), config.timezone),
+    timezoneLabel: timezoneLabel(config.timezone),
     config,
   };
 }

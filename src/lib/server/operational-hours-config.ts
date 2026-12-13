@@ -6,6 +6,7 @@ import {
   formatWibTime,
   isOrderCutoffActive,
   nextOrderCutoffEndAt,
+  timezoneLabel,
   type OperationalHoursConfig,
 } from '@/lib/operational-hours';
 
@@ -35,6 +36,6 @@ export function orderCutoffRejection(now = new Date()) {
   if (!isOrderCutoffActive(now, config)) return null;
   return {
     error: 'ORDER_CUTOFF' as const,
-    message: `Pesanan tutup sampai pukul ${formatWibTime(nextOrderCutoffEndAt(now, config))} WIB. Silakan coba lagi setelah jam tersebut.`,
+    message: `Pesanan tutup sampai pukul ${formatWibTime(nextOrderCutoffEndAt(now, config), config.timezone)} ${timezoneLabel(config.timezone)}. Silakan coba lagi setelah jam tersebut.`,
   };
 }

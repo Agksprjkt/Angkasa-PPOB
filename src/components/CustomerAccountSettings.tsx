@@ -52,6 +52,9 @@ export default function CustomerAccountSettings({
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
   const [isChangingEmail, setIsChangingEmail] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState('');
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [googleLinked, setGoogleLinked] = useState(false);
   const [emailDeliveryEnabled, setEmailDeliveryEnabled] = useState(false);
@@ -73,6 +76,61 @@ export default function CustomerAccountSettings({
   const [pinError, setPinError] = useState('');
   const [isSavingPin, setIsSavingPin] = useState(false);
   const [pinStatusError, setPinStatusError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/user/push-subscription', { cache: 'no-store' })
+      .then(async (response) => response.ok ? response.json() as Promise<{ enabled: boolean; subscribed: boolean }> : null)
+      .then((data) => {
+        if (data) setPushEnabled(data.enabled && data.subscribed);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  async function togglePushNotifications() {
+    setPushBusy(true);
+    setPushError('');
+    try {
+      if (!('PushManager' in window) || !('serviceWorker' in navigator) || !('Notification' in window)) {
+        throw new Error('Browser ini tidak mendukung notifikasi push.');
+      }
+      const settingsResponse = await fetch('/api/user/push-subscription', { cache: 'no-store' });
+      const settings = await settingsResponse.json() as { enabled: boolean; publicKey: string };
+      if (!settingsResponse.ok || !settings.enabled) throw new Error('Notifikasi belum tersedia.');
+      if (pushEnabled) {
+        const registration = await navigator.serviceWorker.getRegistration('/');
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          const response = await fetch('/api/user/push-subscription', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: subscription.endpoint }) });
+          if (!response.ok) throw new Error('Gagal mematikan notifikasi.');
+          await subscription.unsubscribe();
+        }
+        setPushEnabled(false);
+      } else {
+        const registration = await navigator.serviceWorker.register('/sw.js');
+        if (!('PushManager' in window) || !('serviceWorker' in navigator)) throw new Error('Browser tidak mendukung notifikasi push.');
+        if (!window.isSecureContext) throw new Error('Notifikasi push memerlukan koneksi HTTPS.');
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error(permission === 'denied'
+          ? 'Izin notifikasi diblokir di browser. Ubah izin situs di pengaturan browser.'
+          : 'Izin notifikasi tidak diberikan.');
+        const applicationServerKey = Uint8Array.from(
+          atob(settings.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - settings.publicKey.length % 4) % 4)),
+          (char) => char.charCodeAt(0),
+        );
+        const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+        const response = await fetch('/api/user/push-subscription', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: subscription.toJSON() }) });
+        if (!response.ok) {
+          await subscription.unsubscribe();
+          throw new Error('Gagal mengaktifkan notifikasi.');
+        }
+        setPushEnabled(true);
+      }
+    } catch (error) {
+      setPushError(error instanceof Error ? error.message : 'Gagal mengubah pengaturan notifikasi.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -356,6 +414,14 @@ export default function CustomerAccountSettings({
           <CardDescription>Verifikasi email atau nomor WhatsApp sebelum transaksi dan deposit.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          <section className="rounded-xl border border-slate-200 p-4" aria-labelledby="push-settings-title">
+            <h3 id="push-settings-title" className="text-sm font-semibold text-slate-900">Notifikasi status transaksi</h3>
+            <p className="mt-1 text-sm text-slate-600">Dapatkan notifikasi saat transaksi berhasil atau gagal.</p>
+            {pushError && <p role="alert" className="mt-2 text-sm text-red-700">{pushError}</p>}
+            <button type="button" onClick={togglePushNotifications} disabled={pushBusy} className="mt-3 min-h-10 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+              {pushBusy ? 'Menyimpan…' : pushEnabled ? 'Matikan notifikasi' : 'Aktifkan notifikasi'}
+            </button>
+          </section>
           <form onSubmit={saveName} className="space-y-3">
             <label htmlFor="account-display-name" className="block text-sm font-medium text-slate-700">
               Nama tampilan

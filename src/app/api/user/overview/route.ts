@@ -4,6 +4,7 @@ import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { transactions } from '@/lib/server/db/schema';
 import { getJakartaDayStart } from '@/lib/jakarta-day';
+import { getOperationalHours } from '@/lib/server/operational-hours-config';
 
 export const runtime = 'nodejs';
 
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const now = new Date();
-    const dayStart = getJakartaDayStart(now);
+    const dayStart = getJakartaDayStart(now, getOperationalHours().timezone);
     const [overview] = await getDatabase()
       .select({
         totalTransactions: count(),

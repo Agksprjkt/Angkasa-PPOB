@@ -13,6 +13,7 @@ import {
   sendWhatsAppTransactionFailed,
   sendWhatsAppTransactionSuccess,
 } from '@/lib/server/whatsapp';
+import { sendOrderStatusPush } from '@/lib/server/web-push';
 import {
   mapTokoVoucherStatus,
   type TokoVoucherTransaction,
@@ -76,6 +77,8 @@ async function applyProviderTransactionStatus(
   // Held in an object: an assignment inside the transaction callback is not
   // visible to control-flow analysis of a plain local.
   const notification: {
+    userId?: string;
+    invoiceId?: string;
     phone?: string;
     referenceId: string;
     productName: string;
@@ -117,6 +120,10 @@ async function applyProviderTransactionStatus(
         invoiceId: transactions.invoiceId,
       });
     if (!updated) return false;
+    if (updated.userId) {
+      notification.userId = updated.userId;
+      notification.invoiceId = updated.invoiceId ?? undefined;
+    }
     settledProductId = updated.productId;
     // Only a guest QRIS order needs the message: a registered buyer already sees
     // the outcome in the dashboard, and a balance order is visible there too.
@@ -205,6 +212,12 @@ async function applyProviderTransactionStatus(
         ? { ok: true }
         : { ok: false, rc: response.code, message: response.message },
     ).catch(() => undefined);
+
+    if (notification.userId && notification.invoiceId) {
+      await sendOrderStatusPush(notification.userId, status, notification.invoiceId).catch((error) => {
+        console.error('[ORDER_PUSH_FAILED]', transactionId, error instanceof Error ? error.message : 'Unknown push error');
+      });
+    }
 
     // Best effort: a WhatsApp outage must never undo a settled order.
     if (notification.phone) {

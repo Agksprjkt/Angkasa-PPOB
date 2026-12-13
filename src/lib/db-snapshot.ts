@@ -84,8 +84,18 @@ export function createDump(
   return { version: BACKUP_VERSION, mode, createdAt: now.toISOString(), tables };
 }
 
-export function backupFileName(now: Date = new Date()) {
-  return `ppob-backup-${now.toISOString().replace(/[:.]/g, '-')}.json`;
+export function backupFileName(now: Date = new Date(), timezone = 'Asia/Jakarta') {
+  const timestamp = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(now).replace(' ', 'T').replace(/:/g, '-');
+  return `ppob-backup-${timestamp}.json`;
 }
 
 function fail(code: string): never {

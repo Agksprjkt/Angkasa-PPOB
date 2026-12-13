@@ -13,6 +13,7 @@ const schema = activeSchema as unknown as typeof sqliteSchema;
 
 export const {
   users,
+  pushSubscriptions,
   transactionPins,
   sessions,
   accounts,

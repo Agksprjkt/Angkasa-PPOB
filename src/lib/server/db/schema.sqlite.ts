@@ -49,6 +49,22 @@ export const users = sqliteTable(
   },
 );
 
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    endpointHash: text('endpointHash').notNull(),
+    subscriptionEncrypted: text('subscriptionEncrypted').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index('push_subscriptions_user_idx').on(table.userId),
+    uniqueIndex('push_subscriptions_endpoint_hash_unique').on(table.endpointHash),
+  ],
+);
+
 export const transactionPins = sqliteTable(
   'transaction_pins',
   {

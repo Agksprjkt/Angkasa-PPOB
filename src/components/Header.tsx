@@ -15,6 +15,7 @@ import {
   LogIn,
   Menu,
   Search,
+  Tag,
   UserRound,
   Wallet,
   X,
@@ -30,10 +31,11 @@ interface HeaderProps {
   onOpenHistory?: () => void;
   onOpenHome?: () => void;
   onOpenOrders?: () => void;
+  onOpenPromo?: () => void;
   onOpenLegal?: () => void;
   onOpenDeposit?: () => void;
   showDesktopNavigation?: boolean;
-  activeTab?: 'home' | 'orders' | 'help';
+  activeTab?: 'home' | 'promo' | 'orders' | 'help';
   dark?: boolean;
   mobileBack?: boolean;
   onBack?: () => void;
@@ -51,6 +53,7 @@ export default function Header({
   onOpenHistory,
   onOpenHome,
   onOpenOrders,
+  onOpenPromo,
   onOpenLegal,
   onOpenDeposit,
   showDesktopNavigation = true,
@@ -560,6 +563,15 @@ export default function Header({
             >
               <Home className="h-4 w-4" aria-hidden="true" />
               Top up
+            </button>
+            <button
+              type="button"
+              aria-current={activeTab === 'promo' ? 'page' : undefined}
+              onClick={() => (onOpenPromo ?? (() => router.push('/promo')))()}
+              className={desktopNavButtonClass(activeTab === 'promo')}
+            >
+              <Tag className="h-4 w-4" aria-hidden="true" />
+              Promo
             </button>
             <button
               type="button"

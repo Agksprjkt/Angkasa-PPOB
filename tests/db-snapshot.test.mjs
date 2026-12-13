@@ -77,7 +77,8 @@ test('parseDump refuses malformed json', () => {
   assert.throws(() => parseDump('not json', tables, 'postgres'), /INVALID_BACKUP_FILE/);
 });
 
-test('backupFileName is filesystem safe', () => {
-  const name = backupFileName(new Date('2026-11-27T15:00:00.000Z'));
-  assert.equal(name, 'ppob-backup-2026-11-27T15-00-00-000Z.json');
+test('backupFileName uses the configured time zone and stays filesystem safe', () => {
+  const now = new Date('2026-11-27T15:00:00.000Z');
+  assert.equal(backupFileName(now), 'ppob-backup-2026-11-27T22-00-00.json');
+  assert.equal(backupFileName(now, 'Asia/Makassar'), 'ppob-backup-2026-11-27T23-00-00.json');
 });

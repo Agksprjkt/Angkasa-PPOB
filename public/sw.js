@@ -1,4 +1,4 @@
-const CACHE_NAME = 'payku-static-v2';
+const CACHE_NAME = 'payku-static-v3';
 const PRECACHE_ASSETS = [
   '/manifest.json',
   '/icons/icon.svg',
@@ -35,6 +35,31 @@ self.addEventListener('activate', (event) => {
     ),
   );
   self.clients.claim();
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch {}
+  const status = payload.status === 'success' ? 'Berhasil' : 'Gagal';
+  const url = typeof payload.url === 'string' && /^\/invoice\/[A-Za-z0-9%_-]+$/.test(payload.url)
+    ? payload.url
+    : '/dashboard/transactions';
+  event.waitUntil(self.registration.showNotification(`Transaksi ${status}`, {
+    body: `Status transaksi Anda: ${status.toLowerCase()}. Buka aplikasi untuk detail.`,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon.svg',
+    data: { url },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data?.url || '/dashboard/transactions';
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    const client = clients.find((item) => new URL(item.url).origin === self.location.origin);
+    if (client) return client.navigate(target).then(() => client.focus());
+    return self.clients.openWindow(target);
+  }));
 });
 
 self.addEventListener('fetch', (event) => {

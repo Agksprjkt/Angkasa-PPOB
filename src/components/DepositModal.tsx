@@ -563,7 +563,7 @@ export default function DepositModal({ open, onOpenChange }: {
               <div className="font-bold">Peringatan Jam Tengah Malam</div>
               <p className="mt-0.5 text-amber-700">
                 Bank dan penyedia pembayaran sering lambat pada jam ini. Deposit Anda berpotensi
-                telat masuk; transaksi baru dibuka pukul {cutoff.resumeAt} WIB.
+                telat masuk; transaksi baru dibuka pukul {cutoff.resumeAt} {cutoff.timezoneLabel}.
               </p>
             </div>
           </div>

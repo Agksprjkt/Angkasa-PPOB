@@ -75,6 +75,22 @@ export const users = pgTable(
   },
 );
 
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('userId').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    endpointHash: text('endpointHash').notNull(),
+    subscriptionEncrypted: text('subscriptionEncrypted').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex('push_subscriptions_endpoint_hash_unique').on(table.endpointHash),
+    index('push_subscriptions_user_idx').on(table.userId),
+  ],
+);
+
 export const transactionPins = pgTable(
   'transaction_pins',
   {

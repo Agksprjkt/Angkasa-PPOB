@@ -15,6 +15,9 @@ backup_dir=${BACKUP_DIR:-$deploy_dir/backups}
 state_file=${FAILURE_STATE:-$backup_dir/.failure-state}
 log_file=${NOTIFY_LOG:-$backup_dir/notify.log}
 window_minutes=${FAILURE_WINDOW_MINUTES:-5}
+# Alerts must read on the store clock, not UTC: a failure at 22:10 WIB used to
+# arrive as 15:10.
+report_tz=${REPORT_TZ:-${TZ:-Asia/Jakarta}}
 
 script_dir=$(dirname "$0")
 . "$script_dir/telegram.sh"
@@ -41,14 +44,14 @@ query() {
 }
 
 rows=$(query "
-  select 'failed', t.id, to_char(t.\"createdAt\" at time zone 'UTC', 'HH24:MI'),
+  select 'failed', t.id, to_char(t.\"createdAt\" at time zone '${report_tz}', 'HH24:MI'),
          t.\"productName\", t.destination, t.amount::text,
          coalesce(t.\"vendorResponse\"->>'rc', ''), coalesce(t.\"vendorResponse\"->>'message', '')
   from transactions t
   where t.status = 'failed'
     and t.\"createdAt\" > now() - interval '${window_minutes} minutes'
   union all
-  select 'review', t.id, to_char(coalesce(t.\"manualReviewAt\", t.\"updatedAt\") at time zone 'UTC', 'HH24:MI'),
+  select 'review', t.id, to_char(coalesce(t.\"manualReviewAt\", t.\"updatedAt\") at time zone '${report_tz}', 'HH24:MI'),
          t.\"productName\", t.destination, t.amount::text,
          coalesce(t.\"vendorResponse\"->>'rc', ''), coalesce(t.\"vendorResponse\"->>'message', '')
   from transactions t

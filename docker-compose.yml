@@ -7,6 +7,9 @@ services:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: 3000
+      # Containers default to UTC: dates rendered server-side (receipts,
+      # invoices) would then read seven hours behind the store's clock.
+      TZ: ${TZ:-Asia/Jakarta}
       DATABASE_PROVIDER: postgres
       DATABASE_URL_FILE: /run/secrets/database_url
       DATABASE_MODE_FILE: /app/.data/database-mode.json
@@ -88,6 +91,7 @@ services:
       PAYMENT_RECONCILER_URL: http://app:3000/api/internal/reconcile-payments
       DIGIFLAZZ_SYNC_URL: http://app:3000/api/internal/digiflazz-product-sync
       TOKOVOUCHER_SYNC_URL: http://app:3000/api/internal/tokovoucher-product-sync
+      TZ: ${TZ:-Asia/Jakarta}
     working_dir: /app
     command: ["node", "scripts/payment-reconciler.mjs"]
     networks:

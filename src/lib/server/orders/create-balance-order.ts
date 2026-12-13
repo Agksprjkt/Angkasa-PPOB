@@ -22,6 +22,7 @@ import { createTokoVoucherTransaction } from '@/lib/tokovoucher';
 import { mapTokoVoucherStatus } from '@/lib/tokovoucher-protocol';
 import { validateOrderDestination, normalizeOrderDestination } from '@/lib/order-input-validation';
 import { recordProductOutcome } from '@/lib/server/product-health';
+import { sendOrderStatusPush } from '@/lib/server/web-push';
 import {
   buildDigiflazzCustomerNo,
   mapDigiflazzStatus,
@@ -778,6 +779,11 @@ export async function createBalanceOrder(
     const balance = await getDatabaseBalance(input.user.id);
     // A definitive failure is the health signal; pending stays neutral because
     // the provider has not decided yet.
+    if (appliedProviderStatus && createdTransaction.userId && createdTransaction.invoiceId && (status === 'success' || status === 'failed')) {
+      await sendOrderStatusPush(createdTransaction.userId, status, createdTransaction.invoiceId).catch((error) => {
+        console.error('[ORDER_PUSH_FAILED]', createdTransaction!.id, error instanceof Error ? error.message : 'Unknown push error');
+      });
+    }
     if (appliedProviderStatus && status === 'success') {
       await recordProductOutcome(product.id, { ok: true }).catch(() => undefined);
     } else if (appliedProviderStatus && status === 'failed') {

@@ -107,7 +107,7 @@ export default function ProviderCheckoutPage() {
   const params = useParams<{ category: string; provider: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { products, role } = usePPOB();
+  const { products, role, catalogPending } = usePPOB();
   const category = categories.has(params.category as ProductCategory)
     ? params.category as ProductCategory
     : null;
@@ -125,6 +125,7 @@ export default function ProviderCheckoutPage() {
     [category, products, providerName],
   );
   const provider = providerProducts[0];
+  const providerLoading = catalogPending && !provider;
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [destination, setDestination] = useState('');
   const [customerName, setCustomerName] = useState<string | undefined>();
@@ -203,18 +204,20 @@ export default function ProviderCheckoutPage() {
       />
 
       <div className="relative flex flex-1 flex-col">
-        <div className="relative aspect-[800/300] max-h-52 w-full overflow-hidden bg-slate-100 sm:max-h-56">
-          {provider?.providerCoverUrl ? (
+        <div className="relative h-64 w-full overflow-hidden bg-slate-100 sm:h-72 lg:h-80">
+          {providerLoading ? (
+            <div aria-hidden="true" className="h-full w-full animate-pulse bg-slate-200" />
+          ) : provider?.providerCoverUrl ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={provider.providerCoverUrl}
                 alt={`Sampul ${providerName}`}
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover object-center"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white via-white/70 to-transparent sm:h-32"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white via-white/70 to-transparent dark:from-zinc-950 dark:via-zinc-950/70"
               />
             </>
           ) : (
@@ -228,7 +231,14 @@ export default function ProviderCheckoutPage() {
           )}
         </div>
 
-        <main className="relative mx-auto -mt-16 w-full max-w-6xl flex-1 px-4 pb-6 sm:-mt-24 sm:px-6 sm:pb-8">
+        <main className="relative mx-auto -mt-24 w-full max-w-6xl flex-1 px-4 pb-6 sm:-mt-32 sm:px-6 sm:pb-8">
+          {providerLoading ? (
+            <section aria-label="Memuat provider" className="mb-8 min-h-40 animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-lg">
+              <div className="h-6 w-40 rounded bg-slate-200" />
+              <div className="mt-3 h-4 w-24 rounded bg-slate-200" />
+              <div className="mt-5 h-9 w-full rounded-lg bg-slate-100" />
+            </section>
+          ) : (
           <section className="relative mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 pb-12 shadow-lg sm:p-5 sm:pb-16">
             <div className="flex items-start gap-3 sm:gap-4">
               <span className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-4 border-white bg-white shadow-md sm:h-28 sm:w-28">
@@ -315,7 +325,15 @@ export default function ProviderCheckoutPage() {
               <p className="mt-3 text-sm leading-relaxed text-slate-600">{provider.providerDescription}</p>
             )}
           </section>
+          )}
 
+          {providerLoading ? (
+            <section aria-hidden="true" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm animate-pulse">
+              <div className="h-5 w-36 rounded bg-slate-200" />
+              <div className="h-20 rounded-lg bg-slate-100" />
+              <div className="h-20 rounded-lg bg-slate-100" />
+            </section>
+          ) : (
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0">
             {providerProducts.length === 0 ? (
@@ -383,6 +401,7 @@ export default function ProviderCheckoutPage() {
             </p>
           </aside>
         </div>
+          )}
         </main>
       </div>
 

@@ -430,8 +430,10 @@ The cron still needs `PAYMENT_RECONCILER_SECRET` from the protected `/opt/ppob/.
 to authenticate to the app. Do not put the Telegram token in a VPS secret file,
 crontab, or environment variable.
 
-Install the three scripts and schedule them. `17:00` UTC is `00:00` WIB; the
-recap runs at `23:00` WIB so it arrives before the backup:
+Install the three scripts and schedule them. The VPS clock must be set to
+`Asia/Jakarta` (`sudo timedatectl set-timezone Asia/Jakarta`), otherwise a crontab
+hour does not mean WIB. The recap runs at `22:00` WIB and the nightly backup
+follows at `23:00` WIB:
 
 ```sh
 sudo mkdir -p /opt/ppob/backups && sudo chown "$USER":"$USER" /opt/ppob/backups
@@ -441,8 +443,8 @@ install -m 750 scripts/vps-notify-failures.sh /opt/ppob/notify-failures.sh
 install -m 750 scripts/vps-daily-report.sh    /opt/ppob/daily-report.sh
 ( crontab -l 2>/dev/null
   echo '*/5 * * * * /opt/ppob/notify-failures.sh >> /opt/ppob/backups/notify.log 2>&1'
-  echo '0 16 * * * /opt/ppob/daily-report.sh >> /opt/ppob/backups/report.log 2>&1'
-  echo '0 17 * * * /opt/ppob/backup.sh >> /opt/ppob/backups/backup.log 2>&1'
+  echo '0 22 * * * /opt/ppob/daily-report.sh >> /opt/ppob/backups/report.log 2>&1'
+  echo '0 23 * * * /opt/ppob/backup.sh >> /opt/ppob/backups/backup.log 2>&1'
 ) | crontab -
 ```
 
@@ -455,11 +457,15 @@ available and verify it before relying on remote-only retention.
 
 The three jobs are:
 
-| Script | When (UTC) | Sends |
+| Script | When (host clock) | Sends |
 | --- | --- | --- |
 | `notify-failures.sh` | every 5 min | failed and manual-review transactions, silent when none are new |
-| `daily-report.sh` | `0 16` | 24-hour recap: counts, amounts, margin, deposits, attention items, disk, backup age |
-| `backup.sh` | `0 17` | the archive as a Telegram document |
+| `daily-report.sh` | `0 22` | 24-hour recap: counts, amounts, margin, deposits, attention items, disk, backup age |
+| `backup.sh` | `0 23` | the archive as a Telegram document |
+
+Times inside the alert and recap messages are rendered in the container time
+zone (`TZ`, default `Asia/Jakarta`), so a failure at `22:10` WIB reads as `22:10`
+rather than `15:10`.
 
 `notify-failures.sh` keeps reported transaction ids in `backups/.failure-state`, so
 a transaction is announced once. Destinations are masked to the last four

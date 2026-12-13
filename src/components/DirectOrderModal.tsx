@@ -25,6 +25,7 @@ interface DirectOrderModalProps {
   product: Product | null;
   destination: string;
   customerName?: string;
+  destinationEditable?: boolean;
   serverZoneId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -82,6 +83,7 @@ export default function DirectOrderModal({
   product,
   destination,
   customerName,
+  destinationEditable = false,
   serverZoneId,
   open,
   onOpenChange,
@@ -90,6 +92,8 @@ export default function DirectOrderModal({
   const router = useRouter();
   const { currentUser, role, balance, buyProductWithBalance, addToast } = usePPOB();
   const [isProcessing, setIsProcessing] = useState(false);
+  const [editableDestination, setEditableDestination] = useState(destination);
+  const orderDestination = destinationEditable ? editableDestination : destination;
   const cutoff = useOrderCutoff(open && Boolean(product));
   const [listener, setListener] = useState<ListenerPaymentOptions | null>(null);
   const [listenerAccountId, setListenerAccountId] = useState('');
@@ -124,7 +128,7 @@ export default function DirectOrderModal({
   // target is part of the key: the same product sent to a different number is a
   // different order, and reusing the spent key would answer IDEMPOTENCY_KEY_REUSED.
   const idempotencyStorageKey = product
-    ? `payku:idem:${product.id}:${destination}:${serverZoneId ?? ''}`
+    ? `payku:idem:${product.id}:${orderDestination}:${serverZoneId ?? ''}`
     : null;
   const readStoredIdempotencyKey = useCallback(() => {
     if (!idempotencyStorageKey) return null;
@@ -166,10 +170,10 @@ export default function DirectOrderModal({
   const activePaymentMethod = paymentMethod ??
     (canPayWithBalance ? 'balance' : qrisEnabled ? 'qris' : listenerAccount ? 'account' : null);
   const fullDestination = serverZoneId
-    ? `${destination} (${serverZoneId})`
-    : destination;
+    ? `${orderDestination} (${serverZoneId})`
+    : orderDestination;
   const destinationError = product
-    ? validateOrderDestination(product.category, product.operator, destination, serverZoneId)
+    ? validateOrderDestination(product.category, product.operator, orderDestination, serverZoneId)
     : 'INVALID_ORDER_DESTINATION';
   const guestContactValid = currentUser || (
     contactName.trim().length >= 2 &&
@@ -299,7 +303,7 @@ export default function DirectOrderModal({
     try {
       const result = await buyProductWithBalance(
         product.id,
-        destination,
+        orderDestination,
         customerName,
         serverZoneId,
         requiresTransactionPin ? pinToUse : undefined,
@@ -401,7 +405,7 @@ export default function DirectOrderModal({
           productId: product.id,
           paymentMethod: activePaymentMethod,
           ...(activePaymentMethod === 'account' && listenerAccount ? { accountId: listenerAccount.id } : {}),
-          destination,
+          destination: orderDestination,
           customerName,
           serverZoneId,
           ...(appliedVoucher ? { voucherCode: appliedVoucher.code } : {}),
@@ -535,6 +539,20 @@ export default function DirectOrderModal({
                 <CreditCard className="h-4 w-4 text-sky-600" />
                 Ringkasan pesanan
               </h3>
+              {destinationEditable && (
+                <label className="mb-3 block space-y-1.5 text-xs font-medium text-slate-700">
+                  Nomor tujuan
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={editableDestination}
+                    onChange={(event) => setEditableDestination(event.target.value)}
+                    placeholder="Masukkan nomor tujuan"
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                  />
+                </label>
+              )}
               <dl className="space-y-2.5 text-xs sm:text-sm">
                 <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Layanan</dt>
@@ -653,7 +671,7 @@ export default function DirectOrderModal({
                 <div className="text-xs">
                   <div className="font-bold">CUT OFF — Pesanan Ditutup</div>
                   <p className="mt-0.5 text-amber-700">
-                    Penyedia produk tutup pada jam ini. Pesanan dibuka kembali pukul {cutoff.resumeAt} WIB.
+                    Penyedia produk tutup pada jam ini. Pesanan dibuka kembali pukul {cutoff.resumeAt} {cutoff.timezoneLabel}.
                   </p>
                 </div>
               </div>
@@ -836,7 +854,7 @@ export default function DirectOrderModal({
               disabled={isProcessing || !canSubmit || cutoff.active}
             >
               {cutoff.active
-                ? `Tutup — buka ${cutoff.resumeAt} WIB`
+                ? `Tutup — buka ${cutoff.resumeAt} ${cutoff.timezoneLabel}`
                 : isProcessing
                 ? 'Memproses...'
                 : activePaymentMethod === 'balance' &&

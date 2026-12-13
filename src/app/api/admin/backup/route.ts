@@ -5,6 +5,7 @@ import { getDatabase } from '@/lib/server/db/client';
 import { databaseMode } from '@/lib/server/db/database-mode';
 import { snapshotTables, tableByName } from '@/lib/server/db/snapshot-schema';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
+import { getOperationalHours } from '@/lib/server/operational-hours-config';
 import {
   backupFileName,
   createDump,
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse(new Uint8Array(body), {
       headers: {
         'Content-Type': 'application/gzip',
-        'Content-Disposition': `attachment; filename="${backupFileName()}.gz"`,
+        'Content-Disposition': `attachment; filename="${backupFileName(new Date(), getOperationalHours().timezone)}.gz"`,
         'Cache-Control': 'no-store',
       },
     });

@@ -1,12 +1,12 @@
 #!/bin/sh
-# Daily recap to Telegram at 23:00 WIB (16:00 UTC).
+# Daily recap to Telegram at 22:00 WIB.
 #
 # Sent an hour before the nightly backup so a failed report still leaves time to
 # notice before the next cycle.
 #
 # Install:
 #   install -m 750 scripts/vps-daily-report.sh /opt/ppob/daily-report.sh
-#   crontab -e  ->  0 16 * * * /opt/ppob/daily-report.sh >/dev/null 2>&1
+#   crontab -e  ->  0 22 * * * /opt/ppob/daily-report.sh >/dev/null 2>&1
 set -eu
 
 deploy_dir=${DEPLOY_DIR:-/opt/ppob}

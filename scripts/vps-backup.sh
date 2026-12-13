@@ -9,7 +9,7 @@
 # Install:
 #   install -m 750 scripts/vps-backup.sh /opt/ppob/backup.sh
 #   install -m 750 scripts/telegram.sh   /opt/ppob/telegram.sh
-#   crontab -e  ->  0 17 * * * /opt/ppob/backup.sh >> /opt/ppob/backups/backup.log 2>&1
+#   crontab -e  ->  0 23 * * * /opt/ppob/backup.sh >> /opt/ppob/backups/backup.log 2>&1
 set -eu
 
 deploy_dir=${DEPLOY_DIR:-/opt/ppob}

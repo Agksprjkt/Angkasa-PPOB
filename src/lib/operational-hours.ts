@@ -2,9 +2,6 @@
 // the server, the browser bundle, the tests, and `node
 // --experimental-strip-types` can all load it.
 
-// Jakarta is a fixed UTC+7 offset with no daylight saving, so the offset is a
-// constant instead of a time-zone database lookup.
-const wibOffsetSeconds = 7 * 60 * 60;
 const secondsPerDay = 24 * 60 * 60;
 
 export type HourWindow = {
@@ -18,6 +15,8 @@ export type HourWindow = {
 export type OperationalHoursConfig = {
   syncWindow: HourWindow;
   orderCutoff: HourWindow;
+  /** IANA time zone the windows are expressed in. */
+  timezone: string;
 };
 
 export const defaultOperationalHours: OperationalHoursConfig = {
@@ -27,28 +26,49 @@ export const defaultOperationalHours: OperationalHoursConfig = {
   syncWindow: { enabled: true, startHour: 5, endHour: 22 },
   // Buyers are told the service is cut off; orders resume when the window ends.
   orderCutoff: { enabled: true, startHour: 23, endHour: 2 },
+  timezone: 'Asia/Jakarta',
 };
 
-function secondsOfDayWib(now: Date) {
-  const seconds = now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
-  const shifted = seconds + wibOffsetSeconds;
-  return ((shifted % secondsPerDay) + secondsPerDay) % secondsPerDay;
+// Time zones offered in the dashboard, with their Indonesian clock labels.
+export const timezoneOptions = [
+  { value: 'Asia/Jakarta', label: 'WIB (Jakarta)' },
+  { value: 'Asia/Makassar', label: 'WITA (Makassar)' },
+  { value: 'Asia/Jayapura', label: 'WIT (Jayapura)' },
+] as const;
+
+export function timezoneLabel(timezone: string) {
+  return timezoneOptions.find((option) => option.value === timezone)?.label.split(' ')[0] ?? 'WIB';
+}
+
+function secondsOfDay(now: Date, timezone: string) {
+  // Intl does the offset (and any DST) math for us; the fixed UTC+7 constant
+  // would be wrong for WITA/WIT or any DST zone.
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const read = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+  return read('hour') * 3600 + read('minute') * 60 + read('second');
 }
 
 // A window whose start is after its end wraps past midnight.
-function inWindow(now: Date, window: HourWindow) {
+function inWindow(now: Date, window: HourWindow, timezone: string) {
   const start = window.startHour * 3600;
   const end = window.endHour * 3600;
   if (start === end) return false;
-  const secondOfDay = secondsOfDayWib(now);
+  const secondOfDay = secondsOfDay(now, timezone);
   if (start < end) return secondOfDay >= start && secondOfDay < end;
   return secondOfDay >= start || secondOfDay < end;
 }
 
-// The next time the clock reads `hour`:00 WIB, strictly after `now`.
-function nextBoundaryAt(now: Date, hour: number) {
+// The next time the clock reads `hour`:00 in the configured zone, strictly
+// after `now`.
+function nextBoundaryAt(now: Date, hour: number, timezone: string) {
   const target = hour * 3600;
-  let seconds = target - secondsOfDayWib(now);
+  let seconds = target - secondsOfDay(now, timezone);
   if (seconds <= 0) seconds += secondsPerDay;
   // Whole seconds only, so the result lands exactly on the minute.
   return new Date(now.getTime() + seconds * 1000 - now.getUTCMilliseconds());
@@ -61,7 +81,7 @@ function nextBoundaryAt(now: Date, hour: number) {
 export function isSyncAllowed(now: Date, config: OperationalHoursConfig) {
   const window = config.syncWindow;
   if (!window.enabled) return true;
-  return inWindow(now, window);
+  return inWindow(now, window, config.timezone);
 }
 
 /**
@@ -70,12 +90,12 @@ export function isSyncAllowed(now: Date, config: OperationalHoursConfig) {
 export function isOrderCutoffActive(now: Date, config: OperationalHoursConfig) {
   const window = config.orderCutoff;
   if (!window.enabled) return false;
-  return inWindow(now, window);
+  return inWindow(now, window, config.timezone);
 }
 
 /** When the sync window next opens, so `nextRunAt` can skip the nightly pause. */
 export function nextSyncWindowOpenAt(now: Date, config: OperationalHoursConfig) {
-  return nextBoundaryAt(now, config.syncWindow.startHour);
+  return nextBoundaryAt(now, config.syncWindow.startHour, config.timezone);
 }
 
 /**
@@ -89,13 +109,13 @@ export function clampToSyncWindow(at: Date, config: OperationalHoursConfig) {
 
 /** When the cutoff next lifts, so a blocked buyer can be told the resume hour. */
 export function nextOrderCutoffEndAt(now: Date, config: OperationalHoursConfig) {
-  return nextBoundaryAt(now, config.orderCutoff.endHour);
+  return nextBoundaryAt(now, config.orderCutoff.endHour, config.timezone);
 }
 
-/** `HH:MM` on the Jakarta clock, for notices. */
-export function formatWibTime(date: Date) {
+/** `HH:MM` in the configured zone, for notices. */
+export function formatWibTime(date: Date, timezone = 'Asia/Jakarta') {
   return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Jakarta',
+    timeZone: timezone,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
@@ -128,8 +148,12 @@ export function parseOperationalHours(raw: unknown): OperationalHoursConfig {
     return defaultOperationalHours;
   }
   const record = raw as Record<string, unknown>;
+  const timezone = typeof record.timezone === 'string' && timezoneOptions.some((option) => option.value === record.timezone)
+    ? record.timezone
+    : defaultOperationalHours.timezone;
   return {
     syncWindow: parseWindow(record.syncWindow, defaultOperationalHours.syncWindow),
     orderCutoff: parseWindow(record.orderCutoff, defaultOperationalHours.orderCutoff),
+    timezone,
   };
 }

@@ -82,9 +82,20 @@ test('a schedule landing outside the window moves to the window opening', () => 
   );
 });
 
-test('the resume hour is formatted on the Jakarta clock', () => {
+test('the resume hour is formatted in the configured time zone', () => {
   assert.equal(formatWibTime(wib('2026-12-10T19:00:00Z')), '02:00');
-  assert.equal(formatWibTime(wib('2026-12-10T22:00:00Z')), '05:00');
+  assert.equal(formatWibTime(wib('2026-12-10T19:00:00Z'), 'Asia/Makassar'), '03:00');
+  assert.equal(formatWibTime(wib('2026-12-10T19:00:00Z'), 'Asia/Jayapura'), '04:00');
+});
+
+test('operational windows use selected timezone and old config defaults to Jakarta', () => {
+  const config = {
+    ...defaultOperationalHours,
+    timezone: 'Asia/Makassar',
+  };
+  assert.equal(isOrderCutoffActive(wib('2026-12-10T15:00:00Z'), config), true, '23:00 WITA is in cutoff');
+  assert.equal(parseOperationalHours({}).timezone, 'Asia/Jakarta');
+  assert.equal(parseOperationalHours({ timezone: 'invalid/zone' }).timezone, 'Asia/Jakarta');
 });
 
 test('hours are validated and fall back to the defaults', () => {

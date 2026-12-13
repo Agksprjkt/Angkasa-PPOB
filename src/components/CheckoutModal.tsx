@@ -168,7 +168,7 @@ export default function CheckoutModal({
               <div className="text-xs">
                 <div className="font-bold">CUT OFF — Pesanan Ditutup</div>
                 <p className="mt-0.5 text-amber-700">
-                  Penyedia produk tutup pada jam ini. Pesanan dibuka kembali pukul {cutoff.resumeAt} WIB.
+                  Penyedia produk tutup pada jam ini. Pesanan dibuka kembali pukul {cutoff.resumeAt} {cutoff.timezoneLabel}.
                 </p>
               </div>
             </div>
@@ -195,7 +195,7 @@ export default function CheckoutModal({
             className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-md transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2"
           >
             {cutoff.active ? (
-              <span>Tutup — buka {cutoff.resumeAt} WIB</span>
+              <span>Tutup — buka {cutoff.resumeAt} {cutoff.timezoneLabel}</span>
             ) : isLoading ? (
               <span>Memproses Vendor...</span>
             ) : (

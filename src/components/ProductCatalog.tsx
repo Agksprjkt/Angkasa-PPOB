@@ -46,6 +46,7 @@ interface ProductCatalogProps {
   initialCategory?: ProductCategory;
   initialSearch?: string;
   initialOperator?: string;
+  promoOnly?: boolean;
   onCategoryChange?: (category: ProductCategory) => void;
   // Postpaid needs a logged-in buyer before it can quote a bill.
   onRequireAuth?: () => void;
@@ -124,6 +125,7 @@ export default function ProductCatalog({
   initialCategory = 'pulsa',
   initialSearch = '',
   initialOperator,
+  promoOnly = false,
   onCategoryChange,
   onRequireAuth,
   onSelectProduct,
@@ -691,7 +693,7 @@ export default function ProductCatalog({
         {(activeCategory === 'pulsa' || activeCategory === 'data' || activeCategory === 'voucher') && (
           <div className="space-y-3">
             <div>
-              <Label htmlFor="telco-phone" className="text-xs uppercase text-slate-500 font-semibold mb-1 block">
+                <Label htmlFor="telco-phone" className="text-xs uppercase text-slate-500 font-semibold mb-1 block">
                 Nomor Handphone Tujuan {activeCategory === 'voucher' ? '(Untuk Notifikasi SN Voucher)' : ''}
               </Label>
               <div className="relative">
@@ -703,7 +705,7 @@ export default function ProductCatalog({
                   onChange={(e) => setDestinationNumber(e.target.value)}
                   className="text-base font-medium tracking-wide h-11 pr-32"
                 />
-                {detectedOperator && (
+                {!promoOnly && detectedOperator && (
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>{detectedOperator}</span>
