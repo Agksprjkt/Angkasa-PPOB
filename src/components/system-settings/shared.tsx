@@ -64,6 +64,18 @@ const errorLabels: Record<string, string> = {
 
 export const errorText = (code: string) => errorLabels[code] ?? code;
 
+export function SettingsSection({ title, description, children, defaultOpen = false }: { title: string; description?: string; children: ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details open={defaultOpen} className="group rounded-xl border border-slate-200 bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0"><span className="block font-semibold text-slate-900">{title}</span>{description && <span className="mt-0.5 block text-xs text-slate-500">{description}</span>}</span>
+        <span aria-hidden="true" className="text-slate-500 transition-transform group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="border-t border-slate-100 p-4">{children}</div>
+    </details>
+  );
+}
+
 export function Toggle({
   checked,
   onChange,

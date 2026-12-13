@@ -110,7 +110,7 @@ export default function OperationalHoursCard({
       snapshot.config.operations.syncWindow.enabled !== operations.syncWindow.enabled ||
       snapshot.config.operations.orderCutoff.enabled !== operations.orderCutoff.enabled ? (
         <p className="text-xs font-medium text-amber-700">
-          Tekan Simpan Konfigurasi untuk menerapkan jam baru.
+          Simpan Jam Operasional untuk menerapkan jadwal baru.
         </p>
       ) : null}
     </div>

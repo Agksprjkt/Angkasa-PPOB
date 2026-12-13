@@ -57,7 +57,7 @@ export default function StorefrontCard({
         )}
         {snapshot.config.storefront.enabled !== storefront.enabled ? (
           <p className="font-medium text-amber-700">
-            Tekan Simpan Konfigurasi untuk menerapkan perubahan ini.
+            Simpan perubahan Storefront untuk menerapkannya.
           </p>
         ) : null}
       </div>

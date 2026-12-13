@@ -289,7 +289,7 @@ export default function Header({
             className="-my-2 flex min-h-11 min-w-0 items-center py-2"
           >
             <StoreLogo
-              imageClassName="max-h-7 max-w-[30vw] sm:max-h-9 sm:max-w-56 min-[800px]:max-h-10"
+              imageClassName="max-h-8 max-w-[36vw] min-[400px]:max-h-10 min-[400px]:max-w-[44vw] sm:max-h-9 sm:max-w-56 min-[800px]:max-h-10"
               textClassName={`max-w-[30vw] truncate font-momo-trust text-sm font-normal leading-tight sm:max-w-56 sm:text-lg ${
                 dark ? 'text-white' : 'text-slate-900'
               }`}

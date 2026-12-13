@@ -138,6 +138,9 @@ export async function PUT(request: NextRequest) {
     const current = getSystemConfig();
     const stored = readSystemConfig();
     const next = parseSystemConfig(body.config);
+    if (!String((body.config as SystemConfig).auth?.turnstileSecretKey ?? '').trim()) {
+      next.auth.turnstileSecretKey = stored.auth.turnstileSecretKey;
+    }
     if (process.env.BETTER_AUTH_URL?.trim()) {
       next.auth.baseUrl = stored.auth.baseUrl;
     }
@@ -159,7 +162,7 @@ export async function PUT(request: NextRequest) {
     }
     if (process.env.TURNSTILE_SECRET_KEY?.trim()) {
       next.auth.turnstileSecretKey = stored.auth.turnstileSecretKey;
-    } else if (!clearTurnstileSecret) {
+    } else if (!clearTurnstileSecret && !next.auth.turnstileSecretKey.trim()) {
       next.auth.turnstileSecretKey = stored.auth.turnstileSecretKey;
     }
     if (process.env.RESEND_API_KEY?.trim()) {
@@ -187,13 +190,11 @@ export async function PUT(request: NextRequest) {
     if (clearTurnstileSecret && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
       next.auth.turnstileSiteKey = '';
     }
-    const savedTurnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
-      ? stored.auth.turnstileSiteKey
-      : next.auth.turnstileSiteKey;
-    const savedTurnstileSecretKey = process.env.TURNSTILE_SECRET_KEY?.trim()
-      ? stored.auth.turnstileSecretKey
-      : next.auth.turnstileSecretKey;
-    if (Boolean(savedTurnstileSiteKey.trim()) !== Boolean(savedTurnstileSecretKey.trim())) {
+    const effectiveTurnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
+      || next.auth.turnstileSiteKey;
+    const effectiveTurnstileSecretKey = process.env.TURNSTILE_SECRET_KEY?.trim()
+      || next.auth.turnstileSecretKey;
+    if (Boolean(effectiveTurnstileSiteKey.trim()) !== Boolean(effectiveTurnstileSecretKey.trim())) {
       throw new Error('INVALID_TURNSTILE_CONFIG');
     }
     validateConfig(next);

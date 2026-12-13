@@ -26,7 +26,7 @@ export default function ToastContainer() {
     <div
       className={isStorefront
         ? 'storefront-notification-stack pointer-events-none z-[130] flex flex-col gap-2'
-        : 'pointer-events-none fixed right-0 top-0 z-[130] flex w-full max-w-sm flex-col gap-3 px-4 pt-4 sm:right-4 sm:px-0'}
+        : 'pointer-events-none fixed bottom-0 right-0 z-[130] flex w-full max-w-sm flex-col-reverse gap-3 px-4 pb-4 sm:bottom-4 sm:right-4 sm:px-0'}
       aria-live="polite"
       aria-relevant="additions"
     >

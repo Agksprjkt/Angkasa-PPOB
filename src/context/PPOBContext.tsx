@@ -89,8 +89,9 @@ interface PPOBContextType {
   loadMoreAdminDeposits: () => Promise<void>;
   mutations: BalanceMutation[];
   toasts: ToastMessage[];
-  addToast: (title: string, message: string, type?: ToastMessage['type']) => void;
+  addToast: (title: string, message: string, type?: ToastMessage['type'], durationMs?: number) => string;
   removeToast: (id: string) => void;
+  updateToast: (id: string, title: string, message: string, type: ToastMessage['type']) => void;
 
   // Purchase Actions
   buyProductWithBalance: (
@@ -251,14 +252,19 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
     title: string,
     message: string,
     type: ToastMessage['type'] = 'info',
+    durationMs = 4500,
   ) => {
     toastSequence.current += 1;
     const id = `${toastIdPrefix}-${toastSequence.current}`;
     setToasts((prev) => [...prev, { id, title, message, type }]);
-    window.setTimeout(() => {
-      removeToast(id);
-    }, 4500);
+    if (durationMs > 0) window.setTimeout(() => removeToast(id), durationMs);
+    return id;
   }, [removeToast, toastIdPrefix]);
+
+  const updateToast = useCallback((id: string, title: string, message: string, type: ToastMessage['type']) => {
+    setToasts((prev) => prev.map((toast) => toast.id === id ? { ...toast, title, message, type } : toast));
+    window.setTimeout(() => removeToast(id), 4500);
+  }, [removeToast]);
 
   const refreshAdminUsers = useCallback(async () => {
     const response = await fetch('/api/admin/users');
@@ -1023,6 +1029,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
         toasts,
         addToast,
         removeToast,
+        updateToast,
         buyProductWithBalance,
         approveDeposit,
         rejectDeposit,

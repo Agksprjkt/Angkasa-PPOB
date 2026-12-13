@@ -9,14 +9,8 @@ import {
   ChevronDown,
   Clock3,
   CreditCard,
-  FileText,
-  Gamepad2,
   Share2,
   ShieldCheck,
-  Smartphone,
-  Ticket,
-  Wallet,
-  Wifi,
   Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -47,16 +41,6 @@ const categoryLabels: Record<ProductCategory, string> = {
   tagihan: 'Tagihan',
   ewallet: 'E-Wallet',
   game: 'Game',
-};
-
-const categoryIcons: Record<ProductCategory, LucideIcon> = {
-  pulsa: Smartphone,
-  data: Wifi,
-  voucher: Ticket,
-  pln: Zap,
-  tagihan: FileText,
-  ewallet: Wallet,
-  game: Gamepad2,
 };
 
 const serviceBadges: { label: string; icon: LucideIcon; iconClass: string }[] = [
@@ -206,7 +190,6 @@ export default function ProviderCheckoutPage() {
     );
   }
 
-  const CategoryIcon = categoryIcons[category];
 
   return (
     <div className="flex min-h-screen flex-col bg-white pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
@@ -248,7 +231,7 @@ export default function ProviderCheckoutPage() {
         <main className="relative mx-auto -mt-16 w-full max-w-6xl flex-1 px-4 pb-6 sm:-mt-24 sm:px-6 sm:pb-8">
           <section className="relative mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 pb-12 shadow-lg sm:p-5 sm:pb-16">
             <div className="flex items-start gap-3 sm:gap-4">
-              <span className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-visible rounded-xl border-4 border-white bg-white shadow-md sm:h-28 sm:w-28">
+              <span className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-4 border-white bg-white shadow-md sm:h-28 sm:w-28">
                 <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[0.6rem]">
                   {provider?.providerIconUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -262,12 +245,6 @@ export default function ProviderCheckoutPage() {
                       {providerName.slice(0, 1).toUpperCase()}
                     </span>
                   )}
-                </span>
-                <span
-                  className="absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-white text-sky-600 shadow"
-                  aria-hidden="true"
-                >
-                  <CategoryIcon className="h-4 w-4" />
                 </span>
               </span>
 
@@ -283,9 +260,9 @@ export default function ProviderCheckoutPage() {
                   {serviceBadges.map(({ label, icon: Icon, iconClass }) => (
                     <span
                       key={label}
-                      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600"
+                      className="inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 sm:min-h-9 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
                     >
-                      <Icon className={`h-3.5 w-3.5 ${iconClass}`} aria-hidden="true" />
+                      <Icon className={`h-3 w-3 ${iconClass}`} aria-hidden="true" />
                       {label}
                     </span>
                   ))}

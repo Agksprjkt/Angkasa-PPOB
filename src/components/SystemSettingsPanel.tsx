@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { LoadingState } from '@/components/ui/crystal-loader';
 import { usePPOB } from '@/context/PPOBContext';
 import BackupCard from './system-settings/BackupCard';
@@ -13,16 +12,14 @@ import StorefrontCard from './system-settings/StorefrontCard';
 import OperationalHoursCard from './system-settings/OperationalHoursCard';
 import SecurityCard from './system-settings/SecurityCard';
 import AuthProvidersCard from './system-settings/AuthProvidersCard';
-import { errorText, type SystemSnapshot } from './system-settings/shared';
+import { errorText, SettingsSection, type SystemSnapshot } from './system-settings/shared';
 import type { SystemConfig } from '@/lib/system-config-core';
 
 export default function SystemSettingsPanel() {
-  const { addToast } = usePPOB();
+  const { addToast, updateToast } = usePPOB();
   const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
   const [draft, setDraft] = useState<SystemConfig | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [clearSecrets, setClearSecrets] = useState<string[]>([]);
 
@@ -48,50 +45,43 @@ export default function SystemSettingsPanel() {
         if (active) applySnapshot(body);
       })
       .catch(() => {
-        if (active) setError('Gagal memuat konfigurasi sistem.');
+        if (active) addToast('Gagal memuat konfigurasi sistem', 'Muat ulang halaman lalu coba lagi.', 'error');
       });
     return () => { active = false; };
-  }, []);
+  }, [addToast]);
 
   if (!draft || !snapshot) {
-    return error
-      ? <p className="text-sm text-rose-600">{error}</p>
-      : <LoadingState message="Memuat konfigurasi sistem…" />;
+    return <LoadingState message="Memuat konfigurasi sistem…" />;
   }
 
-  const save = async () => {
-    setSaving(true);
-    setError('');
-    setNotice('');
+  const save = async (section: string, select: (config: SystemConfig) => Partial<SystemConfig>, clear: string[] = []) => {
+    setSaving(section);
+    const toastId = addToast(`Menyimpan ${section}`, 'Perubahan sedang diterapkan.', 'info', 0);
     try {
+      const config = { ...draft, ...select(draft) };
       const response = await fetch('/api/admin/system-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config: draft, clearSecrets }),
+        body: JSON.stringify({ config, clearSecrets: clear }),
       });
       const body = (await response.json()) as SystemSnapshot & { error?: string };
       if (!response.ok) {
-        setError(errorText(body.error ?? 'SYSTEM_SETTINGS_COULD_NOT_BE_SAVED'));
+        updateToast(toastId, 'Gagal menyimpan pengaturan', errorText(body.error ?? 'SYSTEM_SETTINGS_COULD_NOT_BE_SAVED'), 'error');
         return;
       }
-      applySnapshot(body);
-      setClearSecrets([]);
-      setNotice(
-        body.restartRequired
-          ? 'Konfigurasi tersimpan. Perubahan database berlaku setelah layanan di-restart.'
-          : 'Konfigurasi tersimpan.',
-      );
+      setSnapshot(body);
+      setDraft((current) => current ? { ...body.config, ...select(current) } : body.config);
+      setClearSecrets((current) => current.filter((field) => !clear.includes(field)));
+      updateToast(toastId, 'Pengaturan tersimpan', body.restartRequired ? 'Perubahan database berlaku setelah layanan di-restart.' : `${section} berhasil disimpan.`, 'success');
     } catch {
-      setError('Gagal menyimpan konfigurasi sistem.');
+      updateToast(toastId, 'Gagal menyimpan pengaturan', 'Terjadi kesalahan saat menyimpan.', 'error');
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
   const testStorage = async () => {
     setTesting(true);
-    setError('');
-    setNotice('');
     try {
       const response = await fetch('/api/admin/system-settings', {
         method: 'PUT',
@@ -99,10 +89,10 @@ export default function SystemSettingsPanel() {
         body: JSON.stringify({ config: draft, action: 'test-storage' }),
       });
       const body = (await response.json()) as { ok?: boolean; error?: string };
-      if (body.ok) setNotice('Koneksi penyimpanan berhasil: objek uji ditulis lalu dihapus.');
-      else setError(errorText(body.error ?? 'STORAGE_TEST_FAILED'));
+      if (body.ok) addToast('Penyimpanan berhasil diuji', 'Objek uji ditulis lalu dihapus.', 'success');
+      else addToast('Uji penyimpanan gagal', errorText(body.error ?? 'STORAGE_TEST_FAILED'), 'error');
     } catch {
-      setError('Uji koneksi penyimpanan gagal.');
+      addToast('Uji penyimpanan gagal', 'Koneksi penyimpanan gagal diperiksa.', 'error');
     } finally {
       setTesting(false);
     }
@@ -113,8 +103,6 @@ export default function SystemSettingsPanel() {
     if (next.auth.turnstileSecretKey) {
       setClearSecrets((current) => current.filter((field) => field !== 'auth.turnstileSecretKey'));
     }
-    setNotice('');
-    setError('');
   };
 
   return (
@@ -125,96 +113,47 @@ export default function SystemSettingsPanel() {
           Restart layanan agar mode baru dipakai. Data tidak dipindahkan otomatis.
         </div>
       ) : null}
-      {error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
-      ) : null}
-      {notice ? (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>
-      ) : null}
 
-      <Card>
-        <CardContent className="p-5">
-          <DatabaseCard
-            draft={draft}
-            snapshot={snapshot}
-            onChange={change}
-            onNotice={setNotice}
-            onError={setError}
-            onRefresh={refresh}
-          />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Database" description="Mode database dan konfigurasi koneksi.">
+        <DatabaseCard draft={draft} snapshot={snapshot} onChange={change} onNotice={(message) => addToast('Database diperbarui', message, 'success')} onError={(message) => addToast('Operasi database gagal', message, 'error')} onRefresh={refresh} />
+        <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('database', (config) => ({ database: config.database }))}>{saving === 'database' ? 'Menyimpan…' : 'Simpan Database'}</Button></div>
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <RedisCard draft={draft} snapshot={snapshot} onChange={change} />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Redis" description="Rate limit dan koordinasi worker.">
+        <RedisCard draft={draft} snapshot={snapshot} onChange={change} />
+        <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('Redis', (config) => ({ redis: config.redis }))}>{saving === 'Redis' ? 'Menyimpan…' : 'Simpan Redis'}</Button></div>
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <StorageCard
-            draft={draft}
-            snapshot={snapshot}
-            onChange={change}
-            onTest={() => void testStorage()}
-            testing={testing}
-          />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Penyimpanan" description="Filesystem lokal atau storage S3-compatible.">
+        <StorageCard draft={draft} snapshot={snapshot} onChange={change} onTest={() => void testStorage()} testing={testing} />
+        <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('Penyimpanan', (config) => ({ storage: config.storage }))}>{saving === 'Penyimpanan' ? 'Menyimpan…' : 'Simpan Penyimpanan'}</Button></div>
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <StorefrontCard draft={draft} snapshot={snapshot} onChange={change} />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Storefront" description="Aktifkan atau nonaktifkan storefront build-in.">
+        <StorefrontCard draft={draft} snapshot={snapshot} onChange={change} />
+        <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('Storefront', (config) => ({ storefront: config.storefront }))}>{saving === 'Storefront' ? 'Menyimpan…' : 'Simpan Storefront'}</Button></div>
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <OperationalHoursCard draft={draft} snapshot={snapshot} onChange={change} />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Jam Operasional H2H" description="Jendela sinkronisasi dan CUT OFF pesanan.">
+        <OperationalHoursCard draft={draft} snapshot={snapshot} onChange={change} />
+        <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('Jam operasional', (config) => ({ operations: config.operations }))}>{saving === 'Jam operasional' ? 'Menyimpan…' : 'Simpan Jam Operasional'}</Button></div>
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <AuthProvidersCard
-            draft={draft}
-            snapshot={snapshot}
-            onChange={change}
-            onClearTurnstileSecret={() => {
-              setDraft((current) => current ? {
-                ...current,
-                auth: {
-                  ...current.auth,
-                  turnstileSecretKey: '',
-                  turnstileSiteKey: '',
-                },
-              } : current);
-              setClearSecrets((current) => current.includes('auth.turnstileSecretKey')
-                ? current
-                : [...current, 'auth.turnstileSecretKey']);
-            }}
-          />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Login dan pemulihan akun" description="Google OAuth, Turnstile, dan email pemulihan.">
+        <AuthProvidersCard draft={draft} snapshot={snapshot} onChange={change} onClearTurnstileSecret={() => {
+          setDraft((current) => current ? { ...current, auth: { ...current.auth, turnstileSecretKey: '', turnstileSiteKey: '' } } : current);
+          setClearSecrets((current) => current.includes('auth.turnstileSecretKey') ? current : [...current, 'auth.turnstileSecretKey']);
+        }} />
+        <div className="mt-4 flex justify-end"><Button disabled={saving !== null} onClick={() => void save('Login dan pemulihan', (config) => ({ auth: config.auth, email: config.email }), clearSecrets)}>{saving === 'Login dan pemulihan' ? 'Menyimpan…' : 'Simpan Login dan Pemulihan'}</Button></div>
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <BackupCard addToast={addToast} />
-        </CardContent>
-      </Card>
+      <SettingsSection title="Backup & restore database" description="Unduh cadangan atau pulihkan data.">
+        <BackupCard addToast={addToast} />
+      </SettingsSection>
 
-      <Card>
-        <CardContent className="p-5">
-          <SecurityCard addToast={addToast} />
-        </CardContent>
-      </Card>
-
-      <div className="flex justify-end">
-        <Button type="button" onClick={() => void save()} disabled={saving}>
-          {saving ? 'Menyimpan…' : 'Simpan Konfigurasi'}
-        </Button>
-      </div>
+      <SettingsSection title="Secret autentikasi" description="Generate BETTER_AUTH_SECRET untuk disimpan di environment.">
+        <SecurityCard addToast={addToast} />
+      </SettingsSection>
     </div>
   );
 }

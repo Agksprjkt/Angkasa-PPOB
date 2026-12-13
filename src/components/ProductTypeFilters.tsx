@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { fitProductTypeOptions } from '@/lib/product-variant';
 
-const chip = 'min-h-11 min-w-0 max-w-full shrink-0 break-words rounded-full border px-3 py-1.5 text-xs font-semibold';
+const chip = 'min-h-10 min-w-0 max-w-full shrink-0 break-words rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:min-h-11 sm:px-3 sm:py-1.5 sm:text-xs';
 const toggle = `${chip} border-dashed border-slate-300 text-slate-600 tabular-nums hover:bg-slate-50`;
 
 type Option = { label: string; count: number };
