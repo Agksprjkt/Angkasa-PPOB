@@ -17,6 +17,9 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
 RUN addgroup -S app && adduser -S app -G app
+# The image has no zone database, so TZ=Asia/Jakarta would be ignored by shell
+# and musl dates even though Node's Intl bundle honours it.
+RUN apk add --no-cache tzdata
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
