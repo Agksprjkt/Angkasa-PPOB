@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Dialog } from '@base-ui/react/dialog';
+import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer';
 import { ArrowRight, AlertTriangle, CheckCircle2, CreditCard, Tag, UserRound, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TransactionPinPad, PIN_LENGTH } from '@/components/TransactionPinPad';
@@ -510,18 +510,18 @@ export default function DirectOrderModal({
 
   return (
     <>
-      <Dialog.Root open={open} onOpenChange={setDrawerOpen}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950 transition-opacity" />
-          <Dialog.Popup className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none">
+      <DrawerPrimitive.Root open={open} onOpenChange={(nextOpen) => { if (nextOpen) setDrawerOpen(true); else requestClose(); }} modal={false} swipeDirection="down">
+        <DrawerPrimitive.Portal>
+          <DrawerPrimitive.Viewport className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center">
+          <DrawerPrimitive.Popup className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none [transform:translateY(var(--drawer-swipe-movement-y))] data-ending-style:[transform:translateY(100%)]">
           <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 pb-4 pt-3 sm:px-7">
             <div>
-              <Dialog.Title className="text-lg font-bold text-slate-900">
+              <DrawerPrimitive.Title className="text-lg font-bold text-slate-900">
                 Checkout pesanan
-              </Dialog.Title>
-              <Dialog.Description className="mt-1 text-xs text-slate-500">
+              </DrawerPrimitive.Title>
+              <DrawerPrimitive.Description className="mt-1 text-xs text-slate-500">
                 Periksa ringkasan, isi kontak, lalu pilih cara pembayaran.
-              </Dialog.Description>
+              </DrawerPrimitive.Description>
             </div>
             <button
               type="button"
@@ -895,9 +895,10 @@ export default function DirectOrderModal({
               </div>
             </div>
           )}
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </DrawerPrimitive.Popup>
+          </DrawerPrimitive.Viewport>
+        </DrawerPrimitive.Portal>
+      </DrawerPrimitive.Root>
 
       {pinPadOpen && (
         <TransactionPinPad

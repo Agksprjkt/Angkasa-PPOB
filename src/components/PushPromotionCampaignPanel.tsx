@@ -35,8 +35,8 @@ export default function PushPromotionCampaignPanel() {
     try {
       const response = await fetch(`/api/admin/push-campaigns?id=${encodeURIComponent(id)}`, { method: 'POST' });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Gagal mengirim kampanye');
-      setMessage(`Kirim selesai: ${result.sent} berhasil, ${result.failed} gagal`); await refresh();
+            if (!response.ok) throw new Error(result.error === 'CAMPAIGN_NOT_DUE' ? 'Kampanye belum siap dikirim.' : result.error || 'Gagal mengirim kampanye');
+            setMessage(`Kirim selesai: ${result.sent} berhasil, ${result.failed} gagal dari ${result.recipients} penerima`); await refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Gagal mengirim kampanye'); }
     finally { setBusy(false); }
   }

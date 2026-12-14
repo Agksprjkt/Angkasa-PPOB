@@ -31,7 +31,9 @@ export async function POST(request: NextRequest) {
     try {
       const [campaign] = await getDatabase().select().from(pushCampaigns).where(eq(pushCampaigns.id, id)).limit(1);
       if (!campaign) return NextResponse.json({ error: 'CAMPAIGN_NOT_FOUND' }, { status: 404 });
-      return NextResponse.json(await processDuePushCampaigns());
+      const result = await processDuePushCampaigns(id);
+      if (!result || 'skipped' in result) return NextResponse.json({ error: 'CAMPAIGN_NOT_DUE' }, { status: 409 });
+      return NextResponse.json(result);
     } catch (error) {
       console.error('[ADMIN_PUSH_CAMPAIGN_SEND_FAILED]', error instanceof Error ? error.name : 'unknown');
       return NextResponse.json({ error: 'CAMPAIGN_SEND_FAILED' }, { status: 503 });

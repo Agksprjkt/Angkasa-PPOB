@@ -10,12 +10,14 @@ const DrawerClose = DrawerPrimitive.Close;
 
 interface DrawerContentProps extends React.ComponentProps<typeof DrawerPrimitive.Popup> {
   side?: 'bottom' | 'right';
+  showBackdrop?: boolean;
 }
 
 function DrawerContent({
   className,
   children,
   side = 'bottom',
+  showBackdrop = true,
   ...props
 }: DrawerContentProps) {
   const positionClass = side === 'right'
@@ -24,11 +26,11 @@ function DrawerContent({
 
   const viewportClass = side === 'right'
     ? 'pointer-events-none fixed inset-0 z-[71] flex justify-end'
-    : 'pointer-events-none fixed inset-0 z-[71] flex items-end justify-center touch-none';
+    : 'pointer-events-none fixed inset-0 z-[71] flex items-end justify-center';
 
   return (
     <DrawerPrimitive.Portal keepMounted>
-      <DrawerPrimitive.Backdrop className="pointer-events-auto fixed inset-0 z-[70] bg-slate-950/40 transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+      {showBackdrop && <DrawerPrimitive.Backdrop className="pointer-events-auto fixed inset-0 z-[70] bg-slate-950/40 transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0" />}
       <DrawerPrimitive.Viewport className={viewportClass}>
         <DrawerPrimitive.Popup
           className={cn(positionClass, 'pointer-events-auto', className)}

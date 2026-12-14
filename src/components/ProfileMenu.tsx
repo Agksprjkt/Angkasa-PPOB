@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import {
   BellRing,
   ChevronRight,
@@ -18,6 +19,7 @@ import { usePPOB } from '@/context/PPOBContext';
 import { useTheme } from '@/lib/theme';
 import { Switch } from '@/components/ui/switch';
 import UserAvatar from '@/components/UserAvatar';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 
 interface ProfileMenuProps {
   onRequireAuth: () => void;
@@ -32,6 +34,7 @@ export default function ProfileMenu({
 }: ProfileMenuProps) {
   const { currentUser, role, balance, logout } = usePPOB();
   const { theme, toggleTheme } = useTheme();
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const dashboardPath = role === 'admin'
     ? '/admin'
     : role === 'agent'
@@ -208,10 +211,7 @@ export default function ProfileMenu({
         {currentUser && (
           <button
             type="button"
-            onClick={() => {
-              onNavigate?.();
-              void logout();
-            }}
+            onClick={() => setLogoutDialogOpen(true)}
             className={`${linkClass} w-full text-left text-rose-700 hover:bg-rose-50 hover:text-rose-800`}
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -219,6 +219,19 @@ export default function ProfileMenu({
           </button>
         )}
       </nav>
+      <ConfirmationDialog
+        open={logoutDialogOpen}
+        onOpenChange={setLogoutDialogOpen}
+        title="Anda akan logout"
+        description="Anda yakin ingin keluar dari akun ini?"
+        confirmLabel="Lanjutkan"
+        cancelLabel="Tetap di sini"
+        onConfirm={() => {
+          onNavigate?.();
+          setLogoutDialogOpen(false);
+          void logout();
+        }}
+      />
     </div>
   );
 }

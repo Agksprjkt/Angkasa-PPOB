@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { LoadingOverlay } from '@/components/ui/crystal-loader';
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer';
 import { useOrderCutoff } from '@/components/ui/use-order-cutoff';
 
 interface CheckoutModalProps {
@@ -64,8 +65,11 @@ export default function CheckoutModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+    <Drawer open onOpenChange={(open) => { if (!open && !isLoading) onClose(); }} modal={false} swipeDirection="down">
+      <DrawerContent side="bottom" showBackdrop={false} className="max-h-[92dvh] overflow-hidden rounded-t-2xl p-0">
+        <DrawerTitle className="sr-only">Checkout pesanan</DrawerTitle>
+        <DrawerDescription className="sr-only">Periksa ringkasan, isi kontak, lalu pilih cara pembayaran.</DrawerDescription>
+        <div className="bg-white rounded-2xl max-w-md w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden max-h-[92dvh] flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50">
           <div className="flex items-center gap-2">
@@ -86,7 +90,7 @@ export default function CheckoutModal({
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
           {/* Product Summary Card */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
             <div className="flex justify-between items-start">
@@ -206,8 +210,9 @@ export default function CheckoutModal({
             )}
           </button>
         </div>
-      </div>
+        </div>
+      </DrawerContent>
       {isLoading && <LoadingOverlay message="Memproses pesanan…" />}
-    </div>
+    </Drawer>
   );
 }
