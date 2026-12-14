@@ -37,7 +37,13 @@ function DrawerContent({
           {...props}
         >
           {side === 'bottom' && (
-            <div className="mx-auto mt-3 h-1.5 w-10 shrink-0 rounded-full bg-slate-300" />
+            <div
+              aria-hidden="true"
+              className="mx-auto mt-2 flex h-8 w-16 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+              data-base-ui-swipe-ignore="y"
+            >
+              <span className="h-1.5 w-10 rounded-full bg-slate-300" />
+            </div>
           )}
           {children}
         </DrawerPrimitive.Popup>

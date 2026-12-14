@@ -40,16 +40,22 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch {}
-  const status = payload.status === 'success' ? 'Berhasil' : 'Gagal';
-  const url = typeof payload.url === 'string' && /^\/invoice\/[A-Za-z0-9%_-]+$/.test(payload.url)
+  const url = typeof payload.url === 'string' && /^\/(?:invoice\/[A-Za-z0-9%_-]+|dashboard\/transactions|produk\/[A-Za-z0-9%_-]+|)$/.test(payload.url)
     ? payload.url
     : '/dashboard/transactions';
-  event.waitUntil(self.registration.showNotification(`Transaksi ${status}`, {
-    body: `Status transaksi Anda: ${status.toLowerCase()}. Buka aplikasi untuk detail.`,
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon.svg',
-    data: { url },
-  }));
+  const isCampaign = payload.type === 'promotion';
+  const status = payload.status === 'success' ? 'Berhasil' : 'Gagal';
+  event.waitUntil(self.registration.showNotification(
+    isCampaign ? String(payload.title || 'Promosi Angkasa Pay') : `Transaksi ${status}`,
+    {
+      body: isCampaign
+        ? String(payload.body || 'Lihat promo terbaru di Angkasa Pay.')
+        : `Status transaksi Anda: ${status.toLowerCase()}. Buka aplikasi untuk detail.`,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon.svg',
+      data: { url },
+    },
+  ));
 });
 
 self.addEventListener('notificationclick', (event) => {

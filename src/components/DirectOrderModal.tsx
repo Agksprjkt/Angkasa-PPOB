@@ -107,6 +107,8 @@ export default function DirectOrderModal({
   const [pinPadOpen, setPinPadOpen] = useState(false);
   const [pinConfigured, setPinConfigured] = useState<boolean | null>(null);
   const [pinStatusUnavailable, setPinStatusUnavailable] = useState(false);
+  const [pinStatusLoading, setPinStatusLoading] = useState(false);
+  const [pinStatusChecked, setPinStatusChecked] = useState(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const [paymentResult, setPaymentResult] = useState<{
     tone: 'success' | 'error' | 'pending';
@@ -154,10 +156,6 @@ export default function DirectOrderModal({
   // The voucher prices the order; everything the buyer sees and pays uses it.
   const payablePrice = appliedVoucher ? appliedVoucher.finalPrice : displayedPrice;
   const canPayWithBalance = Boolean(currentUser) && balance >= payablePrice;
-  const requiresTransactionPin =
-    currentUser?.role === 'user' || currentUser?.role === 'agent';
-  const isPinStatusLoading =
-    open && requiresTransactionPin && pinConfigured === null && !pinStatusUnavailable;
   const listenerEnabled = listener?.available === true;
   const requiresLogin = !currentUser && listenerEnabled && listener.allowGuestOrders !== true;
   const requiresContactVerification = Boolean(
@@ -169,6 +167,9 @@ export default function DirectOrderModal({
   const hasAutomaticMethod = qrisEnabled || Boolean(listenerAccount);
   const activePaymentMethod = paymentMethod ??
     (canPayWithBalance ? 'balance' : qrisEnabled ? 'qris' : listenerAccount ? 'account' : null);
+  const requiresTransactionPin =
+    activePaymentMethod === 'balance' && (currentUser?.role === 'user' || currentUser?.role === 'agent');
+  const isPinStatusLoading = paymentMethod === 'balance' && pinStatusLoading;
   const fullDestination = serverZoneId
     ? `${orderDestination} (${serverZoneId})`
     : orderDestination;
@@ -209,6 +210,8 @@ export default function DirectOrderModal({
       setPinPadOpen(false);
       setPinConfigured(null);
       setPinStatusUnavailable(false);
+      setPinStatusLoading(false);
+      setPinStatusChecked(false);
       setIsCancelConfirmOpen(false);
       setVoucherInput('');
       setAppliedVoucher(null);
@@ -259,7 +262,7 @@ export default function DirectOrderModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !requiresTransactionPin) return;
+    if (paymentMethod !== 'balance' || !currentUser || !['user', 'agent'].includes(currentUser.role)) return;
     const controller = new AbortController();
     void fetch('/api/user/transaction-pin', {
       cache: 'no-store',
@@ -272,6 +275,8 @@ export default function DirectOrderModal({
         }
         setPinConfigured(result.configured);
         setPinStatusUnavailable(false);
+        setPinStatusLoading(false);
+        setPinStatusChecked(true);
         if (!result.configured) {
           setStatusError('Buat PIN 6 digit di pengaturan akun sebelum membayar dengan saldo.');
         }
@@ -279,6 +284,8 @@ export default function DirectOrderModal({
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setPinStatusUnavailable(true);
+          setPinStatusLoading(false);
+          setPinStatusChecked(true);
           setStatusError(
             error instanceof Error
               ? requestError(error.message)
@@ -288,7 +295,7 @@ export default function DirectOrderModal({
       });
 
     return () => controller.abort();
-  }, [open, requiresTransactionPin]);
+  }, [open, paymentMethod, currentUser]);
 
   const handleBalancePurchase = async (pin?: string) => {
     if (!product) return;
@@ -361,6 +368,10 @@ export default function DirectOrderModal({
   };
 
   const handleBalancePaymentClick = () => {
+    if (!pinStatusChecked) {
+      setStatusError('Memeriksa PIN transaksi…');
+      return;
+    }
     if (!requiresTransactionPin) {
       void handleBalancePurchase();
       return;
@@ -510,10 +521,13 @@ export default function DirectOrderModal({
 
   return (
     <>
-      <DrawerPrimitive.Root open={open} onOpenChange={(nextOpen) => { if (nextOpen) setDrawerOpen(true); else requestClose(); }} modal={false} swipeDirection="down">
+      <DrawerPrimitive.Root open={open} snapPoints={[0.65, 0.92]} defaultSnapPoint={0.65} snapToSequentialPoints onSnapPointChange={() => undefined} onOpenChange={(nextOpen) => { if (nextOpen) setDrawerOpen(true); else requestClose(); }} modal={false} swipeDirection="down">
         <DrawerPrimitive.Portal>
           <DrawerPrimitive.Viewport className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center">
-          <DrawerPrimitive.Popup className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none [transform:translateY(var(--drawer-swipe-movement-y))] data-ending-style:[transform:translateY(100%)]">
+          <DrawerPrimitive.Popup className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none [transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y)))] data-ending-style:[transform:translateY(100%)]">
+          <DrawerPrimitive.SwipeArea className="flex h-8 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing" swipeDirection="up" aria-label="Geser untuk mengubah tinggi checkout">
+            <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-slate-300" />
+          </DrawerPrimitive.SwipeArea>
           <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 pb-4 pt-3 sm:px-7">
             <div>
               <DrawerPrimitive.Title className="text-lg font-bold text-slate-900">
@@ -685,7 +699,14 @@ export default function DirectOrderModal({
               {currentUser && (
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('balance')}
+                  onClick={() => {
+                    setPaymentMethod('balance');
+                    setPinConfigured(null);
+                    setPinStatusUnavailable(false);
+                    setPinStatusLoading(true);
+                    setPinStatusChecked(false);
+                    setStatusError('');
+                  }}
                   disabled={!canPayWithBalance}
                   aria-pressed={activePaymentMethod === 'balance'}
                   className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
@@ -714,7 +735,10 @@ export default function DirectOrderModal({
               {qrisEnabled && (
                 <button
                   type="button"
-                  onClick={() => setPaymentMethod('qris')}
+                  onClick={() => {
+                    setPaymentMethod('qris');
+                    setStatusError('');
+                  }}
                   disabled={requiresLogin || isProcessing}
                   aria-pressed={activePaymentMethod === 'qris'}
                   className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-55 ${
@@ -752,6 +776,7 @@ export default function DirectOrderModal({
                     onChange={(event) => {
                       setListenerAccountId(event.target.value);
                       setPaymentMethod('account');
+                      setStatusError('');
                     }}
                     disabled={isProcessing}
                     className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"

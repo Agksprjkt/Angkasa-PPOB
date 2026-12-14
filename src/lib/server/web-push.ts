@@ -87,13 +87,14 @@ export async function sendPromotionPush(subscriptionEncrypted: string, payload: 
   try {
     await client.sendNotification(
       JSON.parse(decryptSecret(AAD, subscriptionEncrypted)) as PushSubscription,
-      JSON.stringify(payload),
+      JSON.stringify({ ...payload, type: 'promotion' }),
+      { TTL: 60 * 60 * 24 * 7 },
     );
-    return true;
+    return { sent: true, expired: false, statusCode: 201 };
   } catch (error) {
-    const code = (error as { statusCode?: number }).statusCode;
-    if (code === 404 || code === 410) return false;
-    throw error;
+    const statusCode = (error as { statusCode?: number }).statusCode;
+    if (statusCode === 404 || statusCode === 410) return { sent: false, expired: true, statusCode };
+    return { sent: false, expired: false, statusCode: typeof statusCode === 'number' ? statusCode : null };
   }
 }
 
