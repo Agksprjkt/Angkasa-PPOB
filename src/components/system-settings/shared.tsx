@@ -66,6 +66,19 @@ const errorLabels: Record<string, string> = {
   BACKUP_FILE_TOO_LARGE: 'File backup melebihi 64 MB.',
   RESTORE_NOT_CONFIRMED: 'Ketik RESTORE untuk mengonfirmasi.',
   RESTORE_FAILED: 'Restore gagal dan tidak ada perubahan yang disimpan.',
+  WEB_PUSH_SETTINGS_UNAVAILABLE: 'Konfigurasi Web Push tidak dapat dibaca dari database. Tidak ada perubahan yang disimpan.',
+  WEB_PUSH_SETTINGS_RETRY: 'Penyimpanan mungkin berhasil, tetapi status terbaru gagal dimuat. Muat ulang untuk memverifikasi.',
+  WEB_PUSH_SAVE_TIMEOUT: 'Server terlalu lama merespons. Muat ulang untuk memeriksa apakah pengaturan tersimpan.',
+  INTERNAL_SERVER_ERROR: 'Server gagal memproses permintaan. Coba lagi atau hubungi administrator.',
+  WEB_PUSH_GENERATE_FAILED: 'Kredensial Web Push gagal dibuat. Coba lagi.',
+  WEB_PUSH_SETTINGS_SAVE_FAILED: 'Web Push gagal disimpan ke database. Tidak ada kredensial yang diubah; coba lagi atau hubungi administrator.',
+  WEB_PUSH_SETTINGS_CLEAR_FAILED: 'Pengaturan Web Push gagal dihapus. Coba lagi.',
+  REQUEST_TOO_LARGE: 'Data pengaturan terlalu besar.',
+  INVALID_BODY: 'Data pengaturan tidak valid. Muat ulang halaman lalu coba lagi.',
+  INVALID_JSON: 'Permintaan tidak dapat dibaca. Muat ulang halaman lalu coba lagi.',
+  INVALID_ACTION: 'Aksi generate tidak valid. Coba lagi.',
+  FORBIDDEN: 'Sesi admin tidak berlaku. Masuk ulang lalu coba lagi.',
+  TOO_MANY_REQUESTS: 'Terlalu banyak permintaan generate. Tunggu sebentar lalu coba lagi.',
 };
 
 export const errorText = (code: string) => errorLabels[code] ?? code;

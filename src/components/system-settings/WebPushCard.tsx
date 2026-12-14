@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Field } from './shared';
+import { errorText, Field } from './shared';
 
 const defaultSubject = 'mailto:admin@angkasapay.store';
 
@@ -27,7 +27,7 @@ export default function WebPushCard() {
   const [confirmSaveReplacement, setConfirmSaveReplacement] = useState(false);
 
   const refresh = async () => {
-    const response = await fetch('/api/admin/web-push', { cache: 'no-store' });
+    const response = await fetch('/api/admin/web-push', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     const body = await response.json() as WebPushSnapshot & { error?: string };
     if (!response.ok) throw new Error(body.error ?? 'WEB_PUSH_SETTINGS_UNAVAILABLE');
     setSnapshot(body);
@@ -48,7 +48,13 @@ export default function WebPushCard() {
         setSubject(body.subject || defaultSubject);
       })
       .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Pengaturan Web Push gagal dimuat.');
+        if (!active) return;
+        const code = cause instanceof DOMException && cause.name === 'TimeoutError'
+          ? 'WEB_PUSH_SAVE_TIMEOUT'
+          : cause instanceof Error && cause.name === 'TypeError'
+            ? 'INTERNAL_SERVER_ERROR'
+            : cause instanceof Error ? cause.message : 'WEB_PUSH_SETTINGS_UNAVAILABLE';
+        setError(errorText(code));
       });
     return () => { active = false; };
   }, []);
@@ -63,6 +69,7 @@ export default function WebPushCard() {
     setNotice('');
     try {
       const response = await fetch('/api/admin/web-push', {
+        signal: AbortSignal.timeout(15000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'generate' }),
@@ -77,11 +84,18 @@ export default function WebPushCard() {
       setConfirmReplace(false);
       setNotice('Kredensial dibuat di formulir. Simpan untuk mengaktifkan; private key hanya ditampilkan sebelum disimpan.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Gagal membuat VAPID keys.');
+      const code = cause instanceof DOMException && cause.name === 'TimeoutError'
+        ? 'WEB_PUSH_SAVE_TIMEOUT'
+        : cause instanceof Error && cause.name === 'TypeError'
+          ? 'INTERNAL_SERVER_ERROR'
+          : cause instanceof Error ? cause.message : 'WEB_PUSH_GENERATE_FAILED';
+      setError(errorText(code));
     } finally {
       setGenerating(false);
     }
   };
+
+  const canSave = Boolean(snapshot) && !saving && !generating && Boolean(publicKey) && Boolean(privateKey || snapshot?.configured) && Boolean(subject);
 
   const save = async (forceReplacement = false) => {
     if (snapshot?.configured && privateKey && !forceReplacement) {
@@ -90,20 +104,33 @@ export default function WebPushCard() {
     }
     setSaving(true);
     setError('');
-    setNotice('');
+    setNotice('Menyimpan konfigurasi Web Push…');
     try {
       const response = await fetch('/api/admin/web-push', {
+        signal: AbortSignal.timeout(30000),
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ publicKey, privateKey: privateKey || undefined, subject }),
       });
       const body = await response.json() as { configured?: boolean; error?: string };
       if (!response.ok || body.configured !== true) throw new Error(body.error ?? 'WEB_PUSH_SETTINGS_SAVE_FAILED');
-      await refresh();
+      setNotice('Web Push tersimpan. Memuat ulang status…');
+      try {
+        await refresh();
+      } catch {
+        setError(errorText('WEB_PUSH_SETTINGS_RETRY'));
+        return;
+      }
       setConfirmSaveReplacement(false);
       setNotice('Web Push tersimpan. Private key dienkripsi dan tidak ditampilkan kembali.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Gagal menyimpan Web Push.');
+      const code = cause instanceof DOMException && cause.name === 'TimeoutError'
+        ? 'WEB_PUSH_SAVE_TIMEOUT'
+        : cause instanceof Error && cause.name === 'TypeError'
+          ? 'INTERNAL_SERVER_ERROR'
+          : cause instanceof Error ? cause.message : 'WEB_PUSH_SETTINGS_SAVE_FAILED';
+      setNotice('');
+      setError(errorText(code));
     } finally {
       setSaving(false);
     }
@@ -114,13 +141,18 @@ export default function WebPushCard() {
     setError('');
     setNotice('');
     try {
-      const response = await fetch('/api/admin/web-push', { method: 'DELETE' });
+      const response = await fetch('/api/admin/web-push', { method: 'DELETE', signal: AbortSignal.timeout(15000) });
       const body = await response.json() as { error?: string };
       if (!response.ok) throw new Error(body.error ?? 'WEB_PUSH_SETTINGS_CLEAR_FAILED');
       await refresh();
       setNotice('Web Push dinonaktifkan. Subscription browser lama akan tetap tersimpan sampai pengguna mematikannya.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Gagal menghapus pengaturan Web Push.');
+      const code = cause instanceof DOMException && cause.name === 'TimeoutError'
+        ? 'WEB_PUSH_SAVE_TIMEOUT'
+        : cause instanceof Error && cause.name === 'TypeError'
+          ? 'INTERNAL_SERVER_ERROR'
+          : cause instanceof Error ? cause.message : 'WEB_PUSH_SETTINGS_CLEAR_FAILED';
+      setError(errorText(code));
     } finally {
       setSaving(false);
     }
@@ -141,7 +173,7 @@ export default function WebPushCard() {
       </div>
       {environmentLocked && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">VAPID dikunci oleh environment. Kosongkan VAPID_* di server agar pengaturan dashboard berlaku.</p>}
       {snapshot?.configured && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Mengganti VAPID key akan membuat subscription browser lama tidak dapat menerima push dan pengguna perlu mendaftar ulang.</p>}
-      {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
+      {notice && <p role="status" aria-live="polite" className={`text-sm ${saving ? 'text-blue-700' : 'text-emerald-700'}`}>{notice}</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="grid gap-3">
         <Field label="VAPID public key">
@@ -158,8 +190,8 @@ export default function WebPushCard() {
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           Mengganti VAPID key memutus notifikasi pada subscription browser yang ada. Tetap simpan rotasi key ini?
           <div className="mt-2 flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setConfirmSaveReplacement(false)}>Batal</Button>
-            <Button type="button" onClick={() => void save(true)}>Simpan key baru</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => setConfirmSaveReplacement(false)}>Batal</Button>
+            <Button type="button" disabled={!canSave} onClick={() => void save(true)}>Simpan key baru</Button>
           </div>
         </div>
       )}
@@ -176,7 +208,7 @@ export default function WebPushCard() {
         <Button type="button" variant="outline" disabled={!snapshot || saving || generating || environmentLocked} onClick={() => void generate()}>
           {generating ? 'Membuat…' : 'Generate kredensial'}
         </Button>
-        <Button type="button" disabled={!snapshot || saving || generating || environmentLocked || !publicKey || (!privateKey && !snapshot.configured) || !subject} onClick={() => void save()}>
+        <Button type="button" disabled={!canSave} onClick={() => void save()}>
           {saving ? 'Menyimpan…' : 'Simpan Web Push'}
         </Button>
         {snapshot?.configured && <Button type="button" variant="outline" disabled={saving || Boolean(environmentLocked)} onClick={() => void clear()}>Hapus konfigurasi</Button>}

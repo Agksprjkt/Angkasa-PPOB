@@ -31,7 +31,13 @@ export async function GET(request: NextRequest) {
   if (!(await requireAdmin(request))) {
     return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
   }
-  const resolved = await getWebPushConfig();
+  let resolved;
+  try {
+    resolved = await getWebPushConfig();
+  } catch (error) {
+    console.error('[ADMIN_WEB_PUSH_CONFIG_READ_FAILED]', error instanceof Error ? error.name : 'unknown');
+    return NextResponse.json({ error: 'WEB_PUSH_SETTINGS_UNAVAILABLE' }, { status: 503 });
+  }
   return NextResponse.json({
     configured: resolved.enabled,
     publicKey: resolved.publicKey,
@@ -105,15 +111,29 @@ export async function PUT(request: NextRequest) {
   if (!isValidVapidSubject(subject)) {
     return NextResponse.json({ error: 'INVALID_VAPID_SUBJECT' }, { status: 400 });
   }
-  const existingConfig = await getWebPushConfig();
+  let existingConfig;
+  try {
+    existingConfig = await getWebPushConfig();
+  } catch (error) {
+    console.error('[ADMIN_WEB_PUSH_CONFIG_READ_FAILED]', error instanceof Error ? error.name : 'unknown');
+    return NextResponse.json({ error: 'WEB_PUSH_SETTINGS_UNAVAILABLE' }, { status: 503 });
+  }
   if (!privateKey && existingConfig.sources.privateKey === 'environment') {
     return NextResponse.json({ error: 'VAPID_ENVIRONMENT_LOCKED' }, { status: 409 });
   }
 
+  let values;
   try {
-    const { values } = await getIntegrationConfig();
-    const resolvedPrivateKey = privateKey || values.vapidPrivateKey?.trim() || '';
-    if (!isValidVapidKeyPair(publicKey, resolvedPrivateKey)) throw new Error('INVALID_VAPID_KEYS');
+    ({ values } = await getIntegrationConfig());
+  } catch (error) {
+    console.error('[ADMIN_WEB_PUSH_SETTINGS_READ_FAILED]', error instanceof Error ? error.name : 'unknown');
+    return NextResponse.json({ error: 'WEB_PUSH_SETTINGS_UNAVAILABLE' }, { status: 503 });
+  }
+  const resolvedPrivateKey = privateKey || values.vapidPrivateKey?.trim() || '';
+  if (!isValidVapidKeyPair(publicKey, resolvedPrivateKey)) {
+    return NextResponse.json({ error: 'INVALID_VAPID_KEYS' }, { status: 400 });
+  }
+  try {
     await saveIntegrationSettings(adminId, {
       vapidPublicKey: publicKey,
       ...(privateKey ? { vapidPrivateKey: privateKey } : {}),
@@ -121,9 +141,7 @@ export async function PUT(request: NextRequest) {
     }, []);
     return NextResponse.json({ configured: true }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    if (error instanceof Error && error.message === 'INVALID_VAPID_KEYS') {
-      return NextResponse.json({ error: 'INVALID_VAPID_KEYS' }, { status: 400 });
-    }
+    console.error('[ADMIN_WEB_PUSH_SETTINGS_SAVE_FAILED]', error instanceof Error ? error.name : 'unknown');
     return NextResponse.json({ error: 'WEB_PUSH_SETTINGS_SAVE_FAILED' }, { status: 503 });
   }
 }
@@ -136,7 +154,8 @@ export async function DELETE(request: NextRequest) {
   try {
     await saveIntegrationSettings(adminId, {}, ['vapidPublicKey', 'vapidPrivateKey', 'vapidSubject']);
     return NextResponse.json({ configured: false }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch {
+  } catch (error) {
+    console.error('[ADMIN_WEB_PUSH_SETTINGS_CLEAR_FAILED]', error instanceof Error ? error.name : 'unknown');
     return NextResponse.json({ error: 'WEB_PUSH_SETTINGS_CLEAR_FAILED' }, { status: 503 });
   }
 }

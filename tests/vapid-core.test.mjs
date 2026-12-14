@@ -30,4 +30,14 @@ test('admin VAPID route is admin-only, rate-limited, validates pairs, stores key
   assert.match(getResponse, /publicKey: resolved\.publicKey/);
   assert.doesNotMatch(getResponse, /privateKey\s*:/);
   assert.doesNotMatch(getResponse, /resolved\.privateKey/);
+  const save = await readFile(new URL('../src/components/system-settings/WebPushCard.tsx', import.meta.url), 'utf8');
+  assert.match(save, /setNotice\('Menyimpan konfigurasi Web Push…'\)/);
+  assert.match(save, /Web Push tersimpan\. Private key dienkripsi/);
+  assert.match(save, /setError\(errorText\(code\)\)/);
+  assert.match(save, /disabled=\{!canSave\} onClick=\{\(\) => void save\(\)\}/);
+  assert.match(save, /Menyimpan konfigurasi Web Push/);
+  assert.match(save, /setError\(errorText\(code\)\)/);
+  assert.match(route, /ADMIN_WEB_PUSH_SETTINGS_READ_FAILED/);
+  assert.match(route, /ADMIN_WEB_PUSH_SETTINGS_SAVE_FAILED/);
+  assert.match(route, /WEB_PUSH_SETTINGS_SAVE_FAILED/);
 });
