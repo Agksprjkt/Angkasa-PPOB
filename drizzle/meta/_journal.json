@@ -253,6 +253,13 @@
       "when": 1797102469984,
       "tag": "0035_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797102469986,
+      "tag": "0036_push_promotion_campaigns",
+      "breakpoints": true
     }
   ]
 }

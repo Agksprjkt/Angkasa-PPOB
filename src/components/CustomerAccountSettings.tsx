@@ -99,6 +99,14 @@ export default function CustomerAccountSettings({
       if (!('PushManager' in window) || !('serviceWorker' in navigator) || !('Notification' in window)) {
         throw new Error('Browser ini tidak mendukung notifikasi push.');
       }
+      let permission: NotificationPermission | undefined;
+      if (!pushEnabled) {
+        if (!window.isSecureContext) throw new Error('Notifikasi push memerlukan koneksi HTTPS.');
+        permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error(permission === 'denied'
+          ? 'Izin notifikasi diblokir di browser. Ubah izin situs di pengaturan browser.'
+          : 'Izin notifikasi tidak diberikan.');
+      }
       const settingsResponse = await fetch('/api/user/push-subscription', { cache: 'no-store' });
       const settings = await settingsResponse.json() as { enabled: boolean; publicKey: string };
       if (!settingsResponse.ok || !settings.enabled) throw new Error('Notifikasi belum tersedia.');
@@ -113,13 +121,9 @@ export default function CustomerAccountSettings({
         }
         setPushEnabled(false);
       } else {
-        if (!window.isSecureContext) throw new Error('Notifikasi push memerlukan koneksi HTTPS.');
         const registration = await navigator.serviceWorker.register('/sw.js');
         await navigator.serviceWorker.ready;
-        const permission = await Notification.requestPermission();
-        if (permission !== 'granted') throw new Error(permission === 'denied'
-          ? 'Izin notifikasi diblokir di browser. Ubah izin situs di pengaturan browser.'
-          : 'Izin notifikasi tidak diberikan.');
+        if (Notification.permission !== 'granted') throw new Error('Izin notifikasi tidak tersedia.');
         const applicationServerKey = Uint8Array.from(
           atob(settings.publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - settings.publicKey.length % 4) % 4)),
           (char) => char.charCodeAt(0),

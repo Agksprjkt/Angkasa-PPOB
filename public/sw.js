@@ -1,6 +1,6 @@
 const CACHE_NAME = 'payku-static-v3';
 const PRECACHE_ASSETS = [
-  '/manifest.json',
+  '/api/manifest',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

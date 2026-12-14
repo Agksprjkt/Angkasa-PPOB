@@ -27,6 +27,7 @@ import SystemSettingsPanel from '@/components/SystemSettingsPanel';
 import StoreLogo from '@/components/StoreLogo';
 import AdminTransactionsPanel from '@/components/AdminTransactionsPanel';
 import PromotionManagementPanel from '@/components/PromotionManagementPanel';
+import PushPromotionCampaignPanel from '@/components/PushPromotionCampaignPanel';
 import AnnouncementPopupPanel from '@/components/AnnouncementPopupPanel';
 import VoucherManagementPanel from '@/components/VoucherManagementPanel';
 import FlashSalePanel from '@/components/FlashSalePanel';
@@ -318,7 +319,7 @@ export default function AdminPanel() {
     | 'flash-sales'
   >('metrics');
   const [productView, setProductView] = useState<ProductAdminView>('all');
-  const [promotionView, setPromotionView] = useState<'banners' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers'>('banners');
+  const [promotionView, setPromotionView] = useState<'banners' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers' | 'push-campaigns'>('banners');
   const [isPromotionMenuOpen, setIsPromotionMenuOpen] = useState(false);
   const [settingsView, setSettingsView] = useState<'profile' | 'seo' | 'payments' | 'legal'>('profile');
   const [isProductMenuOpen, setIsProductMenuOpen] = useState(false);
@@ -744,6 +745,7 @@ export default function AdminPanel() {
     'flash-sales': 'Flash Sale',
     featured: 'Produk Unggulan',
     vouchers: 'Kode Voucher',
+    'push-campaigns': 'Kampanye Push',
   } as const;
   const activeSectionLabel =
     activeAdminTab === 'products'
@@ -980,6 +982,7 @@ export default function AdminPanel() {
                   { id: 'flash-sales', label: 'Flash Sale', icon: Zap },
                   { id: 'featured', label: 'Produk Unggulan', icon: Flame },
                   { id: 'vouchers', label: 'Voucher', icon: Ticket },
+                  { id: 'push-campaigns', label: 'Kampanye Push', icon: BellRing },
                 ] as const).map((item) => (
                   <SidebarNavButton
                     key={item.id}
@@ -2009,7 +2012,9 @@ export default function AdminPanel() {
         <AdminTransactionsPanel initialStatus={transactionsInitialStatus} />
       )}
 
-      {activeAdminTab === 'promotions' && (
+      {activeAdminTab === 'promotions' && promotionView === 'push-campaigns' && <PushPromotionCampaignPanel />}
+
+      {activeAdminTab === 'promotions' && promotionView !== 'push-campaigns' && (
         promotionView === 'announcements' ? (
           <AnnouncementPopupPanel />
         ) : promotionView === 'flash-sales' ? (

@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 
 async function getMember(request: NextRequest) {
   const session = await getAuth().api.getSession({ headers: request.headers });
-  if (!session || !['user', 'agent'].includes(session.user.role ?? 'user')) return null;
+  if (!session || !['user', 'agent', 'admin'].includes(session.user.role ?? 'user')) return null;
   return session.user.id;
 }
 

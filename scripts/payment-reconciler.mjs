@@ -4,6 +4,8 @@ const productSyncEndpoint = process.env.DIGIFLAZZ_SYNC_URL
   ?? 'http://app:3000/api/internal/digiflazz-product-sync';
 const tokoVoucherSyncEndpoint = process.env.TOKOVOUCHER_SYNC_URL
   ?? 'http://app:3000/api/internal/tokovoucher-product-sync';
+const pushCampaignEndpoint = process.env.PUSH_CAMPAIGN_SCHEDULER_URL
+  ?? 'http://app:3000/api/internal/push-campaigns';
 const secret = process.env.PAYMENT_RECONCILER_SECRET;
 const intervalMs = 60_000;
 
@@ -17,6 +19,7 @@ while (true) {
     ['Payment reconciliation', endpoint],
     ['Digiflazz product sync check', productSyncEndpoint],
     ['TokoVoucher product sync check', tokoVoucherSyncEndpoint],
+    ['Push campaign scheduler', pushCampaignEndpoint],
   ]) {
     try {
       const response = await fetch(url, {

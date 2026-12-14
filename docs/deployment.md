@@ -459,6 +459,8 @@ The cron still needs `PAYMENT_RECONCILER_SECRET` from the protected `/opt/ppob/.
 to authenticate to the app. Do not put the Telegram token in a VPS secret file,
 crontab, or environment variable.
 
+The payment reconciler container also processes due promotion pushes every minute. Ensure it runs in deployment and has the same `PAYMENT_RECONCILER_SECRET` as the app. For another scheduler, POST `/api/internal/push-campaigns` with `Authorization: Bearer <PAYMENT_RECONCILER_SECRET>` at least once per minute. This protected endpoint uses a Redis lease when Redis is available to avoid concurrent campaign sends.
+
 Install the three scripts and schedule them. The VPS clock must be set to
 `Asia/Jakarta` (`sudo timedatectl set-timezone Asia/Jakarta`), otherwise a crontab
 hour does not mean WIB. The recap runs at `23:00` WIB and the nightly backup

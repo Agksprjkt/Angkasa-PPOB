@@ -91,6 +91,23 @@ export const pushSubscriptions = pgTable(
   ],
 );
 
+export const pushCampaigns = pgTable(
+  'push_promotion_campaigns',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    url: text('url').notNull(),
+    frequency: text('frequency').$type<'once' | 'daily' | 'weekly' | 'monthly'>().notNull(),
+    nextRunAt: integer('nextRunAt', { mode: 'timestamp_ms' }),
+    lastSentAt: integer('lastSentAt', { mode: 'timestamp_ms' }),
+    sentCount: integer('sentCount').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('push_promotion_campaigns_next_run_idx').on(table.nextRunAt)],
+);
+
 export const transactionPins = pgTable(
   'transaction_pins',
   {

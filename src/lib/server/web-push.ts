@@ -82,6 +82,21 @@ export async function removePushSubscription(userId: string, endpoint: string) {
   await getDatabase().delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpointHash, endpointHash(endpoint))));
 }
 
+export async function sendPromotionPush(subscriptionEncrypted: string, payload: { title: string; body: string; url: string }) {
+  const client = await getPushClient();
+  try {
+    await client.sendNotification(
+      JSON.parse(decryptSecret(AAD, subscriptionEncrypted)) as PushSubscription,
+      JSON.stringify(payload),
+    );
+    return true;
+  } catch (error) {
+    const code = (error as { statusCode?: number }).statusCode;
+    if (code === 404 || code === 410) return false;
+    throw error;
+  }
+}
+
 export async function sendOrderStatusPush(userId: string, status: 'success' | 'failed', invoiceId: string) {
   const db = getDatabase();
   const rows = await db.select({ id: pushSubscriptions.id, subscriptionEncrypted: pushSubscriptions.subscriptionEncrypted }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
