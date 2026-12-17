@@ -69,6 +69,17 @@ export const PRODUCT_CATEGORY_ITEMS: Partial<Record<
   },
 };
 
+// Next hands the raw URL segment to the route params, so a category with a
+// space arrives as "Paket%20SMS%20%26%20Telpon" and never matches the stored
+// name. Decode once at the edge of the app, where the param is first read.
+export function decodeRouteCategory(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function productCategoryItem(category: ProductCategory) {
   return PRODUCT_CATEGORY_ITEMS[category] ?? {
     label: categoryLabel(category), icon: LayoutGrid, iconClass: 'text-slate-600', tileClass: 'bg-slate-100',

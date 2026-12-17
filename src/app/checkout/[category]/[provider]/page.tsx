@@ -21,6 +21,7 @@ import Header from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { usePPOB } from '@/context/PPOBContext';
 import { resolveProviderName, sameProviderName } from '@/lib/provider-alias';
+import { decodeRouteCategory, categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
 import type { Product, ProductCategory } from '@/types/ppob';
 
 const categories = new Set<ProductCategory>([
@@ -95,6 +96,10 @@ const orderSteps: Record<ProductCategory, string[]> = {
   ],
 };
 
+// Vendor-fed categories (e.g. "Paket SMS & Telpon") have no bespoke guide, so
+// they follow the phone top-up flow instead of crashing on a missing entry.
+const defaultOrderSteps = orderSteps.pulsa;
+
 function decodeRouteSegment(value: string) {
   try {
     return decodeURIComponent(value);
@@ -108,26 +113,28 @@ export default function ProviderCheckoutPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { products, role, catalogPending } = usePPOB();
-  const category = categories.has(params.category as ProductCategory) ||
-    products.some((product) => product.customCategorySlug === params.category)
-    ? params.category as ProductCategory
+  const routeCategory = decodeRouteCategory(params.category);
+  const category = categories.has(routeCategory as ProductCategory) ||
+    products.some((product) => product.customCategorySlug === routeCategory || product.category === routeCategory)
+    ? routeCategory as ProductCategory
     : null;
   const providerName = decodeRouteSegment(params.provider);
   const initialSearch = searchParams.get('search')?.trim() ?? '';
   const providerProducts = useMemo(
     () => products.filter((product) =>
       product.status === 'active' &&
-      ((product.customCategorySlug === params.category) ||
+      ((product.customCategorySlug === routeCategory) ||
         (product.category === category && !product.customCategorySlug)) &&
       sameProviderName(
         resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
         providerName,
       ),
     ),
-    [category, products, providerName],
+    [category, products, providerName, routeCategory],
   );
   const provider = providerProducts[0];
   const providerLoading = catalogPending && !provider;
+  const categoryName = category ? categoryLabels[category] ?? dynamicCategoryLabel(category) : '';
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [destination, setDestination] = useState('');
   const [customerName, setCustomerName] = useState<string | undefined>();
@@ -145,7 +152,7 @@ export default function ProviderCheckoutPage() {
 
   const shareProvider = async () => {
     const shareData = {
-      title: `${categoryLabels[category ?? 'game']} ${providerName}`,
+      title: `${category ? categoryName : 'Game'} ${providerName}`,
       text: `Lihat produk ${providerName}`,
       url: window.location.href,
     };
@@ -262,7 +269,7 @@ export default function ProviderCheckoutPage() {
 
               <div className="min-w-0 flex-1">
                 <h1 className="pr-10 text-2xl font-bold leading-tight text-slate-900 sm:pr-12 sm:text-3xl">{providerName}</h1>
-                <p className="mt-0.5 text-sm text-slate-500">{categoryLabels[category]}</p>
+                <p className="mt-0.5 text-sm text-slate-500">{categoryName}</p>
                 <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow-sm">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   100% Legal &amp; Aman
@@ -311,10 +318,10 @@ export default function ProviderCheckoutPage() {
               className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4"
             >
               <h2 className="text-sm font-semibold text-slate-900">
-                Cara pesan {categoryLabels[category]} {providerName}
+                Cara pesan {categoryName} {providerName}
               </h2>
               <ol className="mt-2 space-y-1.5 text-sm text-slate-600">
-                {orderSteps[category].map((step, index) => (
+                {(orderSteps[category] ?? defaultOrderSteps).map((step, index) => (
                   <li key={step} className="flex gap-2">
                     <span className="font-semibold text-emerald-700">{index + 1}.</span>
                     <span>{step}</span>
@@ -364,7 +371,7 @@ export default function ProviderCheckoutPage() {
             <h2 className="mb-4 text-base font-bold text-slate-900">Detail Pesanan</h2>
             <dl className="space-y-3 text-sm">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">{categoryLabels[category]}</dt>
+                <dt className="text-slate-500">{categoryName}</dt>
                 <dd className="text-right font-semibold text-slate-800">{providerName}</dd>
               </div>
               <div className="flex justify-between gap-3">

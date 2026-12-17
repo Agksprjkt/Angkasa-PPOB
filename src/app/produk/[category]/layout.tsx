@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { eq } from 'drizzle-orm';
 import { getDatabase } from '@/lib/server/db/client';
-import { customProductCategories } from '@/lib/server/db/schema';
-import { PRODUCT_CATEGORY_ORDER, productCategoryItem } from '@/lib/product-categories';
+import { customProductCategories, products } from '@/lib/server/db/schema';
+import { PRODUCT_CATEGORY_ORDER, decodeRouteCategory, productCategoryItem } from '@/lib/product-categories';
 import type { ProductCategory } from '@/types/ppob';
 
 export async function generateMetadata({
@@ -10,11 +10,20 @@ export async function generateMetadata({
 }: {
   params: Promise<{ category: string }>;
 }): Promise<Metadata> {
-  const { category } = await params;
-  const custom = PRODUCT_CATEGORY_ORDER.includes(category as ProductCategory)
-    ? null
+  const { category: rawCategory } = await params;
+  const category = decodeRouteCategory(rawCategory);
+  const builtIn = PRODUCT_CATEGORY_ORDER.includes(category as ProductCategory);
+  const custom = builtIn
+    ? undefined
     : (await getDatabase().select().from(customProductCategories).where(eq(customProductCategories.slug, category)).limit(1))[0];
-  if (!PRODUCT_CATEGORY_ORDER.includes(category as ProductCategory) && !custom) {
+  // Vendor-fed categories (e.g. "Paket SMS & Telpon") exist only as a value on
+  // products, so the route must accept them the same way the page does.
+  const known = builtIn || Boolean(custom) || (await getDatabase()
+    .select({ category: products.category })
+    .from(products)
+    .where(eq(products.category, category))
+    .limit(1)).length > 0;
+  if (!known) {
     return {
       title: 'Kategori tidak ditemukan',
       alternates: { canonical: '/produk' },
@@ -25,7 +34,7 @@ export async function generateMetadata({
   return {
     title: label,
     description: `Pilih provider ${label} untuk melihat produk yang tersedia.`,
-    alternates: { canonical: `/produk/${category}` },
+    alternates: { canonical: `/produk/${encodeURIComponent(category)}` },
   };
 }
 

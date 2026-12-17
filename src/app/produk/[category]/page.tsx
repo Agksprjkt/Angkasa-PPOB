@@ -11,7 +11,11 @@ import {
   useDeferredModal,
 } from '@/components/DeferredStorefrontModals';
 import { usePPOB } from '@/context/PPOBContext';
-import { PRODUCT_CATEGORY_ORDER, productCategoryItem } from '@/lib/product-categories';
+import {
+  PRODUCT_CATEGORY_ORDER,
+  decodeRouteCategory,
+  productCategoryItem,
+} from '@/lib/product-categories';
 import type { ProductCategory } from '@/types/ppob';
 
 export default function ProductCategoryPage() {
@@ -22,9 +26,10 @@ export default function ProductCategoryPage() {
   const [isAuthOpen, setIsAuthOpen] = useDeferredModal();
   const [isDepositOpen, setIsDepositOpen] = useDeferredModal();
 
-  const category = PRODUCT_CATEGORY_ORDER.includes(params.category as ProductCategory) ||
-    products.some((product) => product.category === params.category || product.customCategorySlug === params.category)
-    ? params.category
+  const routeCategory = decodeRouteCategory(params.category);
+  const category = PRODUCT_CATEGORY_ORDER.includes(routeCategory as ProductCategory) ||
+    products.some((product) => product.category === routeCategory || product.customCategorySlug === routeCategory)
+    ? routeCategory
     : null;
   const search = searchParams.get('search')?.trim() ?? '';
   const returnTo = searchParams.get('from') === 'all' ? '/produk' : '/';

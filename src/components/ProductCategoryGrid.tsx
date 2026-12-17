@@ -34,7 +34,7 @@ function CategoryTile({
 
   return (
     <Link
-      href={`/produk/${category}?from=${origin}`}
+      href={`/produk/${encodeURIComponent(category)}?from=${origin}`}
       className="storefront-interactive flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
     >
       <span className={`flex h-11 w-11 items-center justify-center rounded-full ${tileClass} ${iconClass}`}>

@@ -6,6 +6,20 @@ import {
   isPostpaidProduct,
   postpaidCategoriesOf,
 } from '../src/lib/product-kind.ts';
+import { decodeRouteCategory } from '../src/lib/product-categories.ts';
+
+test('decodeRouteCategory turns an encoded segment back into the stored category name', () => {
+  // Next passes the raw URL segment, so a category with a space would never
+  // match "Paket SMS & Telpon" and the page rendered "Kategori tidak ditemukan".
+  assert.equal(
+    decodeRouteCategory('Paket%20SMS%20%26%20Telpon'),
+    'Paket SMS & Telpon',
+  );
+  assert.equal(decodeRouteCategory('pulsa'), 'pulsa');
+  assert.equal(decodeRouteCategory('Paket SMS & Telpon'), 'Paket SMS & Telpon');
+  // A stray "%" is not a valid escape and must not throw.
+  assert.equal(decodeRouteCategory('100%'), '100%');
+});
 
 test('postpaid classification comes from product kind, not its category', () => {
   assert.equal(isPostpaidProduct({ category: 'tagihan', productKind: 'regular' }), false);
