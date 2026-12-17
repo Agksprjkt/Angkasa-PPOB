@@ -459,6 +459,12 @@ The cron still needs `PAYMENT_RECONCILER_SECRET` from the protected `/opt/ppob/.
 to authenticate to the app. Do not put the Telegram token in a VPS secret file,
 crontab, or environment variable.
 
+The scripts read the keys they need out of `/opt/ppob/.env` by name and never
+source it: `.env` is a Compose file, not shell, so a value containing a space
+(`PPOB_SITE_ADDRESS=angkasapay.store, www.angkasapay.store`) would be parsed as
+a command and abort the job. A quoted or multi-line value must therefore be read
+by name too, not added to `telegram.sh`.
+
 The payment reconciler container also processes due promotion pushes every minute. Ensure it runs in deployment and has the same `PAYMENT_RECONCILER_SECRET` as the app. For another scheduler, POST `/api/internal/push-campaigns` with `Authorization: Bearer <PAYMENT_RECONCILER_SECRET>` at least once per minute. This protected endpoint uses a Redis lease when Redis is available to avoid concurrent campaign sends.
 
 Install the three scripts and schedule them. The VPS clock must be set to
@@ -481,10 +487,11 @@ install -m 750 scripts/vps-daily-report.sh    /opt/ppob/daily-report.sh
 
 Run each script once by hand before trusting the schedule. `backup.sh` must end
 with `backup finished` in the log and the archive must appear in the Telegram
-chat. A missing `TELEGRAM_BOT_TOKEN` only skips the upload; the local archive is
-still written. A failed upload exits non-zero so cron records it in `backup.log`.
-Successful uploads are removed from local storage, so keep the Telegram copy
-available and verify it before relying on remote-only retention.
+chat. Telegram left unconfigured in the dashboard only skips the upload; the
+local archive is still written. A failed upload exits non-zero so cron records
+it in `backup.log`. Successful uploads are removed from local storage, so keep
+the Telegram copy available and verify it before relying on remote-only
+retention.
 
 The three jobs are:
 
@@ -615,18 +622,11 @@ back.
 ## H2H product auto-sync
 
 Digiflazz product auto-sync is on by default at an interval of 1 day.
-TokoVoucher auto-sync is off by default. In Admin > Integrasi H2H, each
-provider has its own toggle and cadence: every 30 minutes, 1 day, 7 days,
-14 days, or 30 days. The first scheduled sync runs after the selected interval;
-manual sync remains available. Successful syncs update provider product data
-and prices. Digiflazz recalculates customer and Member prices using their
-separate markup rules. Newly imported products remain inactive.
-
-The new environment overrides are `DIGIFLAZZ_AUTO_SYNC_INTERVAL` and
-`TOKOVOUCHER_AUTO_SYNC_INTERVAL`, with values `30m`, `1d`, `7d`, `14d`, or
-`30d`. Existing `*_AUTO_SYNC_INTERVAL_DAYS` overrides remain supported for
-day-based schedules; the new interval variable takes precedence if both are
-set.
+Successful syncs update product data and prices using the configured customer
+and Member markup rules. Newly imported products remain inactive. The
+`DIGIFLAZZ_AUTO_SYNC_INTERVAL` override supports `30m`, `1d`, `7d`, `14d`, or
+`30d`; the legacy `DIGIFLAZZ_AUTO_SYNC_INTERVAL_DAYS` override remains
+supported for day-based schedules.
 
 The daily default exists because the sync is also what re-checks provider
 availability: a product the vendor reports as closed is switched off, and one it

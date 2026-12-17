@@ -34,8 +34,10 @@ if ! telegram_ready; then
   exit 0
 fi
 
-db_user=${POSTGRES_USER:-ppob}
-db_name=${POSTGRES_DB:-ppob}
+db_user=${POSTGRES_USER:-$(app_env_value POSTGRES_USER)}
+db_user=${db_user:-ppob}
+db_name=${POSTGRES_DB:-$(app_env_value POSTGRES_DB)}
+db_name=${db_name:-ppob}
 
 # -t unaligned tuples with '|' separators so the shell can split them without jq.
 # Masked destination: the chat should not become a copy of customer phone numbers.

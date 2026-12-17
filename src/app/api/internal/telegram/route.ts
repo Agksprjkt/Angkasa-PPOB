@@ -30,8 +30,31 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'TELEGRAM_NOT_CONFIGURED' }, { status: 503 });
   }
 
-  const endpoint = kind === 'document' ? 'sendDocument' : kind === 'message' ? 'sendMessage' : null;
+  const endpoint = kind === 'document' ? 'sendDocument' : kind === 'message' ? 'sendMessage' : kind === 'delete' ? 'deleteMessage' : null;
   if (!endpoint) return NextResponse.json({ error: 'INVALID_KIND' }, { status: 400 });
+
+  if (kind === 'delete') {
+    const messageId = form.get('messageId');
+    if (typeof messageId !== 'string' || !/^\d+$/.test(messageId)) {
+      return NextResponse.json({ error: 'INVALID_MESSAGE_ID' }, { status: 400 });
+    }
+    try {
+      const response = await fetchTelegram(`https://api.telegram.org/bot${encodeURIComponent(config.botToken)}/deleteMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ chat_id: config.chatId, message_id: messageId }).toString(),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok || typeof result !== 'object' || result === null || !('ok' in result) || result.ok !== true) {
+        return NextResponse.json({ error: 'TELEGRAM_DELETE_FAILED' }, { status: 502 });
+      }
+      return NextResponse.json({ deleted: true }, { headers: { 'Cache-Control': 'no-store' } });
+    } catch {
+      return NextResponse.json({ error: 'TELEGRAM_DELETE_FAILED' }, { status: 502 });
+    }
+  }
+
   const body = new FormData();
   body.set('chat_id', config.chatId);
   if (kind === 'message') {

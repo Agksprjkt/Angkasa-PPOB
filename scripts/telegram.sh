@@ -12,20 +12,22 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 deploy_dir=${DEPLOY_DIR:-/opt/ppob}
 telegram_env=${TELEGRAM_ENV_FILE:-$deploy_dir/.env}
-if [ -f "$telegram_env" ]; then
-  set -a
-  . "$telegram_env"
-  set +a
-fi
 
-telegram_url=${TELEGRAM_INTERNAL_URL:-http://127.0.0.1:3000/api/internal/telegram}
+# Reads one KEY from the app .env by name. The file must never be sourced: its
+# values are not shell literals, so a value with a space
+# (PPOB_SITE_ADDRESS=angkasapay.store, www.angkasapay.store) is parsed as a
+# command and aborts the script before any work happens.
+app_env_value() {
+  [ -f "$telegram_env" ] || return 0
+  sed -n "s/^$1=//p" "$telegram_env" | tail -n 1
+}
+
+telegram_url=${TELEGRAM_INTERNAL_URL:-$(app_env_value TELEGRAM_INTERNAL_URL)}
+telegram_url=${telegram_url:-http://127.0.0.1:3000/api/internal/telegram}
 telegram_url=${telegram_url%/}
 telegram_status_url=${telegram_url%/api/internal/telegram}
 telegram_url=$telegram_status_url/api/internal/telegram
-telegram_secret=${PAYMENT_RECONCILER_SECRET:-}
-if [ -z "$telegram_secret" ] && [ -f "$deploy_dir/.env" ]; then
-  telegram_secret=$(sed -n 's/^PAYMENT_RECONCILER_SECRET=//p' "$deploy_dir/.env" | tail -n 1)
-fi
+telegram_secret=${PAYMENT_RECONCILER_SECRET:-$(app_env_value PAYMENT_RECONCILER_SECRET)}
 
 telegram_ready() {
   [ -n "$telegram_secret" ] || return 1
@@ -38,6 +40,14 @@ telegram_send_message() {
     -H "Authorization: Bearer $telegram_secret" \
     -F kind=message -F "text=$1" "$telegram_status_url/api/internal/telegram") || return 1
   printf '%s' "$response" | sed -n 's/.*"messageId":\([0-9]*\).*/\1/p'
+}
+
+# Removes the message so retention is real, not just a local bookkeeping list.
+telegram_delete_message() {
+  curl -fsS --max-time 30 --retry 2 --retry-delay 3 \
+    -H "Authorization: Bearer $telegram_secret" \
+    -F kind=delete -F "messageId=$1" "$telegram_status_url/api/internal/telegram" \
+    > /dev/null
 }
 
 telegram_send_document() {

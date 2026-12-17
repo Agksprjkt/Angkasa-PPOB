@@ -38,9 +38,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 echo "[$(date -u +%FT%TZ)] dumping database"
-# POSTGRES_USER/POSTGRES_DB come from .env; fall back to the Compose defaults.
-db_user=${POSTGRES_USER:-ppob}
-db_name=${POSTGRES_DB:-ppob}
+# POSTGRES_USER/POSTGRES_DB are read from .env by name; fall back to the
+# Compose defaults.
+db_user=${POSTGRES_USER:-$(app_env_value POSTGRES_USER)}
+db_user=${db_user:-ppob}
+db_name=${POSTGRES_DB:-$(app_env_value POSTGRES_DB)}
+db_name=${db_name:-ppob}
 docker compose exec -T postgres \
   pg_dump --clean --if-exists --no-owner -U "$db_user" -d "$db_name" \
   | gzip -9 > "$work/database.sql.gz"
@@ -91,8 +94,7 @@ echo "[$(date -u +%FT%TZ)] wrote $archive ($(du -h "$archive" | cut -f1))"
 
 # Off-site copy. A missing token only skips the upload; the local archive above
 # is already safe, so a half-configured bot must not fail the nightly job.
-if telegram_ready; then
-  size=$(du -h "$archive" | cut -f1)
+if telegram_ready; then  size=$(du -h "$archive" | cut -f1)
   db_size=$(du -h "$work/database.sql.gz" | cut -f1)
   data_size=$(du -h "$work/data.tar.gz" | cut -f1)
   caption="Backup $stamp · $size (DB $db_size + data $data_size)"
@@ -125,7 +127,7 @@ if telegram_ready; then
     exit 1
   fi
 else
-  echo "[$(date -u +%FT%TZ)] TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing; skipped upload"
+  echo "[$(date -u +%FT%TZ)] telegram is not configured in the app; skipped upload"
 fi
 
 # Keep the newest N archives. Sorting by name works because the stamp is

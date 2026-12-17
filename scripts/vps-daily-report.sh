@@ -28,8 +28,10 @@ if ! telegram_ready; then
   exit 0
 fi
 
-db_user=${POSTGRES_USER:-ppob}
-db_name=${POSTGRES_DB:-ppob}
+db_user=${POSTGRES_USER:-$(app_env_value POSTGRES_USER)}
+db_user=${db_user:-ppob}
+db_name=${POSTGRES_DB:-$(app_env_value POSTGRES_DB)}
+db_name=${db_name:-ppob}
 
 query() {
   docker compose exec -T postgres psql -t -A -F'|' -v ON_ERROR_STOP=1 \
