@@ -24,6 +24,7 @@ import ProductTypeFilters from '@/components/ProductTypeFilters';
 import { getGameProductGroup, buildGameProductGroups } from '@/lib/game-product-group';
 import { sortStorefrontProducts } from '@/lib/storefront-product-order';
 import { categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
+import { isPostpaidCategory, isPostpaidProduct, postpaidCategoriesOf } from '@/lib/product-kind';
 import { discountPercent } from '@/lib/product-pricing';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
 import ProviderCard from '@/components/ProviderCard';
@@ -279,21 +280,34 @@ export default function ProductCatalog({
   );
   const availableBillTypes = useMemo(
     () => [...new Set(products
-      .filter((product) =>       product.status === 'active' && product.productKind === 'postpaid')
+      .filter((product) =>
+        product.status === 'active' &&
+        product.productKind === 'postpaid' &&
+        (product.customCategoryId
+          ? product.customCategorySlug === activeCategory
+          : product.category === activeCategory))
       .map((product) => resolveProviderName(
         product.operator,
         product.providerAlias,
         product.storefrontGroup,
       ))
       .filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id')),
-    [products],
+    [products, activeCategory],
   );
 
-  // Postpaid needs its own flow, so the billable products are collected once.
+  // Postpaid needs its own flow, so the billable products are collected once —
+  // scoped to the category being viewed, otherwise the Pulsa page offered to
+  // check a PLN bill.
+  const postpaidCategories = useMemo(() => postpaidCategoriesOf(products), [products]);
+  const isPostpaidView = isPostpaidCategory(activeCategory, postpaidCategories);
   const billProducts = useMemo(
     () => products.filter((product) =>
-      product.status === 'active' && product.productKind === 'postpaid'),
-    [products],
+      product.status === 'active' &&
+      isPostpaidProduct(product) &&
+      (product.customCategoryId
+        ? product.customCategorySlug === activeCategory
+        : product.category === activeCategory)),
+    [products, activeCategory],
   );
   const regularBillProducts = useMemo(
     () => products.filter((product) =>
@@ -498,7 +512,12 @@ export default function ProductCatalog({
       .filter((product) =>
         product.status === 'active' &&
         (product.category === activeCategory || product.customCategorySlug === activeCategory) &&
-        product.productKind !== 'postpaid' &&
+        // Postpaid has its own provider step: the browse list must offer the
+        // providers a bill can actually be checked against, and a prepaid
+        // category must never offer a postpaid one.
+        (isPostpaidView
+          ? isPostpaidProduct(product)
+          : !isPostpaidProduct(product)) &&
         (!query || `${product.name} ${product.operator} ${product.description}`
           .toLocaleLowerCase('id-ID')
           .includes(query)),
@@ -529,7 +548,7 @@ export default function ProductCatalog({
         });
       });
     return [...groups.values()].sort((a, b) => a.operator.localeCompare(b.operator, 'id'));
-  }, [products, activeCategory, productSearch]);
+  }, [products, activeCategory, productSearch, isPostpaidView]);
 
   if (view === 'browse') {
     return (
@@ -707,14 +726,8 @@ export default function ProductCatalog({
       )}
 
       <CardContent className="space-y-4 p-3 sm:p-6">
-      {activeCategory !== 'tagihan' && customCategories.find((item) => item.slug === activeCategory) && (
+      {customCategories.find((item) => item.slug === activeCategory) && (
         <h2 className="text-sm font-bold text-slate-800">{customCategories.find((item) => item.slug === activeCategory)?.name}</h2>
-      )}
-      {activeCategory !== 'tagihan' && products.some((product) => product.status === 'active' && product.productKind === 'postpaid') && (
-        <section className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
-          <h2 className="text-sm font-semibold text-slate-900">Produk pascabayar</h2>
-          <BillInquiryFlow products={products.filter((product) => product.status === 'active' && product.productKind === 'postpaid')} onRequireAuth={() => onRequireAuth?.()} />
-        </section>
       )}
         {/* CASE 1: PULSA / DATA / VOUCHER */}
         {(activeCategory === 'pulsa' || activeCategory === 'data' || activeCategory === 'voucher') && (
@@ -996,8 +1009,9 @@ export default function ProductCatalog({
           </div>
         )}
 
-        {/* CASE 5: TAGIHAN — quote the bill first, then pay it. */}
-        {activeCategory === 'tagihan' && (
+        {/* CASE 5: TAGIHAN — the bill-type pills only; the regular products are
+            listed below, the postpaid quote sits under the whole grid. */}
+        {isPostpaidView && (
           <div className="space-y-3">
             {view !== 'provider' && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {availableBillTypes.length > 0 && ['All', ...availableBillTypes].map((item) => (
@@ -1016,25 +1030,12 @@ export default function ProductCatalog({
                 </button>
               ))}
             </div>}
-
-            {regularBillProducts.length > 0 && (
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold text-slate-800">Produk reguler</h3>
-                <p className="text-xs text-slate-500">Produk reguler ditampilkan pada daftar produk di bawah.</p>
-              </section>
-            )}
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold text-slate-800">Produk pascabayar</h3>
-              {billProducts.length === 0 ? (
-                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">Belum ada produk pascabayar aktif. Aktifkan produk di dashboard lalu muat ulang halaman.</p>
-              ) : (
-                <BillInquiryFlow products={billProducts} onRequireAuth={() => onRequireAuth?.()} />
-              )}
-            </section>
           </div>
         )}
 
-        {/* DENOMINATION SELECTION GRID */}
+        {/* DENOMINATION SELECTION GRID. A postpaid-only category has no
+            denomination to pick: the bill quote below is the whole flow. */}
+        {!(isPostpaidView && filteredProducts.length + regularBillProducts.length === 0) && (
         <div className="pt-4 border-t border-slate-100">
           {view === 'provider' && activeCategory === 'game' && hasNamedGameGroup && (
             <ProductTypeFilters
@@ -1069,7 +1070,7 @@ export default function ProductCatalog({
           )}
           <div className="flex justify-between items-center mb-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              {`Pilih nominal & produk (${filteredProducts.length + regularBillProducts.length})`}
+              {`Pilih nominal & produk (${filteredProducts.length + (isPostpaidView ? regularBillProducts.length : 0)})`}
             </span>
             {role === 'agent' && (
               <Badge variant="success" className="text-[10px]">
@@ -1090,7 +1091,7 @@ export default function ProductCatalog({
                 </div>
               ))}
             </div>
-          ) : filteredProducts.length + regularBillProducts.length === 0 ? (
+          ) : filteredProducts.length + (isPostpaidView ? regularBillProducts.length : 0) === 0 ? (
             <div className="p-8 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200">
               <HelpCircle className="w-8 h-8 text-slate-400 mx-auto mb-2" />
               <p className="text-xs font-semibold text-slate-700">
@@ -1106,7 +1107,7 @@ export default function ProductCatalog({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
-              {[...filteredProducts, ...regularBillProducts.filter((product) =>
+              {[...filteredProducts, ...(isPostpaidView ? regularBillProducts : []).filter((product) =>
             !filteredProducts.some((item) => item.id === product.id),
           )].map((product) => {
                 const userPrice = product.sellPriceUser;
@@ -1218,6 +1219,20 @@ export default function ProductCatalog({
             </div>
           )}
         </div>
+        )}
+
+        {/* The postpaid quote sits below the product grid so the prepaid
+            denominations stay first, as the storefront expects. */}
+        {isPostpaidView && (
+          <section className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+            <h3 className="text-sm font-semibold text-slate-800">Produk pascabayar</h3>
+            {billProducts.length === 0 ? (
+              <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">Belum ada produk pascabayar aktif. Aktifkan produk di dashboard lalu muat ulang halaman.</p>
+            ) : (
+              <BillInquiryFlow products={billProducts} onRequireAuth={() => onRequireAuth?.()} />
+            )}
+          </section>
+        )}
       </CardContent>
     </Card>
   );

@@ -7,9 +7,20 @@ import {
   PRODUCT_CATEGORY_ORDER,
   productCategoryItem,
 } from '@/lib/product-categories';
+import { isPostpaidCategory, postpaidCategoriesOf } from '@/lib/product-kind';
 
 interface ProductCategoryGridProps {
   variant?: 'home' | 'index';
+}
+
+function TileRow({ categories, origin }: { categories: string[]; origin: 'home' | 'all' }) {
+  return (
+    <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
+      {categories.map((category) => (
+        <CategoryTile key={category} category={category} origin={origin} />
+      ))}
+    </div>
+  );
 }
 
 function CategoryTile({
@@ -45,9 +56,14 @@ export default function ProductCategoryGrid({
     ...products.filter((product) => !product.customCategoryId).map((product) => product.category),
     ...products.map((product) => product.customCategorySlug).filter((slug): slug is string => Boolean(slug)),
   ])];
+  // Postpaid is its own shelf: a bill check is not a top-up, and sharing one
+  // grid made the prepaid tiles count products that category cannot sell there.
+  const postpaidCategories = postpaidCategoriesOf(products);
+  const prepaid = categories.filter((category) => !isPostpaidCategory(category, postpaidCategories));
+  const postpaid = categories.filter((category) => isPostpaidCategory(category, postpaidCategories));
   if (variant === 'home') {
     return (
-      <section id="product-catalog" aria-labelledby="product-categories-heading">
+      <section id="product-catalog" className="space-y-3" aria-labelledby="product-categories-heading">
         <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
           <div className="flex items-center justify-between gap-3">
             <h2 id="product-categories-heading" className="text-base font-bold text-slate-900">
@@ -61,10 +77,9 @@ export default function ProductCategoryGrid({
               <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-8">
-            {categories.map((category) => (
-              <CategoryTile key={category} category={category} origin="home" />
-            ))}
+          <TileRow categories={prepaid} origin="home" />
+          <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
+            {/* Navigation affordance, not a category: the full index lives here. */}
             <Link
               href="/produk"
               className="storefront-interactive flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -78,6 +93,17 @@ export default function ProductCategoryGrid({
             </Link>
           </div>
         </Card>
+        {postpaid.length > 0 && (
+          <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
+            <div className="space-y-0.5">
+              <h2 className="text-base font-bold text-slate-900">Pascabayar</h2>
+              <p className="text-xs text-slate-500">
+                Cek tagihan lalu bayar setelah nominal keluar.
+              </p>
+            </div>
+            <TileRow categories={postpaid} origin="home" />
+          </Card>
+        )}
       </section>
     );
   }
@@ -85,7 +111,7 @@ export default function ProductCategoryGrid({
   return (
     <div className="space-y-8">
       {PRODUCT_CATEGORY_GROUPS.map(({ id, label, categories: grouped }) => {
-        const visible = grouped.filter((category) => categories.includes(category));
+        const visible = grouped.filter((category) => prepaid.includes(category));
         return visible.length ? (
           <section key={id} aria-labelledby={`category-group-${id}`} className="space-y-3">
             <h2 id={`category-group-${id}`} className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800">{label}</h2>
@@ -95,13 +121,21 @@ export default function ProductCategoryGrid({
           </section>
         ) : null;
       })}
-      {categories.filter((category) => !PRODUCT_CATEGORY_ORDER.includes(category as never)).length > 0 && (
+      {prepaid.filter((category) => !PRODUCT_CATEGORY_ORDER.includes(category as never)).length > 0 && (
         <section aria-labelledby="category-group-other" className="space-y-3">
           <h2 id="category-group-other" className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800">Kategori lainnya</h2>
           <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-6">
-            {categories.filter((category) => !PRODUCT_CATEGORY_ORDER.includes(category as never)).map((category) => (
+            {prepaid.filter((category) => !PRODUCT_CATEGORY_ORDER.includes(category as never)).map((category) => (
               <CategoryTile key={category} category={category} origin="all" />
             ))}
+          </div>
+        </section>
+      )}
+      {postpaid.length > 0 && (
+        <section aria-labelledby="category-group-postpaid" className="space-y-3">
+          <h2 id="category-group-postpaid" className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800">Pascabayar</h2>
+          <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-6">
+            {postpaid.map((category) => <CategoryTile key={category} category={category} origin="all" />)}
           </div>
         </section>
       )}
