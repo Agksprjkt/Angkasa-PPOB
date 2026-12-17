@@ -116,14 +116,13 @@ export async function POST(
   if (!product || !isOrderableVendor(product.vendor)) {
     return NextResponse.json({ error: 'RETRY_PRODUCT_UNAVAILABLE' }, { status: 409 });
   }
-  // Manual retry re-charges the buyer and re-sends the order, and the refund path
-  // below is written for Digiflazz. A TokoVoucher pending order is already settled
-  // by the reconciler, so retrying it by hand would risk a double charge.
+  // Manual retry re-charges the buyer and re-sends the order. Only Digiflazz
+  // fulfillment remains supported; retired-vendor products cannot be retried.
   if (product.vendor !== 'Digiflazz') {
     return NextResponse.json(
       {
         error: 'RETRY_NOT_SUPPORTED_FOR_VENDOR',
-        message: 'Pesanan TokoVoucher diselesaikan otomatis oleh reconciler, bukan lewat retry manual.',
+        message: 'Produk dari vendor yang sudah dihentikan tidak dapat dikirim ulang.',
       },
       { status: 409 },
     );

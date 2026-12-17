@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { captcha, phoneNumber } from 'better-auth/plugins';
@@ -115,6 +115,28 @@ const createAuth = (secret: string) => {
             : { data: { ...user, image: `icon:${randomInt(23)}` } },
         },
       },
+      session: {
+        create: {
+          before: async (session, context) => {
+            const existingDeviceId = await context?.getSignedCookie('ppob-device-id', secret);
+            if (existingDeviceId && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(existingDeviceId)) {
+              return { data: { ...session, deviceId: existingDeviceId } };
+            }
+
+            const deviceId = randomUUID();
+            if (context) {
+              await context.setSignedCookie('ppob-device-id', deviceId, secret, {
+                httpOnly: true,
+                maxAge: 60 * 60 * 24 * 365,
+                path: '/',
+                sameSite: 'lax',
+                secure: settings.baseUrl.startsWith('https:'),
+              });
+            }
+            return { data: { ...session, deviceId } };
+          },
+        },
+      },
     },
     database: drizzleAdapter(getDatabase(), {
       provider: databaseMode === 'postgres' ? 'pg' : 'sqlite',
@@ -125,6 +147,15 @@ const createAuth = (secret: string) => {
         verification: verifications,
       },
     }),
+    session: {
+      additionalFields: {
+        deviceId: {
+          type: 'string',
+          required: false,
+          input: false,
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,

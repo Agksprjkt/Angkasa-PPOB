@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import type {
   ProductCategory,
+  ProductKind,
   TransactionStatus,
 } from '@/types/ppob';
 import type { ProductVendor } from '@/lib/vendor-registry';
@@ -107,6 +108,7 @@ export const sessions = sqliteTable('session', {
   updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }).notNull(),
   ipAddress: text('ipAddress'),
   userAgent: text('userAgent'),
+  deviceId: text('deviceId'),
   userId: text('userId')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
@@ -143,6 +145,14 @@ export const verifications = sqliteTable('verification', {
   updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }),
 });
 
+export const customProductCategories = sqliteTable('custom_product_categories', {
+  id: text('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const products = sqliteTable(
   'products',
   {
@@ -150,6 +160,8 @@ export const products = sqliteTable(
     vendorCode: text('vendorCode').notNull(),
     name: text('name').notNull(),
     category: text('category').$type<ProductCategory>().notNull(),
+    customCategoryId: text('customCategoryId').references(() => customProductCategories.id, { onDelete: 'set null' }),
+    productKind: text('productKind').$type<ProductKind>().notNull().default('regular'),
     operator: text('operator').notNull(),
     // Digiflazz groups one brand into several series ("type" in their price list),
     // e.g. XL -> FlexMax / Xtra Combo Flex / Combo Lite.
@@ -186,8 +198,7 @@ export const products = sqliteTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    // A vendor code is only unique inside its own vendor: Digiflazz and
-    // TokoVoucher both ship an "FF5".
+    // A vendor SKU is unique within its source vendor.
     uniqueIndex('products_vendor_code_unique').on(table.vendor, table.vendorCode),
     index('products_category_status_idx').on(table.category, table.status),
     index('products_variant_idx').on(table.category, table.operator, table.variant),
@@ -295,8 +306,8 @@ export const productProviderSettings = sqliteTable(
     pricingValue: integer('pricingValue').notNull().default(0),
     memberPricingType: text('memberPricingType').$type<'fixed' | 'percent'>().notNull().default('fixed'),
     memberPricingValue: integer('memberPricingValue').notNull().default(0),
-    // Another operator name this one is shown as, so two vendors selling the
-    // same brand (Digiflazz "AXIS", TokoVoucher "DATA AXIS") become one card.
+    // Another operator name this one is shown as, so multiple source operators
+    // for the same brand can be presented as one card.
     aliasOf: text('aliasOf'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -457,7 +468,6 @@ export const transactions = sqliteTable(
       reconciliation?: {
         buyerSkuCode: string;
         customerNo: string;
-        vendor?: ProductVendor;
         mode?: 'sandbox' | 'production';
       };
     }>(),

@@ -14,7 +14,6 @@ import {
   digiflazzReconciliationCooldownMs,
   listReconciliationCandidates,
   reconcileBalanceOrder,
-  tokoVoucherReconciliationCooldownMs,
 } from '@/lib/server/orders/reconcile-balance-order';
 import { getDatabase } from '@/lib/server/db/client';
 import { acquireRedisLease } from '@/lib/server/redis';
@@ -96,7 +95,6 @@ async function runReconciliation() {
     listReconciliationCandidates(
       batchSize,
       new Date(Date.now() - digiflazzReconciliationCooldownMs),
-      new Date(Date.now() - tokoVoucherReconciliationCooldownMs),
     ),
   ]);
   let digiflazzConfig: Awaited<ReturnType<typeof getDigiflazzConfig>> | null = null;

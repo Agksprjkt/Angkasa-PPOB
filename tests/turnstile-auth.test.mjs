@@ -69,6 +69,14 @@ test('Turnstile loader reuses the API when it has already loaded', () => {
   assert.match(widgetSource, /function loadTurnstileApi\(\) \{\s*if \(window\.turnstile\) return Promise\.resolve\(\);/);
 });
 
+test('no Turnstile site key prevents widget errors and challenge gating', () => {
+  const inactiveGuard = widgetSource.match(/if \(!open \|\| !turnstileSiteKey \|\| !\['login', 'register'\]\.includes\(activeTab\)\) \{([\s\S]*?)\n    \}/);
+  assert.ok(inactiveGuard, 'missing inactive Turnstile guard');
+  assert.match(inactiveGuard[1], /setTurnstileError\(''\)/);
+  assert.match(widgetSource, /if \(turnstileSiteKey && \(!turnstileToken \|\| !turnstileWidgetId\.current\)\)/);
+  assert.match(widgetSource, /setTurnstileSiteKey\(''\);\s*setTurnstileToken\(''\);\s*setTurnstileError\(''\);/);
+});
+
 test('system config parser keeps auth defaults when optional captcha is not configured', () => {
   const parsed = parseSystemConfig({ auth: { baseUrl: 'https://shop.example.test' } });
   assert.equal(parsed.auth.baseUrl, 'https://shop.example.test');

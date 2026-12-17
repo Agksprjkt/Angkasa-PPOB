@@ -20,6 +20,7 @@ export const {
   accounts,
   verifications,
   products,
+  customProductCategories,
   billInquiries,
   promotionalBanners,
   featuredProducts,

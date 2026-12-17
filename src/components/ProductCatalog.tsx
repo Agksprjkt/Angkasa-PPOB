@@ -23,6 +23,7 @@ import { resolveStoredVariant } from '@/lib/product-variant';
 import ProductTypeFilters from '@/components/ProductTypeFilters';
 import { getGameProductGroup, buildGameProductGroups } from '@/lib/game-product-group';
 import { sortStorefrontProducts } from '@/lib/storefront-product-order';
+import { categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
 import { discountPercent } from '@/lib/product-pricing';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
 import ProviderCard from '@/components/ProviderCard';
@@ -58,7 +59,7 @@ interface ProductCatalogProps {
   ) => void;
 }
 
-const categoryLabels: Record<ProductCategory, string> = {
+const categoryLabels: Record<string, string> = {
   pulsa: 'Pulsa',
   data: 'Paket Data',
   voucher: 'Voucher',
@@ -68,7 +69,7 @@ const categoryLabels: Record<ProductCategory, string> = {
   tagihan: 'Tagihan',
 };
 
-const categoryIcons: Record<ProductCategory, typeof Smartphone> = {
+const categoryIcons: Record<string, typeof Smartphone> = {
   pulsa: Smartphone,
   data: Wifi,
   voucher: Ticket,
@@ -88,7 +89,7 @@ const categoryOrder: ProductCategory[] = [
   'tagihan',
 ];
 
-const categoryStyles: Record<ProductCategory, { active: string; icon: string }> = {
+const categoryStyles: Record<string, { active: string; icon: string }> = {
   pulsa: {
     active: 'border-sky-100 bg-sky-50 text-sky-700',
     icon: 'text-blue-600',
@@ -134,6 +135,20 @@ export default function ProductCatalog({
   const router = useRouter();
 
   const [activeCategory, setActiveCategory] = useState<ProductCategory>(initialCategory);
+  const [customCategories, setCustomCategories] = useState<{ slug: string; name: string }[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/custom-categories', { signal: controller.signal, cache: 'no-store' })
+      .then((response) => response.json())
+      .then((body: { categories?: { slug: string; name: string }[] }) => setCustomCategories(body.categories ?? []))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const availableCategories = useMemo(() => [...new Set([
+    ...categoryOrder,
+    ...products.filter((product) => !product.customCategoryId).map((product) => product.category),
+    ...customCategories.map((category) => category.slug),
+  ])], [products, customCategories]);
   const [destinationNumber, setDestinationNumber] = useState('');
   const [selectedOperator, setSelectedOperator] = useState<string>(initialOperator ?? 'All');
 
@@ -205,7 +220,7 @@ export default function ProductCatalog({
   const availableOperators = useMemo(
     () => [...new Set(
       products
-        .filter((product) => product.status === 'active' && product.category === activeCategory)
+        .filter((product) => product.status === 'active' && (product.category === activeCategory || product.customCategorySlug === activeCategory) && product.productKind !== 'postpaid')
         .map((product) => resolveProviderName(
           product.operator,
           product.providerAlias,
@@ -264,7 +279,7 @@ export default function ProductCatalog({
   );
   const availableBillTypes = useMemo(
     () => [...new Set(products
-      .filter((product) => product.status === 'active' && product.category === 'tagihan')
+      .filter((product) =>       product.status === 'active' && product.productKind === 'postpaid')
       .map((product) => resolveProviderName(
         product.operator,
         product.providerAlias,
@@ -277,14 +292,13 @@ export default function ProductCatalog({
   // Postpaid needs its own flow, so the billable products are collected once.
   const billProducts = useMemo(
     () => products.filter((product) =>
-      product.status === 'active' &&
-      product.category === 'tagihan' &&
-      (selectedBillType === 'All' ||
-        sameProviderName(
-          resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
-          selectedBillType,
-        ))),
-    [products, selectedBillType],
+      product.status === 'active' && product.productKind === 'postpaid'),
+    [products],
+  );
+  const regularBillProducts = useMemo(
+    () => products.filter((product) =>
+      product.status === 'active' && product.category === 'tagihan' && product.productKind !== 'postpaid' && !product.customCategoryId),
+    [products],
   );
 
   // Product types ("Combo Lite", "FlexMax", …) come from the Digiflazz price
@@ -379,8 +393,11 @@ export default function ProductCatalog({
   // Filtered Products
   const filteredProducts = useMemo(() => {
     const filtered = products.filter((p) => {
-      if (p.category !== activeCategory) return false;
+      if (p.category !== activeCategory && p.customCategorySlug !== activeCategory) return false;
       if (p.status !== 'active') return false;
+      if (p.productKind === 'postpaid') return false;
+      if (p.customCategoryId && p.customCategorySlug !== activeCategory) return false;
+      if (!p.customCategoryId && p.category !== activeCategory) return false;
       if (
         view === 'provider' &&
         initialOperator &&
@@ -480,7 +497,8 @@ export default function ProductCatalog({
     products
       .filter((product) =>
         product.status === 'active' &&
-        product.category === activeCategory &&
+        (product.category === activeCategory || product.customCategorySlug === activeCategory) &&
+        product.productKind !== 'postpaid' &&
         (!query || `${product.name} ${product.operator} ${product.description}`
           .toLocaleLowerCase('id-ID')
           .includes(query)),
@@ -488,7 +506,7 @@ export default function ProductCatalog({
       .forEach((product) => {
         // An admin alias merges two vendors selling the same brand into one card.
         const key = providerGroupKey(
-          product.category,
+          activeCategory,
           product.operator,
           product.providerAlias,
           product.storefrontGroup,
@@ -519,8 +537,8 @@ export default function ProductCatalog({
         {showCategoryPicker && (
         <div className="border-b border-slate-200 bg-slate-50 p-3 sm:p-4">
           <div className="grid grid-cols-4 gap-2 text-center sm:grid-cols-4 lg:grid-cols-8">
-            {categoryOrder.map((category) => {
-              const Icon = categoryIcons[category];
+            {availableCategories.map((category) => {
+              const Icon = categoryIcons[category] ?? LayoutGrid;
               const isActive = activeCategory === category;
               return (
                 <button
@@ -534,14 +552,14 @@ export default function ProductCatalog({
                   aria-pressed={isActive}
                   className={`storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
                     isActive
-                      ? categoryStyles[category].active
+                      ? (categoryStyles[category]?.active ?? "border-slate-200 bg-slate-100 text-slate-700")
                       : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  <span className={`flex h-8 w-8 items-center justify-center ${categoryStyles[category].icon}`}>
+                  <span className={`flex h-8 w-8 items-center justify-center ${(categoryStyles[category]?.icon ?? "text-slate-600")}`}>
                     <Icon className="h-5 w-5" />
                   </span>
-                  <span>{categoryLabels[category]}</span>
+                  <span>{categoryLabels[category] ?? dynamicCategoryLabel(category)}</span>
                 </button>
               );
             })}
@@ -567,7 +585,7 @@ export default function ProductCatalog({
                     ? 'Pilih Game'
                     : activeCategory === 'pulsa'
                       ? 'Pilih Operator'
-                      : `Pilih ${categoryLabels[activeCategory]}`
+                      : `Pilih ${(categoryLabels[activeCategory] ?? dynamicCategoryLabel(activeCategory))}`
                   : activeCategory === 'game' ? 'Pilih game' : 'Pilih provider'}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
@@ -605,7 +623,7 @@ export default function ProductCatalog({
           ) : (
             <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-5">
               {providerCards.slice(0, showCategoryPicker ? 10 : undefined).map(({ operator, product, count }) => {
-                const Icon = categoryIcons[activeCategory];
+                const Icon = categoryIcons[activeCategory] ?? LayoutGrid;
                 return (
                   <ProviderCard
                     key={`${activeCategory}:${operator}`}
@@ -652,8 +670,8 @@ export default function ProductCatalog({
     <Card className="shadow-sm border-slate-200/80 overflow-hidden">
       {view !== 'provider' && (
       <div className="grid grid-cols-4 gap-2 border-b border-slate-200 bg-slate-50 p-3 text-center sm:grid-cols-4 lg:grid-cols-8">
-        {categoryOrder.map((category) => {
-          const Icon = categoryIcons[category];
+        {availableCategories.map((category) => {
+          const Icon = categoryIcons[category] ?? LayoutGrid;
           const isActive = activeCategory === category;
           return (
             <button
@@ -665,14 +683,14 @@ export default function ProductCatalog({
               }}
               className={`storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
                 isActive
-                  ? categoryStyles[category].active
+                  ? (categoryStyles[category]?.active ?? "border-slate-200 bg-slate-100 text-slate-700")
                   : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <span className={`flex h-8 w-8 items-center justify-center ${categoryStyles[category].icon}`}>
+              <span className={`flex h-8 w-8 items-center justify-center ${(categoryStyles[category]?.icon ?? "text-slate-600")}`}>
                 <Icon className="h-5 w-5" />
               </span>
-              <span>{categoryLabels[category]}</span>
+              <span>{categoryLabels[category] ?? dynamicCategoryLabel(category)}</span>
             </button>
           );
         })}
@@ -689,6 +707,15 @@ export default function ProductCatalog({
       )}
 
       <CardContent className="space-y-4 p-3 sm:p-6">
+      {activeCategory !== 'tagihan' && customCategories.find((item) => item.slug === activeCategory) && (
+        <h2 className="text-sm font-bold text-slate-800">{customCategories.find((item) => item.slug === activeCategory)?.name}</h2>
+      )}
+      {activeCategory !== 'tagihan' && products.some((product) => product.status === 'active' && product.productKind === 'postpaid') && (
+        <section className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+          <h2 className="text-sm font-semibold text-slate-900">Produk pascabayar</h2>
+          <BillInquiryFlow products={products.filter((product) => product.status === 'active' && product.productKind === 'postpaid')} onRequireAuth={() => onRequireAuth?.()} />
+        </section>
+      )}
         {/* CASE 1: PULSA / DATA / VOUCHER */}
         {(activeCategory === 'pulsa' || activeCategory === 'data' || activeCategory === 'voucher') && (
           <div className="space-y-3">
@@ -769,7 +796,7 @@ export default function ProductCatalog({
                         {(() => {
                           const providerProduct = products.find((product) =>
                             product.status === 'active' &&
-                            product.category === activeCategory &&
+                                                      (product.category === activeCategory || product.customCategorySlug === activeCategory) &&
                             sameProviderName(
                               resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
                               op,
@@ -990,16 +1017,20 @@ export default function ProductCatalog({
               ))}
             </div>}
 
-            {billProducts.length === 0 ? (
-              <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-                Belum ada produk tagihan aktif. Aktifkan produk pascabayar di dashboard lalu muat ulang halaman.
-              </p>
-            ) : (
-              <BillInquiryFlow
-                products={billProducts}
-                onRequireAuth={() => onRequireAuth?.()}
-              />
+            {regularBillProducts.length > 0 && (
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold text-slate-800">Produk reguler</h3>
+                <p className="text-xs text-slate-500">Produk reguler ditampilkan pada daftar produk di bawah.</p>
+              </section>
             )}
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold text-slate-800">Produk pascabayar</h3>
+              {billProducts.length === 0 ? (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">Belum ada produk pascabayar aktif. Aktifkan produk di dashboard lalu muat ulang halaman.</p>
+              ) : (
+                <BillInquiryFlow products={billProducts} onRequireAuth={() => onRequireAuth?.()} />
+              )}
+            </section>
           </div>
         )}
 
@@ -1038,7 +1069,7 @@ export default function ProductCatalog({
           )}
           <div className="flex justify-between items-center mb-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              {`Pilih nominal & produk (${filteredProducts.length})`}
+              {`Pilih nominal & produk (${filteredProducts.length + regularBillProducts.length})`}
             </span>
             {role === 'agent' && (
               <Badge variant="success" className="text-[10px]">
@@ -1059,28 +1090,30 @@ export default function ProductCatalog({
                 </div>
               ))}
             </div>
-          ) : filteredProducts.length === 0 ? (
+          ) : filteredProducts.length + regularBillProducts.length === 0 ? (
             <div className="p-8 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200">
               <HelpCircle className="w-8 h-8 text-slate-400 mx-auto mb-2" />
               <p className="text-xs font-semibold text-slate-700">
-                {products.some((product) => product.status === 'active' && product.category === activeCategory)
+                {products.some((product) => product.status === 'active' && (product.category === activeCategory || product.customCategorySlug === activeCategory) && product.productKind !== 'postpaid')
                   ? 'Tidak ada produk ditemukan'
                   : 'Produk belum tersedia'}
               </p>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                {products.some((product) => product.status === 'active' && product.category === activeCategory)
+                {products.some((product) => product.status === 'active' && (product.category === activeCategory || product.customCategorySlug === activeCategory) && product.productKind !== 'postpaid')
                   ? 'Periksa nomor atau pilih provider lain.'
                   : 'Produk aktif untuk kategori ini akan tampil setelah dikelola di dashboard.'}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
-              {filteredProducts.map((product) => {
+              {[...filteredProducts, ...regularBillProducts.filter((product) =>
+            !filteredProducts.some((item) => item.id === product.id),
+          )].map((product) => {
                 const userPrice = product.sellPriceUser;
                 const memberPrice = product.sellPriceAgent ?? userPrice;
                 const activePrice = role === 'agent' ? memberPrice : userPrice;
                 const discount = discountPercent(activePrice, product.compareAtPrice);
-                const Icon = categoryIcons[product.category];
+                const Icon = categoryIcons[product.category] ?? LayoutGrid;
                 const requiresZone = product.category === 'game' &&
                   gameRequiresServerZone(product.operator);
                 const validGameInput = /^[a-zA-Z0-9._-]{4,64}$/.test(gameUserId.trim()) &&
@@ -1189,3 +1222,5 @@ export default function ProductCatalog({
     </Card>
   );
 }
+
+

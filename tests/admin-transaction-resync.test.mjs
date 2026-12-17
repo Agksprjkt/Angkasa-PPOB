@@ -33,7 +33,6 @@ test('admin resync only accepts pending or success and requires confirmation', (
   assert.match(syncRoute, /current\.status !== 'pending' && current\.status !== 'success'/);
   assert.match(syncRoute, /DIGIFLAZZ_STATUS_CHECK_TOO_OLD/);
   assert.match(syncRoute, /allowSettledCorrection/);
-  assert.match(syncRoute, /SYNC_REQUIRES_DIGIFLAZZ_ORDER/);
 });
 
 test('settled correction refunds once through the ledger idempotency key', () => {

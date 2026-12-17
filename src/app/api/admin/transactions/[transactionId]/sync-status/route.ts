@@ -39,7 +39,6 @@ export async function POST(
       invoiceId: transactions.invoiceId,
       createdAt: transactions.createdAt,
       referenceId: transactions.referenceId,
-      vendorResponse: transactions.vendorResponse,
     })
     .from(transactions)
     .where(eq(transactions.id, transactionId))
@@ -66,8 +65,6 @@ export async function POST(
     if (!config.username || !config.apiKey || (config.mode !== 'sandbox' && config.mode !== 'production')) {
       return errorResponse('VENDOR_NOT_CONFIGURED', 503);
     }
-    const reconciliationVendor = current.vendorResponse?.reconciliation?.vendor ?? 'Digiflazz';
-    if (reconciliationVendor !== 'Digiflazz') return errorResponse('SYNC_REQUIRES_DIGIFLAZZ_ORDER', 409);
     const isSettledCorrection = current.status === 'success';
     try {
       const applied = await reconcileBalanceOrder(transactionId, {

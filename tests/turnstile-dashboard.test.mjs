@@ -25,6 +25,15 @@ test('Turnstile config defaults empty and plugin keys require complete pair', ()
   });
 });
 
+test('a complete dashboard key pair enables Turnstile', () => {
+  assert.deepEqual(resolveTurnstileKeys('dashboard-site', 'dashboard-secret'), {
+    enabled: true, siteKey: 'dashboard-site', secretKey: 'dashboard-secret',
+  });
+  assert.deepEqual(resolveTurnstileKeys('dashboard-site', ''), {
+    enabled: false, siteKey: '', secretKey: '',
+  });
+});
+
 test('Turnstile secret uses encrypted system config secret field', () => {
   assert.ok(storeSource.includes(`'${secretField}'`));
   const previousSecret = process.env.BETTER_AUTH_SECRET;

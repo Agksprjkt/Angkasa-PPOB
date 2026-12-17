@@ -121,12 +121,28 @@ verified by OTP.
 Existing accounts can link Google while signed in. Google identities are not
 silently merged into an existing account during sign-in.
 
+## Web device limit
+
+Customer and agent web accounts may have active sessions on at most three
+browser profiles. A signed, HttpOnly browser cookie groups sessions from the
+same profile as one device; this identifies browser profiles, not physical
+hardware. Clearing that cookie or using another browser profile is counted as a
+new device. Sessions created before this identity was added are counted
+separately until they expire or are revoked.
+
+When a fourth device signs in, web pages and APIs are restricted to
+`/kelola-perangkat` and the required authentication/static resources. The user
+must remove a different device; the current device cannot remove itself. Once
+the active count is back to three, the new session continues automatically.
+Admin accounts and native clients authenticated with a bearer token are not
+subject to this web limit.
+
 ## WhatsApp providers
 
 Set the selected provider and credentials in the server environment, or leave
 those variables empty and configure them from **Admin → Integrasi API**. The
-dashboard supports Fonnte, OpenWA, Digiflazz, TokoVoucher, and AutoMutasi
-credentials. Environment values take precedence over dashboard values; the
+dashboard supports Fonnte, OpenWA, Digiflazz, and AutoMutasi credentials.
+Environment values take precedence over dashboard values; the
 dashboard indicates when a setting is locked by the environment. AutoMutasi
 supports automatic deposits, which are credited only after the server confirms
 the payment. Automatic product-order checkout uses the same AutoMutasi

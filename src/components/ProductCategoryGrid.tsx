@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { LayoutGrid } from 'lucide-react';
+import { usePPOB } from '@/context/PPOBContext';
 import { Card } from '@/components/ui/card';
 import {
   PRODUCT_CATEGORY_GROUPS,
-  PRODUCT_CATEGORY_ITEMS,
   PRODUCT_CATEGORY_ORDER,
+  productCategoryItem,
 } from '@/lib/product-categories';
 
 interface ProductCategoryGridProps {
@@ -15,10 +16,10 @@ function CategoryTile({
   category,
   origin,
 }: {
-  category: (typeof PRODUCT_CATEGORY_ORDER)[number];
+  category: string;
   origin: 'home' | 'all';
 }) {
-  const { label, icon: Icon, iconClass, tileClass } = PRODUCT_CATEGORY_ITEMS[category];
+  const { label, icon: Icon, iconClass, tileClass } = productCategoryItem(category);
 
   return (
     <Link
@@ -38,6 +39,12 @@ function CategoryTile({
 export default function ProductCategoryGrid({
   variant = 'index',
 }: ProductCategoryGridProps) {
+  const { products } = usePPOB();
+  const categories = [...new Set([
+    ...PRODUCT_CATEGORY_ORDER,
+    ...products.filter((product) => !product.customCategoryId).map((product) => product.category),
+    ...products.map((product) => product.customCategorySlug).filter((slug): slug is string => Boolean(slug)),
+  ])];
   if (variant === 'home') {
     return (
       <section id="product-catalog" aria-labelledby="product-categories-heading">
@@ -55,7 +62,7 @@ export default function ProductCategoryGrid({
             </Link>
           </div>
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-8">
-            {PRODUCT_CATEGORY_ORDER.map((category) => (
+            {categories.map((category) => (
               <CategoryTile key={category} category={category} origin="home" />
             ))}
             <Link
@@ -77,21 +84,27 @@ export default function ProductCategoryGrid({
 
   return (
     <div className="space-y-8">
-      {PRODUCT_CATEGORY_GROUPS.map(({ id, label, categories }) => (
-        <section key={id} aria-labelledby={`category-group-${id}`} className="space-y-3">
-          <h2
-            id={`category-group-${id}`}
-            className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800"
-          >
-            {label}
-          </h2>
+      {PRODUCT_CATEGORY_GROUPS.map(({ id, label, categories: grouped }) => {
+        const visible = grouped.filter((category) => categories.includes(category));
+        return visible.length ? (
+          <section key={id} aria-labelledby={`category-group-${id}`} className="space-y-3">
+            <h2 id={`category-group-${id}`} className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800">{label}</h2>
+            <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-6">
+              {visible.map((category) => <CategoryTile key={category} category={category} origin="all" />)}
+            </div>
+          </section>
+        ) : null;
+      })}
+      {categories.filter((category) => !PRODUCT_CATEGORY_ORDER.includes(category as never)).length > 0 && (
+        <section aria-labelledby="category-group-other" className="space-y-3">
+          <h2 id="category-group-other" className="border-b border-slate-200 pb-2 text-sm font-bold text-slate-800">Kategori lainnya</h2>
           <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-6">
-            {categories.map((category) => (
+            {categories.filter((category) => !PRODUCT_CATEGORY_ORDER.includes(category as never)).map((category) => (
               <CategoryTile key={category} category={category} origin="all" />
             ))}
           </div>
         </section>
-      ))}
+      )}
     </div>
   );
 }

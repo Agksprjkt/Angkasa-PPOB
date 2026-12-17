@@ -4,7 +4,6 @@ import { and, eq, gte, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { createDigiflazzTransaction } from '@/lib/digiflazz';
 import { payDigiflazzBill } from '@/lib/digiflazz-postpaid';
-import { payTokoVoucherBill } from '@/lib/tokovoucher-postpaid';
 import { createOrderCode } from '@/lib/order-codes';
 import { getDatabase } from '@/lib/server/db/client';
 import {
@@ -16,10 +15,9 @@ import {
   users,
 } from '@/lib/server/db/schema';
 import { applyBalanceDelta } from '@/lib/server/wallet';
-import { getDigiflazzConfig, getTokoVoucherConfig, getVendorRuntimeConfig } from '@/lib/server/integration-settings';
+import { getDigiflazzConfig, getVendorRuntimeConfig } from '@/lib/server/integration-settings';
 import { isOrderableVendor, isVendorEnabled } from '@/lib/vendor-registry';
-import { createTokoVoucherTransaction } from '@/lib/tokovoucher';
-import { mapTokoVoucherStatus } from '@/lib/tokovoucher-protocol';
+import { isPostpaidProduct } from '@/lib/product-kind';
 import { validateOrderDestination, normalizeOrderDestination } from '@/lib/order-input-validation';
 import { recordProductOutcome } from '@/lib/server/product-health';
 import { sendOrderStatusPush } from '@/lib/server/web-push';
@@ -79,14 +77,9 @@ async function getDatabaseBalance(userId: string) {
   return rows[0]?.balance ?? 0;
 }
 
-// Only the two switches matter here; the full runtime config also carries
-// webhook secrets that this path has no use for.
 async function getVendorSwitchValues() {
-  const config = await getVendorRuntimeConfig();
-  return {
-    digiflazzEnabled: config.digiflazzEnabled,
-    tokovoucherEnabled: config.tokovoucherEnabled,
-  };
+  const { digiflazzEnabled } = await getVendorRuntimeConfig();
+  return { digiflazzEnabled };
 }
 
 export async function createBalanceOrder(
@@ -149,7 +142,7 @@ export async function createBalanceOrder(
   // A postpaid product is priced from an inquiry, never from the price list, so
   // the order must carry one that is still open and belongs to this buyer.
   let billInquiry: typeof billInquiries.$inferSelect | null = null;
-  if (product.category === 'tagihan') {
+  if (isPostpaidProduct(product)) {
     const inquiryId = input.billInquiryId?.trim();
     if (!inquiryId) {
       return { status: 400, body: { error: 'BILL_INQUIRY_REQUIRED' } };
@@ -190,58 +183,22 @@ export async function createBalanceOrder(
     };
   }
 
-  // Credentials are resolved after the product is known, because each vendor has
-  // its own configuration and its own real-transaction switch.
+  if (product.vendor !== 'Digiflazz') {
+    return { status: 503, body: { error: 'PRODUCT_VENDOR_NOT_CONFIGURED' } };
+  }
   let vendorConfig: Awaited<ReturnType<typeof getDigiflazzConfig>>;
-  let tokoVoucherConfig: Awaited<ReturnType<typeof getTokoVoucherConfig>> | null = null;
   try {
-    if (product.vendor === 'TokoVoucher') {
-      tokoVoucherConfig = await getTokoVoucherConfig();
-      vendorConfig = {
-        username: '',
-        apiKey: '',
-        mode: 'sandbox' as const,
-        enableRealTransactions: false,
-        postpaidEnabled: false,
-      };
-    } else {
-      vendorConfig = await getDigiflazzConfig();
-    }
+    vendorConfig = await getDigiflazzConfig();
   } catch (error) {
-    console.error(
-      '[ORDER_VENDOR_SETTINGS_UNAVAILABLE]',
-      error instanceof Error ? error.message : 'Unknown settings error',
-    );
+    console.error('[ORDER_VENDOR_SETTINGS_UNAVAILABLE]', error instanceof Error ? error.message : 'Unknown settings error');
     return { status: 503, body: { error: 'VENDOR_SETTINGS_UNAVAILABLE' } };
   }
-
   const { username, apiKey, mode, enableRealTransactions } = vendorConfig;
-  if (product.vendor === 'Digiflazz') {
-    if (!username || !apiKey || (mode !== 'sandbox' && mode !== 'production')) {
-      return {
-        status: 503,
-        body: {
-          error: 'VENDOR_NOT_CONFIGURED',
-          message: 'Wallet purchases are unavailable until Digiflazz is configured server-side.',
-        },
-      };
-    }
-    if (mode === 'production' && !enableRealTransactions) {
-      return { status: 503, body: { error: 'PRODUCTION_TRANSACTIONS_DISABLED' } };
-    }
-  } else {
-    if (!tokoVoucherConfig?.memberCode || !tokoVoucherConfig.secret) {
-      return {
-        status: 503,
-        body: {
-          error: 'VENDOR_NOT_CONFIGURED',
-          message: 'Wallet purchases are unavailable until TokoVoucher is configured server-side.',
-        },
-      };
-    }
-    if (tokoVoucherConfig.mode === 'production' && !tokoVoucherConfig.enableRealTransactions) {
-      return { status: 503, body: { error: 'PRODUCTION_TRANSACTIONS_DISABLED' } };
-    }
+  if (!username || !apiKey || (mode !== 'sandbox' && mode !== 'production')) {
+    return { status: 503, body: { error: 'VENDOR_NOT_CONFIGURED', message: 'Wallet purchases are unavailable until Digiflazz is configured server-side.' } };
+  }
+  if (mode === 'production' && !enableRealTransactions) {
+    return { status: 503, body: { error: 'PRODUCTION_TRANSACTIONS_DISABLED' } };
   }
 
   const regularPrice = billInquiry
@@ -417,11 +374,7 @@ export async function createBalanceOrder(
             reconciliation: {
               buyerSkuCode: product.vendorCode,
               customerNo: buildDigiflazzCustomerNo(destination, serverZoneId).customerNo,
-              // The reconciler needs the vendor to know whom to ask.
-              vendor: product.vendor,
-              mode: product.vendor === 'TokoVoucher'
-                ? tokoVoucherConfig!.mode
-                : mode === 'production' ? 'production' as const : 'sandbox' as const,
+              mode: mode === 'production' ? 'production' as const : 'sandbox' as const,
             },
           },
         })
@@ -580,8 +533,6 @@ export async function createBalanceOrder(
   }
 
   try {
-    // Both vendors are normalised into the same shape so the settle/refund logic
-    // below stays identical regardless of who fulfils the order.
     let status: 'success' | 'pending' | 'failed';
     let vendorMessage: string;
     let vendorCode: string;
@@ -593,86 +544,34 @@ export async function createBalanceOrder(
       // A bill is paid against the quote the provider already issued, so the
       // vendor reference is the inquiry ref, never the order reference.
       if (billInquiry) {
-        const payment = product.vendor === 'TokoVoucher'
-          ? await payTokoVoucherBill(
-            {
-              memberCode: tokoVoucherConfig!.memberCode,
-              secret: tokoVoucherConfig!.secret,
-              defaultSignature: tokoVoucherConfig!.defaultSignature,
-              mode: tokoVoucherConfig!.mode,
-            },
-            {
-              skuCode: product.vendorCode,
-              customerNo: destination,
-              refId: billInquiry.providerRef,
-              serverId: serverZoneId,
-            },
-          )
-          : await payDigiflazzBill(
-            { username: username ?? '', apiKey: apiKey ?? '', mode: mode === 'production' ? 'production' : 'sandbox' },
-            {
-              skuCode: product.vendorCode,
-              customerNo: destination,
-              refId: billInquiry.providerRef,
-            },
-          );
-        status = product.vendor === 'TokoVoucher'
-          ? mapTokoVoucherStatus(payment.status)
-          : mapDigiflazzStatus(payment.status, payment.rc ?? '');
+        const payment = await payDigiflazzBill(
+          { username, apiKey, mode: mode === 'production' ? 'production' : 'sandbox' },
+          { skuCode: product.vendorCode, customerNo: destination, refId: billInquiry.providerRef },
+        );
+        status = mapDigiflazzStatus(payment.status, payment.rc ?? '');
         vendorMessage = payment.message;
         vendorCode = payment.rc ?? payment.status;
         vendorSn = payment.sn;
         vendorTrxId = payment.trxId ?? null;
-      } else if (product.vendor === 'TokoVoucher') {
-        const response = await createTokoVoucherTransaction(
-          {
-            memberCode: tokoVoucherConfig!.memberCode,
-            secret: tokoVoucherConfig!.secret,
-            defaultSignature: tokoVoucherConfig!.defaultSignature,
-            mode: tokoVoucherConfig!.mode,
-          },
-          {
-            refId: referenceId,
-            vendorCode: product.vendorCode,
-            destination,
-            serverZoneId,
-          },
-        );
-        if (response.refId !== referenceId) {
-          return {
-            status: 202,
-            body: { transaction: createdTransaction, error: 'VENDOR_RESPONSE_UNCLEAR' },
-          };
-        }
-        status = mapTokoVoucherStatus(response.status);
-        vendorMessage = response.message;
-        vendorCode = response.status;
-        vendorSn = response.sn || null;
-        vendorTrxId = response.trxId || null;
       } else {
         const providerResponse: unknown = await createDigiflazzTransaction(
-          { username: username ?? '', apiKey: apiKey ?? '', mode: mode === 'production' ? 'production' : 'sandbox' },
+          { username, apiKey, mode: mode === 'production' ? 'production' : 'sandbox' },
           {
             buyerSkuCode: product.vendorCode,
             customerNo: buildDigiflazzCustomerNo(destination, serverZoneId).customerNo,
             refId: referenceId,
           },
         );
-
         const response = readDigiflazzTransactionResponse(providerResponse);
         if (!response || response.refId !== referenceId) {
-          return {
-            status: 202,
-            body: { transaction: createdTransaction, error: 'VENDOR_RESPONSE_UNCLEAR' },
-          };
+          return { status: 202, body: { transaction: createdTransaction, error: 'VENDOR_RESPONSE_UNCLEAR' } };
         }
         status = mapDigiflazzStatus(response.status, response.rc);
         vendorMessage = response.message;
         vendorCode = response.rc;
         vendorSn = status === 'success' ? response.sn ?? null : null;
         vendorTrxId = response.trxId ?? null;
-      }
-    } catch (error) {
+      }    } catch (error) {
       // Both vendors: an HTTP error or timeout leaves the order pending so the
       // webhook or reconciler can still settle it. Never fail-and-refund here.
       throw error;
@@ -816,3 +715,4 @@ export async function createBalanceOrder(
     };
   }
 }
+

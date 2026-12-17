@@ -5,18 +5,12 @@ import {
   PostpaidProviderError,
   inquiryDigiflazzBill,
 } from '@/lib/digiflazz-postpaid';
-import {
-  TokoVoucherPostpaidError,
-  inquiryTokoVoucherBill,
-} from '@/lib/tokovoucher-postpaid';
 import type { PostpaidErrorCode, PostpaidInquiry } from '@/lib/postpaid-protocol';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
 import { billInquiries, products } from '@/lib/server/db/schema';
-import {
-  getDigiflazzConfig,
-  getTokoVoucherConfig,
-} from '@/lib/server/integration-settings';
+import { getDigiflazzConfig } from '@/lib/server/integration-settings';
+import { isPostpaidProduct } from '@/lib/product-kind';
 import { clientAddress, consumeRateLimit } from '@/lib/server/rate-limit';
 
 export const runtime = 'nodejs';
@@ -79,7 +73,7 @@ export async function POST(request: NextRequest) {
     .where(and(eq(products.id, productId), eq(products.status, 'active')))
     .limit(1);
   if (!product) return errorResponse('PRODUCT_NOT_FOUND', 404);
-  if (product.category !== 'tagihan') {
+  if (!isPostpaidProduct(product)) {
     return errorResponse('NOT_A_BILL_PRODUCT', 400);
   }
 
@@ -105,25 +99,11 @@ export async function POST(request: NextRequest) {
           refId,
         },
       );
-    } else if (product.vendor === 'TokoVoucher') {
-      const config = await getTokoVoucherConfig();
-      if (!config.postpaidEnabled) {
-        return errorResponse(
-          'BILL_PROVIDER_UNAVAILABLE',
-          503,
-          'Pembayaran tagihan TokoVoucher belum diaktifkan oleh admin.',
-        );
-      }
-      inquiry = await inquiryTokoVoucherBill(config, {
-        skuCode: product.vendorCode,
-        customerNo: destination,
-        refId,
-      });
     } else {
       return errorResponse('BILL_PROVIDER_UNAVAILABLE', 503, 'Vendor ini tidak mendukung pascabayar.');
     }
   } catch (error) {
-    if (error instanceof PostpaidProviderError || error instanceof TokoVoucherPostpaidError) {
+    if (error instanceof PostpaidProviderError) {
       return errorResponse(error.code, statusByCode[error.code] ?? 503, error.message);
     }
     console.error(

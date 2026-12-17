@@ -4,7 +4,6 @@ export const generatedSecretBytes = 32;
 
 export const secretTargets = [
   'digiflazzWebhookSecret',
-  'tokovoucherWebhookSecret',
   'listenerWebhookSecret',
   'frontendApiSecret',
   'betterAuthSecret',
@@ -16,7 +15,6 @@ export type SecretTarget = (typeof secretTargets)[number];
 // The auth secret lives in the environment, so it is never stored here.
 export const storedSecretTargets: readonly SecretTarget[] = [
   'digiflazzWebhookSecret',
-  'tokovoucherWebhookSecret',
   'listenerWebhookSecret',
   'frontendApiSecret',
 ];
@@ -75,7 +73,7 @@ export type WebhookSecretProblem =
   | null;
 
 export function webhookSecretProblem(
-  name: 'digiflazzWebhookSecret' | 'tokovoucherWebhookSecret',
+  name: 'digiflazzWebhookSecret',
   value: string,
 ): WebhookSecretProblem {
   if (value.length < 16) return 'TOO_SHORT';

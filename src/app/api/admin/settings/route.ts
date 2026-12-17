@@ -4,7 +4,6 @@ import { getAuthSettings } from '@/lib/server/system-config';
 import {
   getIntegrationConfig,
   getDigiflazzAutoSyncConfig,
-  getTokoVoucherAutoSyncConfig,
   integrationSettingNames,
   isIntegrationSettingEnvironmentOverridden,
   isInternalIntegrationSetting,
@@ -45,7 +44,6 @@ function isPublicWebhookBase(origin: string) {
 function snapshotResponse(
   config: Awaited<ReturnType<typeof getIntegrationConfig>>,
   autoSync: Awaited<ReturnType<typeof getDigiflazzAutoSyncConfig>>,
-  tokoVoucherAutoSync: Awaited<ReturnType<typeof getTokoVoucherAutoSyncConfig>>,
   webhookBaseUrl: string,
 ) {
   const { values, sources } = config;
@@ -54,101 +52,41 @@ function snapshotResponse(
     source: sources[name],
     editable: sources[name] !== 'environment',
   });
-
   return {
     whatsapp: {
-      provider: values.whatsappProvider ?? '',
-      providerSource: sources.whatsappProvider,
-      providerEditable: sources.whatsappProvider !== 'environment',
-      fonnteToken: status('fonnteToken'),
-      openwaApiUrl: values.openwaApiUrl ?? '',
-      openwaApiUrlSource: sources.openwaApiUrl,
-      openwaApiUrlEditable: sources.openwaApiUrl !== 'environment',
-      openwaApiKey: status('openwaApiKey'),
-      openwaSessionId: values.openwaSessionId ?? '',
-      openwaSessionIdSource: sources.openwaSessionId,
+      provider: values.whatsappProvider ?? '', providerSource: sources.whatsappProvider,
+      providerEditable: sources.whatsappProvider !== 'environment', fonnteToken: status('fonnteToken'),
+      openwaApiUrl: values.openwaApiUrl ?? '', openwaApiUrlSource: sources.openwaApiUrl,
+      openwaApiUrlEditable: sources.openwaApiUrl !== 'environment', openwaApiKey: status('openwaApiKey'),
+      openwaSessionId: values.openwaSessionId ?? '', openwaSessionIdSource: sources.openwaSessionId,
       openwaSessionIdEditable: sources.openwaSessionId !== 'environment',
     },
-    telegram: {
-      botToken: status('telegramBotToken'),
-      chatId: values.telegramChatId ?? '',
-      chatIdSource: sources.telegramChatId,
-      chatIdEditable: sources.telegramChatId !== 'environment',
-    },
+    telegram: { botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
     digiflazz: {
-      username: values.digiflazzUsername ?? '',
-      usernameSource: sources.digiflazzUsername,
-      usernameEditable: sources.digiflazzUsername !== 'environment',
-      apiKey: status('digiflazzApiKey'),
-      mode: values.digiflazzMode ?? 'sandbox',
-      modeSource: sources.digiflazzMode,
-      modeEditable: sources.digiflazzMode !== 'environment',
-      enableRealTransactions: values.enableRealTransactions === 'true',
-      enableRealTransactionsSource: sources.enableRealTransactions,
-      enableRealTransactionsEditable:
-        sources.enableRealTransactions !== 'environment',
-      enabled: values.digiflazzEnabled !== 'false',
-      enabledSource: sources.digiflazzEnabled,
-      enabledEditable: sources.digiflazzEnabled !== 'environment',
-      showProducts: values.digiflazzShowProducts !== 'false',
-      showProductsSource: sources.digiflazzShowProducts,
-      showProductsEditable: sources.digiflazzShowProducts !== 'environment',
-      postpaidEnabled: values.digiflazzPostpaidEnabled === 'true',
-      postpaidEnabledSource: sources.digiflazzPostpaidEnabled,
-      postpaidEnabledEditable: sources.digiflazzPostpaidEnabled !== 'environment',
-      webhookSecret: status('digiflazzWebhookSecret'),
-      webhookUrl: `${webhookBaseUrl}/api/digiflazz/webhook`,
-      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
-      autoSync,
+      username: values.digiflazzUsername ?? '', usernameSource: sources.digiflazzUsername,
+      usernameEditable: sources.digiflazzUsername !== 'environment', apiKey: status('digiflazzApiKey'),
+      mode: values.digiflazzMode ?? 'sandbox', modeSource: sources.digiflazzMode,
+      modeEditable: sources.digiflazzMode !== 'environment', enableRealTransactions: values.enableRealTransactions === 'true',
+      enableRealTransactionsSource: sources.enableRealTransactions, enableRealTransactionsEditable: sources.enableRealTransactions !== 'environment',
+      enabled: values.digiflazzEnabled !== 'false', enabledSource: sources.digiflazzEnabled, enabledEditable: sources.digiflazzEnabled !== 'environment',
+      showProducts: values.digiflazzShowProducts !== 'false', showProductsSource: sources.digiflazzShowProducts, showProductsEditable: sources.digiflazzShowProducts !== 'environment',
+      postpaidEnabled: values.digiflazzPostpaidEnabled === 'true', postpaidEnabledSource: sources.digiflazzPostpaidEnabled, postpaidEnabledEditable: sources.digiflazzPostpaidEnabled !== 'environment',
+      webhookSecret: status('digiflazzWebhookSecret'), webhookUrl: `${webhookBaseUrl}/api/digiflazz/webhook`,
+      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl), autoSync,
     },
     listener: {
-      origin: values.listenerOrigin ?? '',
-      originStatus: status('listenerOrigin'),
-      apiKey: status('listenerApiKey'),
-      environment: values.listenerEnvironment ?? 'sandbox',
-      environmentStatus: status('listenerEnvironment'),
-      qrisId: values.listenerQrisId ?? '',
-      qrisIdStatus: status('listenerQrisId'),
-      enabled: values.listenerEnabled === 'true',
-      enabledStatus: status('listenerEnabled'),
-      allowGuestOrders: values.listenerAllowGuestOrders === 'true',
-      allowGuestOrdersStatus: status('listenerAllowGuestOrders'),
-      webhookSecret: status('listenerWebhookSecret'),
+      origin: values.listenerOrigin ?? '', originStatus: status('listenerOrigin'), apiKey: status('listenerApiKey'),
+      environment: values.listenerEnvironment ?? 'sandbox', environmentStatus: status('listenerEnvironment'),
+      qrisId: values.listenerQrisId ?? '', qrisIdStatus: status('listenerQrisId'), enabled: values.listenerEnabled === 'true',
+      enabledStatus: status('listenerEnabled'), allowGuestOrders: values.listenerAllowGuestOrders === 'true',
+      allowGuestOrdersStatus: status('listenerAllowGuestOrders'), webhookSecret: status('listenerWebhookSecret'),
       webhookUrl: `${webhookBaseUrl}${LISTENER_WEBHOOK_PATH}`,
       webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl) && webhookBaseUrl.startsWith('https://'),
-      activePaymentGateway: values.activePaymentGateway ?? 'none',
-      activePaymentGatewaySource: sources.activePaymentGateway,
+      activePaymentGateway: values.activePaymentGateway ?? 'none', activePaymentGatewaySource: sources.activePaymentGateway,
       activePaymentGatewayEditable: sources.activePaymentGateway !== 'environment',
-    },
-    tokovoucher: {
-      memberCode: values.tokovoucherMemberCode ?? '',
-      memberCodeSource: sources.tokovoucherMemberCode,
-      memberCodeEditable: sources.tokovoucherMemberCode !== 'environment',
-      secret: status('tokovoucherSecret'),
-      defaultSignature: status('tokovoucherDefaultSignature'),
-      mode: values.tokovoucherMode === 'production' ? 'production' : 'sandbox',
-      modeSource: sources.tokovoucherMode,
-      modeEditable: sources.tokovoucherMode !== 'environment',
-      enableRealTransactions: values.tokovoucherEnableRealTransactions === 'true',
-      enableRealTransactionsSource: sources.tokovoucherEnableRealTransactions,
-      enableRealTransactionsEditable:
-        sources.tokovoucherEnableRealTransactions !== 'environment',
-      enabled: values.tokovoucherEnabled === 'true',
-      enabledSource: sources.tokovoucherEnabled,
-      enabledEditable: sources.tokovoucherEnabled !== 'environment',
-      showProducts: values.tokovoucherShowProducts !== 'false',
-      showProductsSource: sources.tokovoucherShowProducts,
-      showProductsEditable: sources.tokovoucherShowProducts !== 'environment',
-      postpaidEnabled: values.tokovoucherPostpaidEnabled === 'true',
-      postpaidEnabledSource: sources.tokovoucherPostpaidEnabled,
-      postpaidEnabledEditable: sources.tokovoucherPostpaidEnabled !== 'environment',
-      webhookUrl: `${webhookBaseUrl}/api/tokovoucher/webhook`,
-      webhookUrlReachable: isPublicWebhookBase(webhookBaseUrl),
-      autoSync: tokoVoucherAutoSync,
     },
   };
 }
-
 export async function GET(request: NextRequest) {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (session?.user.role !== 'admin') {
@@ -156,12 +94,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const [config, autoSync, tokoVoucherAutoSync] = await Promise.all([
+    const [config, autoSync] = await Promise.all([
       getIntegrationConfig(),
       getDigiflazzAutoSyncConfig(),
-      getTokoVoucherAutoSyncConfig(),
     ]);
-    return NextResponse.json(snapshotResponse(config, autoSync, tokoVoucherAutoSync, resolveWebhookBaseUrl()));
+    return NextResponse.json(snapshotResponse(config, autoSync, resolveWebhookBaseUrl()));
   } catch (error) {
     console.error(
       '[ADMIN_INTEGRATION_SETTINGS_GET_FAILED]',
@@ -257,69 +194,6 @@ export async function PUT(request: NextRequest) {
       !['7', '14', '30'].includes(value)
     ) {
       return NextResponse.json({ error: 'INVALID_AUTO_SYNC_INTERVAL' }, { status: 400 });
-    }
-    if (name === 'tokovoucherMode' && value !== 'sandbox' && value !== 'production') {
-      return NextResponse.json({ error: 'INVALID_TOKOVOUCHER_MODE' }, { status: 400 });
-    }
-    if (
-      name === 'tokovoucherEnableRealTransactions' &&
-      value !== 'true' &&
-      value !== 'false'
-    ) {
-      return NextResponse.json({ error: 'INVALID_TRANSACTION_FLAG' }, { status: 400 });
-    }
-    if (
-      name === 'tokovoucherAutoSyncEnabled' &&
-      value !== 'true' &&
-      value !== 'false'
-    ) {
-      return NextResponse.json({ error: 'INVALID_TRANSACTION_FLAG' }, { status: 400 });
-    }
-    if (
-      name === 'tokovoucherAutoSyncIntervalDays' &&
-      !['7', '14', '30'].includes(value)
-    ) {
-      return NextResponse.json({ error: 'INVALID_AUTO_SYNC_INTERVAL' }, { status: 400 });
-    }
-    if (
-      (name === 'digiflazzEnabled' || name === 'tokovoucherEnabled') &&
-      value !== 'true' &&
-      value !== 'false'
-    ) {
-      return NextResponse.json({ error: 'INVALID_VENDOR_SWITCH' }, { status: 400 });
-    }
-    if (
-      (name === 'digiflazzShowProducts' || name === 'tokovoucherShowProducts') &&
-      value !== 'true' &&
-      value !== 'false'
-    ) {
-      return NextResponse.json({ error: 'INVALID_VENDOR_SWITCH' }, { status: 400 });
-    }
-    if (
-      (name === 'digiflazzPostpaidEnabled' || name === 'tokovoucherPostpaidEnabled') &&
-      value !== 'true' &&
-      value !== 'false'
-    ) {
-      return NextResponse.json({ error: 'INVALID_TRANSACTION_FLAG' }, { status: 400 });
-    }
-    if (name === 'digiflazzWebhookSecret' || name === 'tokovoucherWebhookSecret') {
-      // The Digiflazz member panel refuses a secret longer than 100 characters, so
-      // storing one would leave the webhook permanently unusable.
-      const problem = webhookSecretProblem(name, value);
-      if (problem === 'TOO_SHORT') {
-        return NextResponse.json({ error: 'WEBHOOK_SECRET_TOO_SHORT' }, { status: 400 });
-      }
-      if (problem === 'TOO_LONG') {
-        return NextResponse.json({ error: 'WEBHOOK_SECRET_TOO_LONG' }, { status: 400 });
-      }
-      if (problem === 'INVALID_CHARACTERS') {
-        // The member panel hides this behind a length error, so it is rejected
-        // here with the real reason instead of being stored unusably.
-        return NextResponse.json(
-          { error: 'WEBHOOK_SECRET_INVALID_CHARACTERS' },
-          { status: 400 },
-        );
-      }
     }
     if (name === 'listenerOrigin' && value && !parseListenerOrigin(value)) {
       return NextResponse.json({ error: 'INVALID_LISTENER_ORIGIN' }, { status: 400 });
@@ -425,12 +299,11 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'LISTENER_REQUIRES_CREDENTIALS' }, { status: 400 });
     }
     await saveIntegrationSettings(session.user.id, updates, clear);
-    const [config, autoSync, tokoVoucherAutoSync] = await Promise.all([
+    const [config, autoSync] = await Promise.all([
       getIntegrationConfig(),
       getDigiflazzAutoSyncConfig(),
-      getTokoVoucherAutoSyncConfig(),
     ]);
-    return NextResponse.json(snapshotResponse(config, autoSync, tokoVoucherAutoSync, resolveWebhookBaseUrl()));
+    return NextResponse.json(snapshotResponse(config, autoSync, resolveWebhookBaseUrl()));
   } catch (error) {
     console.error(
       '[ADMIN_INTEGRATION_SETTINGS_SAVE_FAILED]',
@@ -442,3 +315,5 @@ export async function PUT(request: NextRequest) {
     );
   }
 }
+
+

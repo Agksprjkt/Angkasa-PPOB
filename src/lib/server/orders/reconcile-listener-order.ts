@@ -6,18 +6,13 @@ import {
   isDigiflazzStatusCheckSafe,
   readDigiflazzTransactionResponse,
 } from '@/lib/digiflazz-protocol';
-import { checkTokoVoucherTransactionStatus } from '@/lib/tokovoucher';
-import { getDigiflazzConfig, getTokoVoucherConfig } from '@/lib/server/integration-settings';
+import { getDigiflazzConfig } from '@/lib/server/integration-settings';
 import { getDatabase } from '@/lib/server/db/client';
 import { invoices, transactions } from '@/lib/server/db/schema';
-import {
-  applyDigiflazzTransactionStatus,
-  applyTokoVoucherTransactionStatus,
-} from '@/lib/server/orders/apply-digiflazz-status';
+import { applyDigiflazzTransactionStatus } from '@/lib/server/orders/apply-digiflazz-status';
 import { resolveListenerStatusQuery } from '@/lib/orders/listener-reconciliation-core';
 
 export const listenerOrderReconciliationCooldownMs = 2 * 60_000;
-export const listenerOrderTokoVoucherCooldownMs = 10 * 60_000;
 
 /**
  * Re-queries an already-paid QRIS order at the provider.
@@ -51,21 +46,16 @@ export async function reconcileListenerOrder(
   if (!row) return false;
 
   const query = resolveListenerStatusQuery({
-    reconciliation: row.transaction.vendorResponse?.reconciliation,
+    reconciliation: row.transaction.vendorResponse?.reconciliation ?? null,
     invoiceVendorCode: row.invoice.vendorCode,
     destination: row.invoice.destination,
     serverZoneId: row.invoice.serverZoneId,
   });
-  if (!query) throw new Error('LISTENER_ORDER_VENDOR_DETAILS_MISSING');
+  if (!query) {
+    throw new Error('LISTENER_ORDER_VENDOR_DETAILS_MISSING');
+  }
 
-  const isTokoVoucher = query.vendor === 'TokoVoucher';
-  const cooldownMs = options.force
-    ? 30_000
-    : isTokoVoucher
-      ? listenerOrderTokoVoucherCooldownMs
-      : listenerOrderReconciliationCooldownMs;
-  // Claiming on `updatedAt` keeps the buyer's order page from hammering the
-  // provider on every poll while still letting the cron retry later.
+  const cooldownMs = options.force ? 30_000 : listenerOrderReconciliationCooldownMs;
   const claimed = await db
     .update(transactions)
     .set({ updatedAt: new Date() })
@@ -76,28 +66,6 @@ export async function reconcileListenerOrder(
     ))
     .returning({ id: transactions.id });
   if (!claimed[0]) return false;
-
-  if (isTokoVoucher) {
-    const config = await getTokoVoucherConfig();
-    if (!config.memberCode || !config.secret) {
-      throw new Error('TOKOVOUCHER_CREDENTIALS_NOT_CONFIGURED');
-    }
-    const response = await checkTokoVoucherTransactionStatus(
-      {
-        memberCode: config.memberCode,
-        secret: config.secret,
-        defaultSignature: config.defaultSignature,
-        mode: config.mode,
-      },
-      { refId: row.transaction.referenceId },
-    );
-    if (response.refId !== row.transaction.referenceId) {
-      throw new Error('TokoVoucher returned an unclear transaction status.');
-    }
-    await applyTokoVoucherTransactionStatus(row.transaction.id, response);
-    await clearAttemptsWhenStillPending(row.transaction.id);
-    return true;
-  }
 
   // Re-querying after the 90-day window makes Digiflazz create a brand new
   // transaction, so an old order is parked for an admin instead.
@@ -156,3 +124,4 @@ async function clearAttemptsWhenStillPending(transactionId: string) {
       eq(transactions.status, 'pending'),
     ));
 }
+

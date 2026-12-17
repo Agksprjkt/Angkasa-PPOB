@@ -1,0 +1,1 @@
+CREATE TABLE `custom_product_categories` (`id` text PRIMARY KEY NOT NULL, `slug` text NOT NULL UNIQUE, `name` text NOT NULL, `createdAt` integer NOT NULL DEFAULT (unixepoch() * 1000), `updatedAt` integer NOT NULL DEFAULT (unixepoch() * 1000));

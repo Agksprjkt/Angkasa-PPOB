@@ -135,6 +135,11 @@ function ProviderDetailPanel({
   onToggleStatus: (product: Product, status: Product['status']) => Promise<boolean>;
 }) {
   const { refreshProducts, addToast, updateProduct, bulkUpdateProductStatus } = usePPOB();
+  const [customCategories, setCustomCategories] = useState<{ id: string; slug: string; name: string }[]>([]);
+  const [selectedAssignmentCategory, setSelectedAssignmentCategory] = useState('');
+  useEffect(() => {
+    void fetch('/api/admin/custom-categories').then((response) => response.json()).then((body: { categories?: { id: string; slug: string; name: string }[] }) => setCustomCategories(body.categories ?? [])).catch(() => {});
+  }, []);
   const { confirm, dialog: providerConfirmDialog } = useConfirmDialog();
   const sourceOperators = useMemo(() => {
     const sources = new Map<string, {
@@ -323,8 +328,7 @@ function ProviderDetailPanel({
     return [...seen.values()].sort((a, b) => a.localeCompare(b, 'id'));
   }, [sourceProducts]);
 
-  // A TokoVoucher provider can hold 600+ rows; rendering them all made the
-  // panel crawl, so the table pages through them.
+  // Large providers use bounded table pages to keep the dashboard responsive.
   const productsPerPage = 50;
   const productPageCount = Math.max(1, Math.ceil(filteredProducts.length / productsPerPage));
   const currentProductPage = Math.min(productPage, productPageCount - 1);
@@ -374,7 +378,7 @@ function ProviderDetailPanel({
         applyPrices ? 'Harga otomatis diterapkan' : 'Informasi provider disimpan',
         applyPrices
           ? `Harga jual ${totalCount} produk ${selectedSourceOperator} telah diperbarui.`
-          : `Informasi ${categoryLabels[group.category]} ${selectedSourceOperator} berhasil disimpan.`,
+          : `Informasi ${(categoryLabels[group.category] ?? group.category)} ${selectedSourceOperator} berhasil disimpan.`,
         'success',
       );
       try {
@@ -534,6 +538,7 @@ function ProviderDetailPanel({
   };
 
   const beginProductEdit = (product: Product) => {
+    setSelectedAssignmentCategory(product.customCategoryId ?? '');
     setEditingProductId(product.id);
     setProductDraft({
       variant: product.variant ?? '',
@@ -569,6 +574,7 @@ function ProviderDetailPanel({
         sellPriceAgent: productDraft.sellPriceAgent,
         compareAtPrice: productDraft.compareAtPrice,
         status: productDraft.status,
+        customCategoryId: selectedAssignmentCategory || null,
       });
       if (saved) {
         setEditingProductId(null);
@@ -605,14 +611,14 @@ function ProviderDetailPanel({
         className="inline-flex items-center gap-2 text-lg font-semibold text-slate-900 hover:text-sky-700"
       >
         <ArrowLeft aria-hidden="true" className="h-5 w-5" />
-        Kembali ke {categoryLabels[group.category]} {group.operator}
+        Kembali ke {(categoryLabels[group.category] ?? group.category)} {group.operator}
       </button>
 
       <section className="grid gap-4 rounded-xl border border-border border-l-4 border-l-sky-500 bg-card p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div className="space-y-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-              Pratinjau etalase · {categoryLabels[group.category]}
+              Pratinjau etalase · {(categoryLabels[group.category] ?? group.category)}
             </p>
             <h2 className="mt-1 text-lg font-semibold text-slate-950">{displayedGroupName}</h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -1321,7 +1327,12 @@ function ProviderDetailPanel({
                     </td>
                     <td className="px-4 py-3 text-right">
                       {editing ? (
-                        <div className="flex justify-end gap-1.5">
+                        <div className="flex flex-col items-end gap-1.5">
+                          <select aria-label={`Kategori custom ${product.name}`} value={selectedAssignmentCategory} onChange={(event) => setSelectedAssignmentCategory(event.target.value)} className="h-8 max-w-44 rounded-md border border-slate-200 bg-white px-2 text-xs">
+                            <option value="">Kategori bawaan: {categoryLabels[product.category] ?? product.category}</option>
+                            {customCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                          <div className="flex justify-end gap-1.5">
                           <Button
                             type="button"
                             size="sm"
@@ -1344,6 +1355,7 @@ function ProviderDetailPanel({
                             <Save aria-hidden="true" className="mr-1 h-3.5 w-3.5" />
                             {pending ? 'Menyimpan…' : 'Simpan'}
                           </Button>
+                          </div>
                         </div>
                       ) : (
                         <div className="flex justify-end gap-1.5">
@@ -1461,6 +1473,8 @@ export default function ProductManagementPanel({
 }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ProductCategory | 'all'>('all');
+  const [customCategories, setCustomCategories] = useState<{ id: string; slug: string; name: string }[]>([]);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [vendor, setVendor] = useState<'all' | Product['vendor']>('all');
   const [sortBy, setSortBy] = useState<'name' | 'price'>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
@@ -1471,13 +1485,12 @@ export default function ProductManagementPanel({
   );
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
   const { bulkUpdateProductStatus, addToast, refreshProducts } = usePPOB();
+  const { confirm, dialog: categoryConfirmDialog } = useConfirmDialog();
   const [groupIconTarget, setGroupIconTarget] = useState<ProviderGroup | null>(null);
   const [isUploadingGroupIcon, setIsUploadingGroupIcon] = useState(false);
   const [isGroupAssetPickerOpen, setIsGroupAssetPickerOpen] = useState(false);
   const groupIconFileInput = useRef<HTMLInputElement>(null);
-
-  // Everything below counts only the selected vendor, so a TokoVoucher filter
-  // never shows Digiflazz totals.
+  // Everything below counts only the selected vendor.
   const vendorProducts = useMemo(
     () => products.filter((product) => {
       if (vendor !== 'all' && product.vendor !== vendor) return false;
@@ -1509,8 +1522,8 @@ export default function ProductManagementPanel({
   }, [vendorProducts]);
 
   const availableCategories = useMemo(
-    () => categoryOrder.filter((item) => categoryCounts.has(item)),
-    [categoryCounts],
+    () => [...new Set([...categoryOrder.filter((item) => categoryCounts.has(item)), ...vendorProducts.map((product) => product.category)])],
+    [categoryCounts, vendorProducts],
   );
 
   const visibleProducts = useMemo(() => {
@@ -1592,7 +1605,7 @@ export default function ProductManagementPanel({
       return Number.isFinite(cheapest) ? cheapest : 0;
     };
     const sorted = [...groups.values()].sort((a, b) => {
-      const byCategory = categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category);
+      const byCategory = (categoryOrder.indexOf(a.category) < 0 ? Number.MAX_SAFE_INTEGER : categoryOrder.indexOf(a.category)) - (categoryOrder.indexOf(b.category) < 0 ? Number.MAX_SAFE_INTEGER : categoryOrder.indexOf(b.category));
       if (byCategory !== 0) return byCategory;
       const direction = sortDirection === 'desc' ? -1 : 1;
       if (sortBy === 'price') {
@@ -1797,6 +1810,7 @@ export default function ProductManagementPanel({
 
   return (
     <div className="space-y-5">
+      {categoryConfirmDialog}
       <div className="grid gap-3 sm:grid-cols-3">
         {([
           ['Total produk', counts.all, 'text-slate-950'],
@@ -1838,13 +1852,38 @@ export default function ProductManagementPanel({
               >
                 <option value="all">Semua vendor</option>
                 <option value="Digiflazz">Digiflazz</option>
-                <option value="TokoVoucher">TokoVoucher</option>
                 <option value="Manual">Manual</option>
               </select>
               {view !== 'pricing' && (
-                <Button size="sm" onClick={onAdd}>
-                  Tambah produk
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Input aria-label="Nama kategori custom" placeholder="Nama kategori baru" value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} className="h-9 w-44" />
+                  <Button size="sm" onClick={() => {
+                    void fetch('/api/admin/custom-categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newCategoryName }) }).then(async (response) => {
+                      const result = await response.json() as { category?: { id: string; slug: string; name: string }; error?: string };
+                      if (!response.ok || !result.category) throw new Error(result.error ?? 'Kategori gagal dibuat.');
+                      setCustomCategories((current) => [...current, result.category!]); setNewCategoryName(''); addToast('Kategori dibuat', result.category.name, 'success');
+                    }).catch((error: unknown) => addToast('Gagal membuat kategori', error instanceof Error ? error.message : 'Coba lagi.', 'error'));
+                  }}>Tambah kategori</Button>
+                  {customCategories.map((item) => (
+                    <Button key={item.id} size="sm" variant="outline" aria-label={`Hapus kategori ${item.name}`} onClick={async () => {
+                      const accepted = await confirm({
+                        title: `Hapus kategori ${item.name}?`,
+                        description: 'Produk kembali ke kategori vendor. Riwayat transaksi tetap tersimpan.',
+                        confirmLabel: 'Hapus kategori',
+                      });
+                      if (!accepted) return;
+                      try {
+                        const response = await fetch(`/api/admin/custom-categories?id=${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+                        const result = await response.json() as { error?: string };
+                        if (!response.ok) throw new Error(result.error ?? 'Kategori gagal dihapus.');
+                        setCustomCategories((current) => current.filter((category) => category.id !== item.id));
+                        await refreshProducts();
+                        addToast('Kategori dihapus', `${item.name}; produk kembali ke kategori vendor.`, 'success');
+                      } catch (error) { addToast('Kategori gagal dihapus', error instanceof Error ? error.message : 'Coba lagi.', 'error'); }
+                    }}>Hapus {item.name}</Button>
+                  ))}
+                  <Button size="sm" onClick={onAdd}>Tambah produk</Button>
+                </div>
               )}
             </div>
           </div>
@@ -1854,7 +1893,7 @@ export default function ProductManagementPanel({
             <div className="flex min-w-max gap-2" role="group" aria-label="Kategori produk">
               {(['all', ...availableCategories] as const).map((item) => {
                 const selected = category === item;
-                const Icon = item === 'all' ? CircleDollarSign : categoryIcons[item];
+                const Icon = item === 'all' ? CircleDollarSign : (categoryIcons[item] ?? CircleDollarSign);
                 const count = item === 'all'
                   ? vendorProducts.length
                   : categoryCounts.get(item) ?? 0;
@@ -1871,7 +1910,7 @@ export default function ProductManagementPanel({
                     }`}
                   >
                     <Icon aria-hidden="true" className="h-4 w-4" />
-                    <span>{item === 'all' ? 'Semua' : categoryLabels[item]}</span>
+                    <span>{item === 'all' ? 'Semua' : (categoryLabels[item] ?? item)}</span>
                     <span className={`text-xs ${selected ? 'text-amber-200/80' : 'text-slate-400'}`}>
                       {count.toLocaleString('id-ID')}
                     </span>
@@ -1970,7 +2009,7 @@ export default function ProductManagementPanel({
                         </td>
                         <td className="px-4 py-3">
                           <span className="block text-slate-700">{product.operator}</span>
-                          <span className="text-xs text-slate-500">{categoryLabels[product.category]}</span>
+                          <span className="text-xs text-slate-500">{categoryLabels[product.category] ?? product.category}</span>
                         </td>
                         <td className="px-4 py-3 text-right text-slate-600">
                           {formatRupiah(product.basePrice)}
@@ -2084,7 +2123,7 @@ export default function ProductManagementPanel({
                             type="button"
                             onClick={() => setGroupIconTarget(group)}
                             disabled={isUploadingGroupIcon}
-                            aria-label={`Ganti ikon ${categoryLabels[group.category]} ${group.operator}`}
+                            aria-label={`Ganti ikon ${(categoryLabels[group.category] ?? group.category)} ${group.operator}`}
                             title="Ganti ikon sumber operator; perubahan berlaku pada semua kelompok etalase"
                             className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-sky-50 text-[11px] font-bold uppercase text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:opacity-60"
                           >
@@ -2101,7 +2140,7 @@ export default function ProductManagementPanel({
                           </button>
                           <div className="min-w-0">
                             <h3 className="truncate text-sm font-semibold text-slate-900">
-                              {categoryLabels[group.category]} {group.operator}
+                              {(categoryLabels[group.category] ?? group.category)} {group.operator}
                             </h3>
                             <p className="text-xs text-slate-500">
                               {group.allProducts.length} produk
@@ -2121,7 +2160,7 @@ export default function ProductManagementPanel({
                             type="button"
                             role="switch"
                             aria-checked={allActive}
-                            aria-label={`${allActive ? 'Sembunyikan' : 'Tampilkan'} semua produk ${categoryLabels[group.category]} ${group.operator}`}
+                            aria-label={`${allActive ? 'Sembunyikan' : 'Tampilkan'} semua produk ${(categoryLabels[group.category] ?? group.category)} ${group.operator}`}
                             disabled={pending}
                             onClick={() => void toggleProviderStatus(group)}
                             className={`inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${
@@ -2136,7 +2175,7 @@ export default function ProductManagementPanel({
                         <div className="flex justify-center">
                           <button
                             type="button"
-                            aria-label={`Edit ${categoryLabels[group.category]} ${group.operator}`}
+                            aria-label={`Edit ${(categoryLabels[group.category] ?? group.category)} ${group.operator}`}
                             onClick={() => setSelectedGroupKey(group.key)}
                             className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                           >
@@ -2259,3 +2298,8 @@ export default function ProductManagementPanel({
     </div>
   );
 }
+
+
+
+
+

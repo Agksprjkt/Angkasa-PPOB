@@ -1,7 +1,7 @@
 export type UserRole = 'user' | 'agent' | 'admin';
+export type ProductKind = 'regular' | 'postpaid';
 
-// Kept in sync with src/lib/vendor-registry.ts, which is the runtime source.
-export type ProductVendor = 'Digiflazz' | 'TokoVoucher' | 'Manual';
+export type ProductVendor = 'Digiflazz' | 'Manual';
 
 // Postpaid vendors quote a bill first; the order then pays that quote.
 export interface BillInquiry {
@@ -20,20 +20,18 @@ export interface BillInquiry {
   expiresAt: string;
 }
 
-export type ProductCategory =
-  | 'pulsa'
-  | 'data'
-  | 'voucher'
-  | 'pln'
-  | 'tagihan'
-  | 'ewallet'
-  | 'game';
+// Vendor categories are open-ended; storefront categories may be admin-defined.
+export type ProductCategory = string;
 
 export interface Product {
   id: string;
   vendorCode: string;
   name: string;
   category: ProductCategory;
+  customCategoryId?: string | null;
+  customCategorySlug?: string | null;
+  customCategoryName?: string | null;
+  productKind?: ProductKind;
   operator: string; // e.g. 'Telkomsel', 'Indosat', 'XL', 'Tri', 'Smartfren', 'PLN', 'PDAM', 'BPJS', 'DANA', 'GoPay', 'OVO', 'ShopeePay', 'Mobile Legends', 'Free Fire', 'PUBG Mobile'
   // Digiflazz splits one brand into series ("type" in their price list), e.g.
   // XL -> FlexMax / Xtra Combo Flex / Combo Lite.

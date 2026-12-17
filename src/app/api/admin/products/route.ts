@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { asc, desc, eq, inArray, notInArray } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
-import type { Product, ProductCategory } from '@/types/ppob';
+import type { Product } from '@/types/ppob';
 import { isAdministrator } from '@/lib/server/authorization';
 import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
@@ -11,16 +11,6 @@ import { parseBulkStatusInput } from '@/lib/product-bulk-update';
 import { adminStatusUpdate } from '@/lib/server/product-status';
 
 export const runtime = 'nodejs';
-
-const categories: ProductCategory[] = [
-  'pulsa',
-  'data',
-  'voucher',
-  'pln',
-  'tagihan',
-  'ewallet',
-  'game',
-];
 
 const maxStorefrontGroupLength = 60;
 const maxPromoBadgeLength = 24;
@@ -39,6 +29,8 @@ function isProduct(value: unknown): value is Omit<Product, 'id'> {
     'vendorCode',
     'name',
     'category',
+    'customCategoryId',
+    'productKind',
     'operator',
     'variant',
     'description',
@@ -61,7 +53,8 @@ function isProduct(value: unknown): value is Omit<Product, 'id'> {
     product.name.trim().length > 0 &&
     product.name.length <= 200 &&
     typeof product.category === 'string' &&
-    categories.includes(product.category as ProductCategory) &&
+    product.category.trim().length > 0 &&
+    product.category.length <= 80 &&
     typeof product.operator === 'string' &&
     product.operator.trim().length > 0 &&
     (product.variant === undefined ||
@@ -90,7 +83,7 @@ function isProduct(value: unknown): value is Omit<Product, 'id'> {
       (Number.isSafeInteger(product.compareAtPrice) &&
         Number(product.compareAtPrice) > Number(product.sellPriceUser))) &&
     (product.status === 'active' || product.status === 'inactive') &&
-    (product.vendor === 'Digiflazz' || product.vendor === 'TokoVoucher' || product.vendor === 'Manual')
+    (product.vendor === 'Digiflazz' || product.vendor === 'Manual')
   );
 }
 
@@ -100,14 +93,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // A vendor can be hidden from the dashboard without touching its orders or
-    // the storefront catalogue, so the list stays small for big vendors.
-    const { digiflazzShowProducts, tokovoucherShowProducts } =
-      await getVendorRuntimeConfig();
-    const hiddenVendors = [
-      ...(digiflazzShowProducts ? [] : (['Digiflazz'] as const)),
-      ...(tokovoucherShowProducts ? [] : (['TokoVoucher'] as const)),
-    ];
+    const { digiflazzShowProducts } = await getVendorRuntimeConfig();
+    const hiddenVendors: Product['vendor'][] = digiflazzShowProducts ? [] : ['Digiflazz'];
     const sort = request.nextUrl.searchParams.get('sort');
     const direction = request.nextUrl.searchParams.get('dir') === 'desc' ? 'desc' : 'asc';
     const sortColumn = sort === 'price' ? products.sellPriceUser : products.name;
@@ -269,12 +256,12 @@ export async function PATCH(request: NextRequest) {
     if (!existing) {
       return NextResponse.json({ error: 'PRODUCT_NOT_FOUND' }, { status: 404 });
     }
-
     const updates = payload.updates as Record<string, unknown>;
     const allowedFields = new Set([
       'vendorCode',
       'name',
       'category',
+      'customCategoryId',
       'operator',
       'variant',
       'description',
@@ -298,6 +285,8 @@ export async function PATCH(request: NextRequest) {
       vendorCode: existing.vendorCode,
       name: existing.name,
       category: existing.category,
+      customCategoryId: existing.customCategoryId,
+      productKind: existing.productKind,
       operator: existing.operator,
       variant: existing.variant,
       description: existing.description,
@@ -391,3 +380,6 @@ export async function DELETE(request: NextRequest) {
   await invalidateCatalog();
   return NextResponse.json({ product });
 }
+
+
+

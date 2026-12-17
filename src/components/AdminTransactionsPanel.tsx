@@ -31,7 +31,7 @@ interface AdminTransaction extends Omit<Transaction, 'userId'> {
   userName: string | null;
   userEmail: string | null;
   userPhone: string | null;
-  vendor: 'Digiflazz' | 'TokoVoucher' | null;
+  vendor: 'Digiflazz' | 'Manual' | null;
 }
 
 interface TransactionPage {
@@ -75,8 +75,6 @@ const syncErrorMessages: Record<string, string> = {
   VENDOR_SETTINGS_UNAVAILABLE: 'Pengaturan vendor tidak dapat dibaca.',
   VENDOR_NOT_CONFIGURED: 'Kredensial Digiflazz belum dikonfigurasi.',
   TRANSACTION_ALREADY_REFUNDED: 'Status sukses→gagal diblokir karena refund sudah tercatat.',
-  SYNC_REQUIRES_DIGIFLAZZ_ORDER: 'Sinkronisasi ini hanya untuk transaksi Digiflazz.',
-
   TRANSACTION_NOT_FOUND: 'Transaksi tidak ditemukan.',
   ONLY_PENDING_TRANSACTIONS_CAN_BE_SYNCED: 'Hanya transaksi yang masih menunggu yang dapat disinkronkan.',
   SYNC_ALREADY_RUNNING: 'Sinkronisasi sedang berjalan. Coba lagi sebentar.',

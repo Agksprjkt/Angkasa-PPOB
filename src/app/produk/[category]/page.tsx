@@ -11,19 +11,20 @@ import {
   useDeferredModal,
 } from '@/components/DeferredStorefrontModals';
 import { usePPOB } from '@/context/PPOBContext';
-import { PRODUCT_CATEGORY_ITEMS, PRODUCT_CATEGORY_ORDER } from '@/lib/product-categories';
+import { PRODUCT_CATEGORY_ORDER, productCategoryItem } from '@/lib/product-categories';
 import type { ProductCategory } from '@/types/ppob';
 
 export default function ProductCategoryPage() {
   const params = useParams<{ category: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isGuest, authPending } = usePPOB();
+  const { isGuest, authPending, products } = usePPOB();
   const [isAuthOpen, setIsAuthOpen] = useDeferredModal();
   const [isDepositOpen, setIsDepositOpen] = useDeferredModal();
 
-  const category = PRODUCT_CATEGORY_ORDER.includes(params.category as ProductCategory)
-    ? params.category as ProductCategory
+  const category = PRODUCT_CATEGORY_ORDER.includes(params.category as ProductCategory) ||
+    products.some((product) => product.category === params.category || product.customCategorySlug === params.category)
+    ? params.category
     : null;
   const search = searchParams.get('search')?.trim() ?? '';
   const returnTo = searchParams.get('from') === 'all' ? '/produk' : '/';
@@ -44,7 +45,9 @@ export default function ProductCategoryPage() {
     );
   }
 
-  const { label, icon: Icon, iconClass, tileClass } = PRODUCT_CATEGORY_ITEMS[category];
+  const customCategoryName = products.find((product) => product.customCategorySlug === category)?.customCategoryName;
+  const { label: builtInLabel, icon: Icon, iconClass, tileClass } = productCategoryItem(category);
+  const label = customCategoryName ?? builtInLabel;
 
   return (
     <div className="min-h-screen bg-slate-50/60 font-sans text-slate-900">

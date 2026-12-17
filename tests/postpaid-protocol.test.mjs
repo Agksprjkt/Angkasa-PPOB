@@ -5,7 +5,6 @@ import {
   mapPostpaidError,
   readDigiflazzInquiry,
   readPostpaidPayment,
-  readTokoVoucherInquiry,
 } from '../src/lib/postpaid-protocol.ts';
 
 // Captured from a real Digiflazz sandbox call (sku pln, customer 530000000001).
@@ -100,83 +99,6 @@ test('Digiflazz: falls back to price when the provider sends no detail array', (
   assert.ok(inquiry);
   assert.equal(inquiry.billAmount, 20000);
   assert.equal(inquiry.totalAmount, 21000);
-});
-
-test('TokoVoucher: flat body is read without a detail array', () => {
-  const inquiry = readTokoVoucherInquiry({
-    status: 'Sukses',
-    ref_id: 'INQ20240115001',
-    trx_id: 'TRX123456',
-    customer_no: '123456789012',
-    customer_name: 'BUDI SANTOSO',
-    produk: 'PLNPASCA',
-    message: 'Inquiry berhasil',
-    price: 150000,
-    admin: 2500,
-    selling_price: 152500,
-    due_date: '2024-01-20',
-    tagihan: 147500,
-    blnth: '012024',
-    data: '900VA',
-    denda: 0,
-    jml_bulan: 1,
-  });
-  assert.ok(inquiry);
-  assert.equal(inquiry.customerName, 'BUDI SANTOSO');
-  assert.equal(inquiry.billAmount, 147500);
-  assert.equal(inquiry.adminFee, 2500);
-  assert.equal(inquiry.totalAmount, 152500);
-  assert.deepEqual(inquiry.periods, ['01/2024']);
-  assert.equal(inquiry.dueDate, '2024-01-20');
-  assert.ok(inquiry.lines.some((line) => line.label === 'Daya' && line.value === '900VA'));
-});
-
-test('TokoVoucher: a penalty is added to the bill and shown separately', () => {
-  const inquiry = readTokoVoucherInquiry({
-    status: 'Sukses',
-    customer_name: 'X',
-    tagihan: 100000,
-    denda: 5000,
-    admin: 2500,
-    selling_price: 107500,
-    blnth: '022024',
-    jml_bulan: 2,
-  });
-  assert.ok(inquiry);
-  assert.equal(inquiry.billAmount, 105000);
-  assert.equal(inquiry.totalAmount, 107500);
-  const billLine = inquiry.lines.find((line) => line.label.startsWith('Tagihan'));
-  assert.ok(billLine);
-  assert.equal(billLine.value, 'Rp 100.000');
-  assert.equal(inquiry.lines.filter((line) => line.label === 'Denda').length, 1);
-  assert.ok(inquiry.lines.some((line) => line.label === 'Denda'));
-  assert.ok(inquiry.lines.some((line) => line.label === 'Jumlah bulan' && line.value === '2'));
-});
-
-test('TokoVoucher: fallback total includes penalty and admin fee', () => {
-  const inquiry = readTokoVoucherInquiry({
-    status: 'Sukses',
-    tagihan: 100000,
-    denda: 5000,
-    admin: 2500,
-  });
-  assert.ok(inquiry);
-  assert.equal(inquiry.billAmount, 105000);
-  assert.equal(inquiry.totalAmount, 107500);
-});
-
-test('TokoVoucher: rejects a success response without a documented bill amount', () => {
-  assert.equal(readTokoVoucherInquiry({
-    status: 'Sukses',
-    price: 150000,
-    admin: 2500,
-  }), null);
-});
-
-test('TokoVoucher: an error body is not an inquiry', () => {
-  assert.equal(readTokoVoucherInquiry({ error_msg: 'ID Pelanggan tidak terdaftar', status: 0 }), null);
-  assert.equal(readTokoVoucherInquiry({ status: 'Gagal', message: 'Signature not valid' }), null);
-  assert.equal(readTokoVoucherInquiry(undefined), null);
 });
 
 test('provider messages map to internal error codes', () => {

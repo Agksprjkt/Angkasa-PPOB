@@ -126,7 +126,7 @@ export default function FeaturedProductsSection() {
   const postpaidProviders = useMemo(() => {
     const grouped = new Map<string, CatalogProduct>();
     products
-      .filter((product) => product.status === 'active' && product.category === 'tagihan' &&
+      .filter((product) => product.status === 'active' && product.productKind === 'postpaid' &&
         profitOperators.some((operator) => operator.toLocaleLowerCase('id-ID') === product.operator.toLocaleLowerCase('id-ID')))
       .forEach((product) => {
         const key = featuredProviderKey(product);

@@ -11,6 +11,7 @@ import {
 } from '@/lib/server/catalog-cache';
 import {
   flashSaleOffers,
+  customProductCategories,
   productProviderSettings,
   products,
 } from '@/lib/server/db/schema';
@@ -61,12 +62,12 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date();
-    const [activeProducts, providers, flashSales] = await Promise.all([
+    const [activeProducts, providers, flashSales, customCategories] = await Promise.all([
       getDatabase()
-      .select()
-      .from(products)
-      .where(eq(products.status, 'active'))
-      .orderBy(asc(products.category), asc(products.name)),
+        .select()
+        .from(products)
+        .where(eq(products.status, 'active'))
+        .orderBy(asc(products.category), asc(products.name)),
       getDatabase().select().from(productProviderSettings),
       getDatabase()
         .select({ offer: flashSaleOffers, product: products })
@@ -76,17 +77,18 @@ export async function GET(request: NextRequest) {
           eq(flashSaleOffers.status, 'active'),
           eq(products.status, 'active'),
           lte(flashSaleOffers.startsAt, now),
-                  or(isNull(flashSaleOffers.endsAt), gt(flashSaleOffers.endsAt, now)),
+          or(isNull(flashSaleOffers.endsAt), gt(flashSaleOffers.endsAt, now)),
         )),
+      getDatabase().select().from(customProductCategories),
     ]);
+    const customCategoryById = new Map(customCategories.map((category) => [category.id, category]));
     const providerSettings = new Map(
       providers.map((provider) => [
         `${provider.category}:${provider.operator.toLocaleLowerCase('id-ID')}`,
         provider,
       ]),
     );
-    // Aliases let two vendors selling the same brand share one storefront card
-    // (Digiflazz "AXIS" + TokoVoucher "DATA AXIS" -> "AXIS").
+    // Aliases let provider names with separate catalog labels share one storefront card.
     const aliasByName = new Map(
       providers
         .filter((provider) => provider.aliasOf?.trim())
@@ -118,8 +120,15 @@ export async function GET(request: NextRequest) {
           `${product.category}:${product.operator.toLocaleLowerCase('id-ID')}`,
         );
         const activeSale = saleByProduct.get(product.id);
+        const customCategory = product.customCategoryId
+          ? customCategoryById.get(product.customCategoryId)
+          : null;
         const catalogProduct = {
           ...product,
+          category: product.category,
+          customCategorySlug: customCategory?.slug ?? null,
+          customCategoryName: customCategory?.name ?? null,
+          productKind: product.productKind,
           ...(activeSale
             ? {
               flashSaleOfferId: activeSale.id,
@@ -166,3 +175,7 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+
+
+

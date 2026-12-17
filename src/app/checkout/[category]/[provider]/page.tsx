@@ -108,7 +108,8 @@ export default function ProviderCheckoutPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { products, role, catalogPending } = usePPOB();
-  const category = categories.has(params.category as ProductCategory)
+  const category = categories.has(params.category as ProductCategory) ||
+    products.some((product) => product.customCategorySlug === params.category)
     ? params.category as ProductCategory
     : null;
   const providerName = decodeRouteSegment(params.provider);
@@ -116,7 +117,8 @@ export default function ProviderCheckoutPage() {
   const providerProducts = useMemo(
     () => products.filter((product) =>
       product.status === 'active' &&
-      product.category === category &&
+      ((product.customCategorySlug === params.category) ||
+        (product.category === category && !product.customCategorySlug)) &&
       sameProviderName(
         resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
         providerName,

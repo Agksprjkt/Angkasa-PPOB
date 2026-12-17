@@ -7,6 +7,7 @@ import ToastContainer from '@/components/ToastContainer';
 import AccountSecurityReminder from '@/components/AccountSecurityReminder';
 import CookieConsent from '@/components/CookieConsent';
 import ChatSupportButton from '@/components/ChatSupportButton';
+import DeviceLimitRedirect from '@/components/DeviceLimitRedirect';
 import ProfileOverlayProvider from '@/components/ProfileOverlayProvider';
 import { getStoreSettings, getStoreSocialLinks } from '@/lib/server/store-settings';
 import { getAuthSettings } from '@/lib/server/system-config';
@@ -166,6 +167,7 @@ export default async function RootLayout({
           businessAddress: settings.businessAddress,
         }}>
           <ProfileOverlayProvider>{children}</ProfileOverlayProvider>
+          <DeviceLimitRedirect />
           <AccountSecurityReminder />
           <ToastContainer />
           <CookieConsent />

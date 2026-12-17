@@ -1,5 +1,5 @@
-// Pure parsing for the two postpaid (pascabayar) providers. Kept free of network
-// and DB imports so the inquiry route and its tests share one definition.
+// Pure parsing for Digiflazz postpaid responses. Kept free of network and DB
+// imports so the inquiry route and its tests share one definition.
 import { readTrxId } from './digiflazz-protocol.ts';
 
 export type PostpaidLine = { label: string; value: string };
@@ -44,22 +44,10 @@ function recordOf(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-// The two providers send the same field in opposite orders: Digiflazz uses
-// YYYYMM ("201901"), TokoVoucher uses MMYYYY ("012024"). A 6-digit value is only
-// ambiguous when both halves could be a month, so the year is the discriminator.
 function formatPeriod(value: string) {
   if (!/^\d{6}$/.test(value)) return value;
-  const first = Number(value.slice(0, 2));
-  const last = Number(value.slice(4));
-  // YYYYMM: last two digits are the month.
-  if (last >= 1 && last <= 12 && (first < 1 || first > 12)) {
-    return `${value.slice(4)}/${value.slice(0, 4)}`;
-  }
-  // MMYYYY: first two digits are the month.
-  if (first >= 1 && first <= 12) {
-    return `${value.slice(0, 2)}/${value.slice(2)}`;
-  }
-  return value;
+  const month = Number(value.slice(4));
+  return month >= 1 && month <= 12 ? `${value.slice(4)}/${value.slice(0, 4)}` : value;
 }
 
 function formatRupiah(value: number) {
@@ -134,44 +122,6 @@ export function readDigiflazzInquiry(value: unknown): PostpaidInquiry | null {
   };
 }
 
-// TokoVoucher returns a flat body. Require `tagihan`; `price` is not a safe
-// substitute because it may include provider margin.
-export function readTokoVoucherInquiry(value: unknown): PostpaidInquiry | null {
-  const root = recordOf(value);
-  if (!root) return null;
-  if (asText(root.status).toLowerCase() !== 'sukses') return null;
-
-  const billAmount = asNumber(root.tagihan);
-  if (billAmount === null) return null;
-  const adminFee = asNumber(root.admin) ?? 0;
-  const denda = asNumber(root.denda) ?? 0;
-  const totalAmount = asNumber(root.selling_price) ?? billAmount + denda + adminFee;
-  const periode = formatPeriod(asText(root.blnth));
-  const daya = asText(root.data);
-  const dueDate = asText(root.due_date);
-  const months = asNumber(root.jml_bulan);
-
-  const lines: PostpaidLine[] = [];
-  lines.push({
-    label: periode ? `Tagihan ${periode}` : 'Tagihan',
-    value: formatRupiah(billAmount),
-  });
-  if (denda > 0) lines.push({ label: 'Denda', value: formatRupiah(denda) });
-  if (daya) lines.push({ label: 'Daya', value: daya });
-  if (dueDate) lines.push({ label: 'Jatuh tempo', value: dueDate });
-  if (months !== null && months > 1) lines.push({ label: 'Jumlah bulan', value: String(months) });
-
-  return {
-    customerName: asText(root.customer_name).slice(0, 120),
-    billAmount: billAmount + denda,
-    adminFee,
-    totalAmount,
-    lines,
-    periods: periode ? [periode] : [],
-    dueDate: dueDate || null,
-  };
-}
-
 // Provider text to an internal code. Anything unrecognised is a rejection rather
 // than a silent success: a wrong "paid" costs more than a retry.
 export function mapPostpaidError(message: string, rc?: string): PostpaidErrorCode {
@@ -211,6 +161,7 @@ export function readPostpaidProductRow(value: unknown): {
   name: string;
   operator: string;
   price: number;
+  category: string;
 } | null {
   const root = recordOf(value);
   if (!root) return null;
@@ -218,11 +169,12 @@ export function readPostpaidProductRow(value: unknown): {
   const name = asText(root.product_name);
   const operator = asText(root.brand);
   const price = asNumber(root.admin) ?? asNumber(root.price) ?? 0;
-  if (!vendorCode || !name || !operator) return null;
-  return { vendorCode, name, operator, price };
+  const category = asText(root.category);
+  if (!vendorCode || !name || !operator || (category && category.toLocaleLowerCase('id-ID') !== 'pascabayar')) return null;
+  return { vendorCode, name, operator, price, category: category || 'Pascabayar' };
 }
 
-// Payment confirmation shape. Both providers report `status` + `sn`.
+// Payment confirmation shape.
 export function readPostpaidPayment(value: unknown): {
   status: string;
   message: string;

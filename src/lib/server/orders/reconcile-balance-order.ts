@@ -8,9 +8,6 @@ import {
   mapDigiflazzStatus,
   readDigiflazzTransactionResponse,
 } from '@/lib/digiflazz-protocol';
-import { checkTokoVoucherTransactionStatus } from '@/lib/tokovoucher';
-import { mapTokoVoucherStatus } from '@/lib/tokovoucher-protocol';
-import { getTokoVoucherConfig } from '@/lib/server/integration-settings';
 import { getDatabase } from '@/lib/server/db/client';
 import { databaseMode } from '@/lib/server/db/database-mode';
 import {
@@ -25,10 +22,6 @@ import { settleVoucherForTransaction } from '@/lib/server/vouchers';
 import type { DigiflazzConfig } from '@/lib/digiflazz';
 
 export const digiflazzReconciliationCooldownMs = 2 * 60_000;
-export const tokoVoucherReconciliationCooldownMs = 10 * 60_000;
-
-// The Digiflazz config is only consulted for Digiflazz orders; a TokoVoucher
-// order loads its own credentials, so this argument is optional.
 export async function reconcileBalanceOrder(
   transactionId: string,
   config?: DigiflazzConfig,
@@ -60,18 +53,6 @@ export async function reconcileBalanceOrder(
   const reconciliation = transaction.transaction.vendorResponse?.reconciliation;
   const providerRef = transaction.billProviderRef ?? transaction.transaction.referenceId;
   const isPostpaid = transaction.transaction.billInquiryId !== null;
-  // Orders created before the vendor column existed are Digiflazz orders.
-  const vendor = reconciliation?.vendor ?? 'Digiflazz';
-  if (vendor === 'TokoVoucher') {
-    if (options.allowSettledCorrection) throw new Error('SYNC_REQUIRES_DIGIFLAZZ_ORDER');
-    return reconcileTokoVoucherOrder(
-      transactionId,
-      transaction,
-      providerRef,
-      db,
-      options,
-    );
-  }
   if (!config) throw new Error('DIGIFLAZZ_CONFIG_REQUIRED');
   if (reconciliation?.mode && reconciliation.mode !== config.mode) {
     throw new Error('Digiflazz mode changed since this order was submitted.');
@@ -219,102 +200,6 @@ export async function reconcileBalanceOrder(
   return true;
 }
 
-// TokoVoucher status queries are safe to retry indefinitely, but the provider
-// recommends spacing periodic checks by ten minutes.
-async function reconcileTokoVoucherOrder(
-  transactionId: string,
-  transaction: {
-    transaction: typeof transactions.$inferSelect;
-    vendorCode: string | null;
-  },
-  providerRef: string,
-  db: ReturnType<typeof getDatabase>,
-  options: { force?: boolean },
-) {
-  const config = await getTokoVoucherConfig();
-  if (!config.memberCode || !config.secret) {
-    throw new Error('TOKOVOUCHER_CREDENTIALS_NOT_CONFIGURED');
-  }
-
-  const claimed = await db
-    .update(transactions)
-    .set({ updatedAt: new Date() })
-    .where(and(
-      eq(transactions.id, transactionId),
-      eq(transactions.status, 'pending'),
-      eq(transactions.paymentMethod, 'balance'),
-      lt(
-        transactions.updatedAt,
-        new Date(Date.now() - (
-          options.force ? 30_000 : tokoVoucherReconciliationCooldownMs
-        )),
-      ),
-    ))
-    .returning({ id: transactions.id });
-  if (!claimed[0]) return false;
-
-  const response = await checkTokoVoucherTransactionStatus(
-    {
-      memberCode: config.memberCode,
-      secret: config.secret,
-      defaultSignature: config.defaultSignature,
-      mode: config.mode,
-    },
-    { refId: providerRef },
-  );
-  if (response.refId !== providerRef) {
-    throw new Error('TokoVoucher returned an unclear transaction status.');
-  }
-
-  const status = mapTokoVoucherStatus(response.status);
-  const reconciliation = transaction.transaction.vendorResponse?.reconciliation;
-  const vendorResponse = {
-    ...(transaction.transaction.vendorResponse ?? {
-      code: '',
-      message: '',
-      rc: '',
-      rawTime: '',
-    }),
-    code: response.status,
-    message: response.message.slice(0, 500),
-    rc: response.status,
-    rawTime: new Date().toISOString(),
-    ...(response.trxId ? { trxId: response.trxId } : {}),
-    reconciliation: {
-      buyerSkuCode: reconciliation?.buyerSkuCode ?? transaction.vendorCode ?? '',
-      customerNo: reconciliation?.customerNo ?? transaction.transaction.destination,
-      vendor: 'TokoVoucher' as const,
-      mode: config.mode,
-    },
-  };
-
-  await settleReconciledOrder({
-    transactionId,
-    status,
-    vendorResponse,
-    vendorLabel: 'TokoVoucher',
-    sn: status === 'success' ? response.sn || null : null,
-    currentStatus: 'pending',
-    currentNeedsManualReview: transaction.transaction.needsManualReview,
-    currentManualReviewAt: transaction.transaction.manualReviewAt,
-    claimTime: new Date(),
-  });
-
-  // Same reasoning as the Digiflazz path: an explicit "pending" clears the
-  // failure counter so the stuck-order sweep never refunds a healthy order.
-  if (status === 'pending') {
-    await db
-      .update(transactions)
-      .set({ pendingAttempts: 0 })
-      .where(and(
-        eq(transactions.id, transactionId),
-        eq(transactions.status, 'pending'),
-      ));
-  }
-
-  return true;
-}
-
 // Shared by both vendors: once a vendor reports a final status the refund,
 // flash-sale, and voucher bookkeeping is identical.
 async function settleReconciledOrder(input: {
@@ -426,14 +311,10 @@ async function settleReconciledOrder(input: {
 export async function listReconciliationCandidates(
   batchSize: number,
   digiflazzUpdatedBefore: Date,
-  tokoVoucherUpdatedBefore = digiflazzUpdatedBefore,
 ) {
   const hasReconciliationSku = databaseMode === 'postgres'
     ? sql`${transactions.vendorResponse}->'reconciliation'->>'buyerSkuCode' IS NOT NULL`
     : sql`json_extract(${transactions.vendorResponse}, '$.reconciliation.buyerSkuCode') IS NOT NULL`;
-  const isTokoVoucherReconciliation = databaseMode === 'postgres'
-    ? sql`${transactions.vendorResponse}->'reconciliation'->>'vendor' = 'TokoVoucher'`
-    : sql`json_extract(${transactions.vendorResponse}, '$.reconciliation.vendor') = 'TokoVoucher'`;
   return getDatabase()
     .select({ id: transactions.id, vendor: products.vendor })
     .from(transactions)
@@ -441,21 +322,11 @@ export async function listReconciliationCandidates(
     .where(and(
       eq(transactions.status, 'pending'),
       eq(transactions.paymentMethod, 'balance'),
-      // Orders parked for admin review must not be re-queried at the provider.
       eq(transactions.needsManualReview, false),
-      // A typed Drizzle operator, not a raw sql template: the raw form binds the
-      // Date without a type mapping and postgres-js then fails to encode it.
-      or(
-        and(
-          lt(transactions.updatedAt, digiflazzUpdatedBefore),
-          or(eq(products.vendor, 'Digiflazz'), hasReconciliationSku),
-        ),
-        and(
-          lt(transactions.updatedAt, tokoVoucherUpdatedBefore),
-          or(eq(products.vendor, 'TokoVoucher'), isTokoVoucherReconciliation),
-        ),
-      ),
+      lt(transactions.updatedAt, digiflazzUpdatedBefore),
+      or(eq(products.vendor, 'Digiflazz'), hasReconciliationSku),
     ))
     .orderBy(transactions.updatedAt)
     .limit(batchSize);
 }
+

@@ -496,9 +496,8 @@ export async function POST(request: NextRequest) {
   // A switched-off vendor must not take new orders. Pending invoices are settled
   // by the reconciler, so disabling a vendor never strands an existing order.
   const switches = await getVendorRuntimeConfig();
-  if (!isVendorEnabled(product.vendor, {
+  if (!isOrderableVendor(product.vendor) || !isVendorEnabled(product.vendor, {
     digiflazzEnabled: switches.digiflazzEnabled,
-    tokovoucherEnabled: switches.tokovoucherEnabled,
   })) {
     return NextResponse.json(
       {

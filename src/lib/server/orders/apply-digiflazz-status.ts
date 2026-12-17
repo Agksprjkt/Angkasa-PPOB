@@ -14,10 +14,6 @@ import {
   sendWhatsAppTransactionSuccess,
 } from '@/lib/server/whatsapp';
 import { sendOrderStatusPush } from '@/lib/server/web-push';
-import {
-  mapTokoVoucherStatus,
-  type TokoVoucherTransaction,
-} from '@/lib/tokovoucher-protocol';
 
 // Applies a provider-confirmed final status once. The compare-and-set on
 // `status = pending` keeps callbacks from applying refunds more than once.
@@ -33,21 +29,6 @@ export async function applyDigiflazzTransactionStatus(
     sn: response.sn,
     trxId: response.trxId,
     vendorLabel: 'Digiflazz',
-  });
-}
-
-export async function applyTokoVoucherTransactionStatus(
-  transactionId: string,
-  response: TokoVoucherTransaction,
-) {
-  const status = mapTokoVoucherStatus(response.status);
-  return applyProviderTransactionStatus(transactionId, {
-    status,
-    code: response.status,
-    message: response.message,
-    sn: response.sn,
-    trxId: response.trxId || undefined,
-    vendorLabel: 'TokoVoucher',
   });
 }
 
@@ -250,3 +231,4 @@ async function applyProviderTransactionStatus(
   }
   return applied;
 }
+

@@ -1,6 +1,7 @@
 import {
   FileText,
   Gamepad2,
+  LayoutGrid,
   Smartphone,
   Ticket,
   Wallet,
@@ -20,10 +21,10 @@ export const PRODUCT_CATEGORY_ORDER: ProductCategory[] = [
   'tagihan',
 ];
 
-export const PRODUCT_CATEGORY_ITEMS: Record<
+export const PRODUCT_CATEGORY_ITEMS: Partial<Record<
   ProductCategory,
   { label: string; icon: LucideIcon; iconClass: string; tileClass: string }
-> = {
+>> = {
   pulsa: {
     label: 'Pulsa',
     icon: Smartphone,
@@ -67,6 +68,18 @@ export const PRODUCT_CATEGORY_ITEMS: Record<
     tileClass: 'bg-orange-50',
   },
 };
+
+export function productCategoryItem(category: ProductCategory) {
+  return PRODUCT_CATEGORY_ITEMS[category] ?? {
+    label: categoryLabel(category), icon: LayoutGrid, iconClass: 'text-slate-600', tileClass: 'bg-slate-100',
+  };
+}
+
+export function categoryLabel(category: string) {
+  const knownLabel = PRODUCT_CATEGORY_ITEMS[category as keyof typeof PRODUCT_CATEGORY_ITEMS]?.label;
+  if (knownLabel) return knownLabel;
+  return category.replace(/[_-]+/g, ' ').replace(/\b\p{L}/gu, (letter) => letter.toLocaleUpperCase('id-ID'));
+}
 
 export const PRODUCT_CATEGORY_GROUPS: {
   id: string;

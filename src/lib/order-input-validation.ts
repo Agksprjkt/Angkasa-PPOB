@@ -1,18 +1,34 @@
 import type { ProductCategory } from '@/types/ppob';
 import { normalizeMobileNumber } from './phone.ts';
 
-const phoneDestinationCategories = new Set<ProductCategory>([
+const phoneDestinationCategories = new Set([
   'pulsa',
   'data',
   'voucher',
   'ewallet',
 ]);
 
+const phoneCategoryKeywords = [
+  'handphone',
+  'nelpon',
+  'phone',
+  'seluler',
+  'telepon',
+  'telfon',
+  'telpon',
+];
+
+function isPhoneDestinationCategory(category: ProductCategory) {
+  const normalized = category.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]/g, '');
+  return phoneDestinationCategories.has(normalized) ||
+    phoneCategoryKeywords.some((keyword) => normalized.includes(keyword));
+}
+
 // Providers only understand the local `08…` form, so a phone destination is
 // rewritten once here instead of in every caller.
 export function normalizeOrderDestination(category: ProductCategory, destination: string) {
   const trimmed = destination.trim();
-  if (!phoneDestinationCategories.has(category)) return trimmed;
+  if (!isPhoneDestinationCategory(category)) return trimmed;
   return normalizeMobileNumber(trimmed) ?? trimmed;
 }
 
@@ -30,6 +46,9 @@ export function validateOrderDestination(
   const target = destination.trim();
   if (serverZoneId && category !== 'game') {
     return 'INVALID_GAME_SERVER_ID';
+  }
+  if (isPhoneDestinationCategory(category)) {
+    return normalizeMobileNumber(target) ? null : 'INVALID_ORDER_DESTINATION';
   }
   if (category === 'pln') {
     return validatePlnMeterNumber(target) ? null : 'INVALID_PLN_METER_NUMBER';

@@ -35,24 +35,12 @@ import { isVendorOutage } from '@/lib/product-health';
 import { sendTelegramMessage } from '@/lib/server/telegram';
 import { buildProductOutageMessage } from '@/lib/telegram-outage-message';
 import type { ProductCategory } from '@/types/ppob';
+import { getCategory as normalizeVendorCategory } from '@/lib/digiflazz-category';
 
 const syncLockKey = 'ppob:lock:digiflazz-product-sync';
 const syncLockTtlMs = 10 * 60_000;
 let localSyncRunning = false;
-function getCategory(value: unknown): ProductCategory | null {
-  if (typeof value !== 'string') return null;
-  const category = value.toLocaleLowerCase('id-ID').replace(/[^a-z]/g, '');
-  if (category.includes('pulsa')) return 'pulsa';
-  if (category.includes('data') || category.includes('internet')) return 'data';
-  if (category.includes('voucher')) return 'voucher';
-  if (category.includes('pln') || category.includes('listrik')) return 'pln';
-  if (category.includes('tagihan') || category.includes('pascabayar')) return 'tagihan';
-  if (category.includes('ewallet') || category.includes('emoney') || category.includes('uangelektronik')) {
-    return 'ewallet';
-  }
-  if (category.includes('game')) return 'game';
-  return null;
-}
+export const getCategory = normalizeVendorCategory;
 
 function isProviderUnavailable(value: unknown) {
   return value === false || value === 'false' || value === 0;
@@ -88,7 +76,7 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
       apiKey: config.apiKey,
       mode: config.mode === 'production' ? 'production' : 'sandbox',
     }),
-    // Scoped to this vendor so a TokoVoucher product that happens to share a code
+    // Scoped to this vendor so equal SKU codes from different sources
     // is neither read nor skipped by this sync.
     getDatabase().select().from(productTable).where(eq(productTable.vendor, 'Digiflazz')),
     getDatabase().select().from(productProviderSettings),
@@ -113,6 +101,8 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
     vendorCode: string;
     name: string;
     category: ProductCategory;
+    customCategoryId: string | null;
+    productKind: 'regular' | 'postpaid';
     operator: string;
     variant: string | null;
     variantSource: 'manual' | 'sync';
@@ -141,8 +131,11 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
     const name = source.product_name;
     const operator = source.brand;
     const basePrice = parseDigiflazzPrice(source.price);
+    const rawCategory = typeof source.category === 'string' ? source.category.trim().toLocaleLowerCase('id-ID') : '';
+    const isPostpaid = rawCategory === 'pascabayar';
     const category = getCategory(source.category);
     if (
+      isPostpaid ||
       typeof vendorCode !== 'string' || !vendorCode.trim() || vendorCode.length > 100 ||
       typeof name !== 'string' || !name.trim() || name.length > 200 ||
       typeof operator !== 'string' || !operator.trim() || operator.length > 200 ||
@@ -192,6 +185,8 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
       vendorCode,
       name: name.trim(),
       category,
+      customCategoryId: existing?.customCategoryId ?? null,
+      productKind: 'regular',
       operator: normalizedOperator,
       variant: resolvedVariant.variant,
       variantSource: existing?.variantSource === 'manual' ? 'manual' : 'sync',
@@ -218,6 +213,7 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
           set: {
             name: sql`excluded."name"`,
             category: sql`excluded."category"`,
+            productKind: sql`excluded."productKind"`,
             operator: sql`excluded."operator"`,
             description: sql`excluded."description"`,
             basePrice: sql`excluded."basePrice"`,
@@ -226,8 +222,8 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
             status: sql`excluded."status"`,
             updatedAt: sql`excluded."updatedAt"`,
           },
-          // The vendor is part of the key now, so this cannot collide with a
-          // TokoVoucher product that happens to share the same code.
+          // Scoped to this vendor so equal SKU codes from different sources
+          // cannot collide.
           setWhere: and(
             eq(productTable.vendor, 'Digiflazz'),
             eq(productTable.vendorCode, sql`excluded."vendorCode"`),
@@ -317,6 +313,8 @@ export async function syncDigiflazzPostpaidProducts(): Promise<DigiflazzAutoSync
       // Postpaid rows always belong to the bill category regardless of what the
       // provider calls the group.
       category: 'tagihan',
+      customCategoryId: existing?.customCategoryId ?? null,
+      productKind: 'postpaid',
       operator: row.operator.slice(0, 200),
       variant: existing?.variant ?? null,
       variantSource: existing?.variantSource ?? 'sync',
@@ -344,6 +342,7 @@ export async function syncDigiflazzPostpaidProducts(): Promise<DigiflazzAutoSync
           // Preserve per-product storefront groups and promo labels on resync.
           set: {
             name: sql`excluded."name"`,
+            productKind: sql`excluded."productKind"`,
             operator: sql`excluded."operator"`,
             updatedAt: sql`excluded."updatedAt"`,
           },

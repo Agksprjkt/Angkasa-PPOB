@@ -39,35 +39,14 @@ const settingNames = [
   'listenerEnabled',
   'listenerAllowGuestOrders',
   'activePaymentGateway',
-  'tokovoucherMemberCode',
-  'tokovoucherSecret',
-  'tokovoucherDefaultSignature',
-  'tokovoucherMode',
-  'tokovoucherEnableRealTransactions',
-  'tokovoucherAutoSyncEnabled',
-  'tokovoucherAutoSyncInterval',
-  'tokovoucherAutoSyncIntervalDays',
-  'tokovoucherAutoSyncNextRunAt',
-  'tokovoucherAutoSyncLastRunAt',
-  'tokovoucherAutoSyncLastStatus',
-  'tokovoucherAutoSyncLastError',
-  'tokovoucherAutoSyncLastResult',
   'digiflazzEnabled',
   'digiflazzWebhookSecret',
-  'tokovoucherEnabled',
-  'tokovoucherWebhookSecret',
   'frontendApiSecret',
   'vapidPublicKey',
   'vapidPrivateKey',
   'vapidSubject',
-  // Dashboard visibility only: hides a vendor's products from the admin list
-  // without touching orders or the storefront catalogue.
   'digiflazzShowProducts',
-  'tokovoucherShowProducts',
-  // Postpaid is a separate opt-in per vendor: paying a real bill moves real
-  // money, so enabling prepaid must never enable this.
   'digiflazzPostpaidEnabled',
-  'tokovoucherPostpaidEnabled',
 ] as const;
 
 export type IntegrationSettingName = (typeof settingNames)[number];
@@ -112,31 +91,14 @@ export const integrationSettingEnvironmentNames: Record<
   listenerEnabled: 'LISTENER_ENABLED',
   listenerAllowGuestOrders: 'LISTENER_ALLOW_GUEST_ORDERS',
   activePaymentGateway: 'ACTIVE_PAYMENT_GATEWAY',
-  tokovoucherMemberCode: 'TOKOVOUCHER_MEMBER_CODE',
-  tokovoucherSecret: 'TOKOVOUCHER_SECRET',
-  tokovoucherDefaultSignature: 'TOKOVOUCHER_DEFAULT_SIGNATURE',
-  tokovoucherMode: 'TOKOVOUCHER_MODE',
-  tokovoucherEnableRealTransactions: 'TOKOVOUCHER_ENABLE_REAL_TRANSACTIONS',
-  tokovoucherAutoSyncEnabled: 'TOKOVOUCHER_AUTO_SYNC_ENABLED',
-  tokovoucherAutoSyncInterval: 'TOKOVOUCHER_AUTO_SYNC_INTERVAL',
-  tokovoucherAutoSyncIntervalDays: 'TOKOVOUCHER_AUTO_SYNC_INTERVAL_DAYS',
-  tokovoucherAutoSyncNextRunAt: null,
-  tokovoucherAutoSyncLastRunAt: null,
-  tokovoucherAutoSyncLastStatus: null,
-  tokovoucherAutoSyncLastError: null,
-  tokovoucherAutoSyncLastResult: null,
   digiflazzEnabled: 'DIGIFLAZZ_ENABLED',
   digiflazzWebhookSecret: 'DIGIFLAZZ_WEBHOOK_SECRET',
-  tokovoucherEnabled: 'TOKOVOUCHER_ENABLED',
-  tokovoucherWebhookSecret: 'TOKOVOUCHER_WEBHOOK_SECRET',
   frontendApiSecret: null,
   vapidPublicKey: 'VAPID_PUBLIC_KEY',
   vapidPrivateKey: 'VAPID_PRIVATE_KEY',
   vapidSubject: 'VAPID_SUBJECT',
   digiflazzShowProducts: 'DIGIFLAZZ_SHOW_PRODUCTS',
-  tokovoucherShowProducts: 'TOKOVOUCHER_SHOW_PRODUCTS',
   digiflazzPostpaidEnabled: 'DIGIFLAZZ_POSTPAID_ENABLED',
-  tokovoucherPostpaidEnabled: 'TOKOVOUCHER_POSTPAID_ENABLED',
 };
 
 export function isIntegrationSettingName(
@@ -208,11 +170,7 @@ export function isIntegrationSettingEnvironmentOverridden(
   name: IntegrationSettingName,
 ) {
   const legacyIntervalName: IntegrationSettingName | null =
-    name === 'digiflazzAutoSyncInterval'
-      ? 'digiflazzAutoSyncIntervalDays'
-      : name === 'tokovoucherAutoSyncInterval'
-        ? 'tokovoucherAutoSyncIntervalDays'
-        : null;
+    name === 'digiflazzAutoSyncInterval' ? 'digiflazzAutoSyncIntervalDays' : null;
   const vapidNames: IntegrationSettingName[] = ['vapidPublicKey', 'vapidPrivateKey', 'vapidSubject'];
   if (vapidNames.includes(name)) return Boolean(process.env[integrationSettingEnvironmentNames[name]!]?.trim());
   return [name, legacyIntervalName]
@@ -236,14 +194,6 @@ export const internalIntegrationSettingNames = [
   'digiflazzAutoSyncLastStatus',
   'digiflazzAutoSyncLastError',
   'digiflazzAutoSyncLastResult',
-  'tokovoucherAutoSyncEnabled',
-  'tokovoucherAutoSyncInterval',
-  'tokovoucherAutoSyncIntervalDays',
-  'tokovoucherAutoSyncNextRunAt',
-  'tokovoucherAutoSyncLastRunAt',
-  'tokovoucherAutoSyncLastStatus',
-  'tokovoucherAutoSyncLastError',
-  'tokovoucherAutoSyncLastResult',
 ] as const satisfies readonly IntegrationSettingName[];
 
 export function isInternalIntegrationSetting(
@@ -263,32 +213,21 @@ export type DigiflazzAutoSyncResult = {
 function resolveAutoSyncInterval(
   values: IntegrationSettingValues,
   sources: Record<IntegrationSettingName, IntegrationSettingSource>,
-  currentName: 'digiflazzAutoSyncInterval' | 'tokovoucherAutoSyncInterval',
-  legacyName: 'digiflazzAutoSyncIntervalDays' | 'tokovoucherAutoSyncIntervalDays',
-  defaultValue: ProductSyncInterval,
-  errorCode: string,
 ) {
   const resolved = resolveProductSyncInterval({
-    currentValue: values[currentName],
-    currentSource: sources[currentName],
-    legacyValue: values[legacyName],
-    legacySource: sources[legacyName],
-    defaultValue,
+    currentValue: values.digiflazzAutoSyncInterval,
+    currentSource: sources.digiflazzAutoSyncInterval,
+    legacyValue: values.digiflazzAutoSyncIntervalDays,
+    legacySource: sources.digiflazzAutoSyncIntervalDays,
+    defaultValue: '1d',
   });
-  if (!resolved) throw new Error(errorCode);
+  if (!resolved) throw new Error('INVALID_DIGIFLAZZ_AUTO_SYNC_INTERVAL');
   return resolved;
 }
 
 export async function getDigiflazzAutoSyncConfig() {
   const { values, sources } = await getIntegrationConfig();
-  const intervalConfig = resolveAutoSyncInterval(
-    values,
-    sources,
-    'digiflazzAutoSyncInterval',
-    'digiflazzAutoSyncIntervalDays',
-    '1d',
-    'INVALID_DIGIFLAZZ_AUTO_SYNC_INTERVAL',
-  );
+  const intervalConfig = resolveAutoSyncInterval(values, sources);
   let lastResult: DigiflazzAutoSyncResult | null = null;
   if (values.digiflazzAutoSyncLastResult) {
     try {
@@ -378,126 +317,14 @@ export async function getDigiflazzConfig() {
   };
 }
 
-export async function getTokoVoucherConfig() {
-  const { values, sources } = await getIntegrationConfig();
-  return {
-    memberCode: values.tokovoucherMemberCode ?? '',
-    secret: values.tokovoucherSecret ?? '',
-    defaultSignature: values.tokovoucherDefaultSignature ?? '',
-    mode: values.tokovoucherMode === 'production' ? 'production' as const : 'sandbox' as const,
-    // A separate switch from Digiflazz so enabling one provider never silently
-    // starts charging real money on the other.
-    enableRealTransactions: values.tokovoucherEnableRealTransactions === 'true',
-    postpaidEnabled: values.tokovoucherPostpaidEnabled === 'true',
-    sources,
-  };
-}
-
-// Auto-sync is off unless an admin turns it on: a new vendor must never start
-// writing products into the catalogue on its own.
-export async function getTokoVoucherAutoSyncConfig() {
-  const { values, sources } = await getIntegrationConfig();
-  const intervalConfig = resolveAutoSyncInterval(
-    values,
-    sources,
-    'tokovoucherAutoSyncInterval',
-    'tokovoucherAutoSyncIntervalDays',
-    '1d',
-    'INVALID_TOKOVOUCHER_AUTO_SYNC_INTERVAL',
-  );
-  let lastResult: DigiflazzAutoSyncResult | null = null;
-  if (values.tokovoucherAutoSyncLastResult) {
-    try {
-      const parsed: unknown = JSON.parse(values.tokovoucherAutoSyncLastResult);
-      if (
-        typeof parsed === 'object' &&
-        parsed !== null &&
-        ['total', 'synced', 'created', 'updated', 'skipped'].every(
-          (key) =>
-            Number.isSafeInteger((parsed as Record<string, unknown>)[key]) &&
-            Number((parsed as Record<string, unknown>)[key]) >= 0,
-        )
-      ) {
-        lastResult = parsed as DigiflazzAutoSyncResult;
-      }
-    } catch {
-      lastResult = null;
-    }
-  }
-  return {
-    enabled: values.tokovoucherAutoSyncEnabled === 'true',
-    interval: intervalConfig.interval,
-    enabledSource: sources.tokovoucherAutoSyncEnabled,
-    intervalSource: intervalConfig.intervalSource,
-    enabledEditable: sources.tokovoucherAutoSyncEnabled !== 'environment',
-    intervalEditable: intervalConfig.intervalEditable,
-    nextRunAt: values.tokovoucherAutoSyncNextRunAt ?? null,
-    lastRunAt: values.tokovoucherAutoSyncLastRunAt ?? null,
-    lastStatus: values.tokovoucherAutoSyncLastStatus ?? null,
-    lastError: values.tokovoucherAutoSyncLastError ?? null,
-    lastResult,
-  };
-}
-
-export async function saveTokoVoucherAutoSyncState(values: {
-  enabled?: boolean;
-  interval?: ProductSyncInterval;
-  nextRunAt?: string;
-  lastRunAt?: string;
-  lastStatus?: 'scheduled' | 'running' | 'success' | 'failed';
-  lastError?: string;
-  lastResult?: DigiflazzAutoSyncResult;
-  clearLastError?: boolean;
-  clearLastResult?: boolean;
-  clearNextRunAt?: boolean;
-}) {
-  const updates: IntegrationSettingValues = {};
-  const clear: IntegrationSettingName[] = [];
-  if (values.enabled !== undefined) {
-    updates.tokovoucherAutoSyncEnabled = String(values.enabled);
-  }
-  if (values.interval !== undefined) {
-    updates.tokovoucherAutoSyncInterval = values.interval;
-  }
-  if (values.nextRunAt !== undefined) {
-    updates.tokovoucherAutoSyncNextRunAt = values.nextRunAt;
-  }
-  if (values.lastRunAt !== undefined) {
-    updates.tokovoucherAutoSyncLastRunAt = values.lastRunAt;
-  }
-  if (values.lastStatus !== undefined) {
-    updates.tokovoucherAutoSyncLastStatus = values.lastStatus;
-  }
-  if (values.lastError !== undefined) {
-    updates.tokovoucherAutoSyncLastError = values.lastError;
-  }
-  if (values.lastResult !== undefined) {
-    updates.tokovoucherAutoSyncLastResult = JSON.stringify(values.lastResult);
-  }
-  if (values.clearLastError) clear.push('tokovoucherAutoSyncLastError');
-  if (values.clearLastResult) clear.push('tokovoucherAutoSyncLastResult');
-  if (values.clearNextRunAt) clear.push('tokovoucherAutoSyncNextRunAt');
-  await saveIntegrationSettings(null, updates, clear);
-}
-
-// The switches and webhook secrets are read together because both the order path
-// and the webhook routes need them.
 export async function getVendorRuntimeConfig() {
-  const { values, sources } = await getIntegrationConfig();
+  const { values } = await getIntegrationConfig();
   return {
     digiflazzEnabled: values.digiflazzEnabled !== 'false',
-    tokovoucherEnabled: values.tokovoucherEnabled === 'true',
     digiflazzShowProducts: values.digiflazzShowProducts !== 'false',
-    tokovoucherShowProducts: values.tokovoucherShowProducts !== 'false',
     digiflazzWebhookSecret: values.digiflazzWebhookSecret ?? '',
-    tokovoucherWebhookSecret: values.tokovoucherWebhookSecret ?? '',
-    digiflazzEnabledSource: sources.digiflazzEnabled,
-    tokovoucherEnabledSource: sources.tokovoucherEnabled,
-    digiflazzWebhookSecretSource: sources.digiflazzWebhookSecret,
-    tokovoucherWebhookSecretSource: sources.tokovoucherWebhookSecret,
   };
 }
-
 export async function getWhatsAppConfig() {
   const { values } = await getIntegrationConfig();
   return {
@@ -545,3 +372,5 @@ export async function getActivePaymentGateway() {
 }
 
 export { settingNames as integrationSettingNames };
+
+

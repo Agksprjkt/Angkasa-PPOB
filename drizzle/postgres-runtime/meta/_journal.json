@@ -183,6 +183,20 @@
       "when": 1797102469986,
       "tag": "0025_push_promotion_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797376800000,
+      "tag": "0026_custom_categories_postpaid",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797431627171,
+      "tag": "0027_browser_device_identity",
+      "breakpoints": true
     }
   ]
 }

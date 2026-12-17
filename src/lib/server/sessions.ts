@@ -3,14 +3,13 @@ import 'server-only';
 import { and, desc, eq, gt, ne } from 'drizzle-orm';
 import { getDatabase } from '@/lib/server/db/client';
 import { sessions } from '@/lib/server/db/schema';
+import {
+  groupActiveSessions,
+  type ActiveDevice,
+  type SessionDeviceRow,
+} from '@/lib/session-devices';
 
-export type ActiveSession = {
-  id: string;
-  ipAddress: string | null;
-  userAgent: string | null;
-  createdAt: Date;
-  expiresAt: Date;
-};
+export type ActiveSession = SessionDeviceRow;
 
 // Reads the session table directly instead of Better Auth's /list-sessions,
 // which refuses to answer once the session is older than freshAge (24h) — the
@@ -19,6 +18,7 @@ export async function listActiveSessions(userId: string): Promise<ActiveSession[
   return getDatabase()
     .select({
       id: sessions.id,
+      deviceId: sessions.deviceId,
       ipAddress: sessions.ipAddress,
       userAgent: sessions.userAgent,
       createdAt: sessions.createdAt,
@@ -27,6 +27,33 @@ export async function listActiveSessions(userId: string): Promise<ActiveSession[
     .from(sessions)
     .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
     .orderBy(desc(sessions.createdAt));
+}
+
+export async function listActiveDevices(
+  userId: string,
+  currentSessionId: string,
+): Promise<ActiveDevice[]> {
+  return groupActiveSessions(await listActiveSessions(userId), currentSessionId);
+}
+
+export async function revokeDeviceSessions(
+  userId: string,
+  deviceKey: string,
+  currentSessionId: string,
+) {
+  const device = (await listActiveDevices(userId, currentSessionId))
+    .find((item) => item.id === deviceKey);
+  if (!device) return { status: 'not_found' as const, revoked: 0 };
+  if (device.isCurrent) return { status: 'current' as const, revoked: 0 };
+
+  const condition = device.deviceId
+    ? and(eq(sessions.userId, userId), eq(sessions.deviceId, device.deviceId))
+    : and(eq(sessions.userId, userId), eq(sessions.id, device.sessionIds[0]));
+  const removed = await getDatabase()
+    .delete(sessions)
+    .where(condition)
+    .returning({ id: sessions.id });
+  return { status: 'revoked' as const, revoked: removed.length };
 }
 
 // userId is optional: omitted means an administrator acting on another account.

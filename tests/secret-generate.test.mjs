@@ -30,7 +30,6 @@ test('webhook secrets are hex so the vendor panel accepts them', () => {
   assert.equal(isStrongSecret(secret), true);
   assert.equal(webhookSecretProblem('digiflazzWebhookSecret', secret), null);
   assert.equal(generateSecretFor('digiflazzWebhookSecret', randomBytes).length, 64);
-  assert.equal(generateSecretFor('tokovoucherWebhookSecret', randomBytes).length, 64);
   assert.equal(generateSecretFor('listenerWebhookSecret', randomBytes).length, 64);
   // Non-webhook secrets keep the shorter base64url form.
   assert.equal(generateSecretFor('frontendApiSecret', randomBytes).length, 43);
@@ -55,7 +54,6 @@ test('only known targets are accepted', () => {
 test('the auth secret is never stored by the dashboard', () => {
   assert.equal(isStoredSecretTarget('betterAuthSecret'), false);
   assert.equal(isStoredSecretTarget('digiflazzWebhookSecret'), true);
-  assert.equal(isStoredSecretTarget('tokovoucherWebhookSecret'), true);
   assert.equal(isStoredSecretTarget('listenerWebhookSecret'), true);
   assert.equal(isStoredSecretTarget('frontendApiSecret'), true);
 });
@@ -75,9 +73,6 @@ test('the digiflazz webhook secret is bounded by the member panel limit', () => 
   // length error; catching it here names the real cause.
   assert.equal(webhookSecretProblem('digiflazzWebhookSecret', 'YvArLcm-OfZWkwiLysh2GjPFyGTp5dCvgiPmhBARcXk'), 'INVALID_CHARACTERS');
   assert.equal(webhookSecretProblem('digiflazzWebhookSecret', 'abc_defghijklmnopq'), 'INVALID_CHARACTERS');
-  // TokoVoucher has no documented upper bound, so only the minimum applies.
-  assert.equal(webhookSecretProblem('tokovoucherWebhookSecret', 'x'.repeat(16)), null);
-  assert.equal(webhookSecretProblem('tokovoucherWebhookSecret', 'x'.repeat(200)), null);
 });
 
 test('a generated webhook secret always fits the digiflazz panel', () => {

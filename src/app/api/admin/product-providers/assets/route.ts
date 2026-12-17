@@ -18,16 +18,6 @@ import type { ProductCategory } from '@/types/ppob';
 
 export const runtime = 'nodejs';
 
-const categories: ProductCategory[] = [
-  'pulsa',
-  'data',
-  'voucher',
-  'pln',
-  'tagihan',
-  'ewallet',
-  'game',
-];
-
 async function deleteAssetIfUnreferenced(assetUrl: string | null) {
   if (!assetUrl) return;
   const filename = getProviderAssetFilename(assetUrl);
@@ -100,7 +90,7 @@ export async function DELETE(request: NextRequest) {
   const operator = params.get('operator');
   const kind = params.get('kind');
   if (
-    typeof category !== 'string' || !categories.includes(category as ProductCategory) ||
+    typeof category !== 'string' || !category.trim() || category.length > 80 ||
     typeof operator !== 'string' || !operator.trim() || operator.length > 200 ||
     (kind !== 'icon' && kind !== 'cover')
   ) {
@@ -156,7 +146,7 @@ export async function PATCH(request: NextRequest) {
   }
   const filename = getProviderAssetFilename(assetUrl);
   if (
-    typeof category !== 'string' || !categories.includes(category as ProductCategory) ||
+    typeof category !== 'string' || !category.trim() || category.length > 80 ||
     !operators ||
     (kind !== 'icon' && kind !== 'cover') ||
     !filename
@@ -259,7 +249,7 @@ export async function POST(request: NextRequest) {
     operators = [];
   }
   if (
-    typeof category !== 'string' || !categories.includes(category as ProductCategory) ||
+    typeof category !== 'string' || !category.trim() || category.length > 80 ||
     operators.length === 0 ||
     (kind !== 'icon' && kind !== 'cover') ||
     !(file instanceof File) || file.size > 1_000_000

@@ -31,7 +31,7 @@ import {
   type VendorStatus,
 } from '@/lib/vendor-registry';
 
-type IntegrationSection = 'whatsapp' | 'telegram' | 'digiflazz' | 'tokovoucher' | 'listener';
+type IntegrationSection = 'whatsapp' | 'telegram' | 'digiflazz' | 'listener';
 
 type SettingStatus = {
   configured: boolean;
@@ -123,31 +123,7 @@ type SettingsSnapshot = {
     activePaymentGatewaySource: SettingStatus['source'];
     activePaymentGatewayEditable: boolean;
   };
-  tokovoucher: {
-    memberCode: string;
-    memberCodeSource: SettingStatus['source'];
-    memberCodeEditable: boolean;
-    secret: SettingStatus;
-    defaultSignature: SettingStatus;
-    mode: string;
-    modeSource: SettingStatus['source'];
-    modeEditable: boolean;
-    enableRealTransactions: boolean;
-    enableRealTransactionsSource: SettingStatus['source'];
-    enableRealTransactionsEditable: boolean;
-    enabled: boolean;
-    enabledSource: SettingStatus['source'];
-    enabledEditable: boolean;
-    showProducts: boolean;
-    showProductsSource: SettingStatus['source'];
-    showProductsEditable: boolean;
-    postpaidEnabled: boolean;
-    postpaidEnabledSource: SettingStatus['source'];
-    postpaidEnabledEditable: boolean;
-    webhookUrl: string;
-    webhookUrlReachable: boolean;
-    autoSync: AutoSyncSettings;
-  };
+
 };
 
 const sourceText = (source: SettingStatus['source']) => {
@@ -202,15 +178,6 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
   listener: [
     'listenerOrigin', 'listenerApiKey', 'listenerEnvironment', 'listenerQrisId',
     'listenerWebhookSecret', 'listenerEnabled', 'listenerAllowGuestOrders', 'activePaymentGateway',
-  ],
-  tokovoucher: [
-    'tokovoucherMemberCode',
-    'tokovoucherSecret',
-    'tokovoucherDefaultSignature',
-    'tokovoucherMode',
-    'tokovoucherEnableRealTransactions',
-    'tokovoucherEnabled',
-    'tokovoucherPostpaidEnabled',
   ],
 };
 
@@ -475,6 +442,7 @@ export default function IntegrationSettingsPanel({
   const [telegramChatId, setTelegramChatId] = useState('');
   const [digiflazzUsername, setDigiflazzUsername] = useState('');
   const [digiflazzApiKey, setDigiflazzApiKey] = useState('');
+  const [digiflazzWebhookSecret, setDigiflazzWebhookSecret] = useState('');
   const [digiflazzMode, setDigiflazzMode] = useState('sandbox');
   const [enableRealTransactions, setEnableRealTransactions] = useState(false);
   const [digiflazzPostpaidEnabled, setDigiflazzPostpaidEnabled] = useState(false);
@@ -489,29 +457,12 @@ export default function IntegrationSettingsPanel({
   const [listenerWebhookSecret, setListenerWebhookSecret] = useState('');
   const [listenerEnabled, setListenerEnabled] = useState(false);
   const [listenerAllowGuestOrders, setListenerAllowGuestOrders] = useState(false);
-  const [tokovoucherMemberCode, setTokovoucherMemberCode] = useState('');
-  const [tokovoucherSecret, setTokovoucherSecret] = useState('');
-  const [tokovoucherDefaultSignature, setTokovoucherDefaultSignature] = useState('');
-  const [tokovoucherMode, setTokovoucherMode] = useState('sandbox');
-  const [tokovoucherRealTransactions, setTokovoucherRealTransactions] = useState(false);
-  const [tokovoucherPostpaidEnabled, setTokovoucherPostpaidEnabled] = useState(false);
-  const [tokovoucherAutoSyncInterval, setTokovoucherAutoSyncInterval] = useState<ProductSyncInterval>('1d');
+  const [activePaymentGateway, setActivePaymentGateway] = useState('none');
   const [digiflazzEnabled, setDigiflazzEnabled] = useState(true);
   const [digiflazzShowProducts, setDigiflazzShowProducts] = useState(true);
-  const [digiflazzWebhookSecret, setDigiflazzWebhookSecret] = useState('');
-  const [tokovoucherEnabled, setTokovoucherEnabled] = useState(false);
-  const [tokovoucherShowProducts, setTokovoucherShowProducts] = useState(true);
   const [pendingDisable, setPendingDisable] = useState<IntegrationSection | null>(null);
   const [copiedWebhook, setCopiedWebhook] = useState<string | null>(null);
-  const [tokovoucherPriceList, setTokovoucherPriceList] = useState<{
-    total: number;
-    synced: number;
-    created: number;
-    updated: number;
-    skipped: number;
-  } | null>(null);
-  const [isLoadingTokoVoucherPriceList, setIsLoadingTokoVoucherPriceList] = useState(false);
-  const [activePaymentGateway, setActivePaymentGateway] = useState('none');
+
   const [priceListData, setPriceListData] = useState<{
     total: number;
     synced: number;
@@ -561,15 +512,8 @@ export default function IntegrationSettingsPanel({
         setListenerEnabled(body.listener.enabled);
         setListenerAllowGuestOrders(body.listener.allowGuestOrders);
         setActivePaymentGateway(body.listener.activePaymentGateway);
-        setTokovoucherMemberCode(body.tokovoucher.memberCode);
-        setTokovoucherMode(body.tokovoucher.mode || 'sandbox');
-        setTokovoucherRealTransactions(body.tokovoucher.enableRealTransactions);
-        setTokovoucherPostpaidEnabled(body.tokovoucher.postpaidEnabled);
-        setTokovoucherAutoSyncInterval(body.tokovoucher.autoSync.interval);
         setDigiflazzEnabled(body.digiflazz.enabled);
         setDigiflazzShowProducts(body.digiflazz.showProducts);
-        setTokovoucherEnabled(body.tokovoucher.enabled);
-        setTokovoucherShowProducts(body.tokovoucher.showProducts);
       })
       .catch((error: unknown) => {
         if (active) {
@@ -600,6 +544,24 @@ export default function IntegrationSettingsPanel({
   // A generated secret is returned once. Stored targets are saved immediately;
   // the auth secret only comes back for the admin to paste into .env.
   const [generatingSecret, setGeneratingSecret] = useState<string | null>(null);
+  const persistShowProducts = async (vendor: 'digiflazz', value: boolean) => {
+    setDigiflazzShowProducts(value);
+    try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: { digiflazzShowProducts: String(value) } }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? 'Preferensi tampil gagal disimpan.');
+      addToast(value ? 'Produk ditampilkan' : 'Produk disembunyikan',
+        value ? 'Produk Digiflazz muncul di daftar produk dashboard.' : 'Produk Digiflazz disembunyikan dari daftar produk dashboard.', 'success');
+    } catch (error) {
+      setDigiflazzShowProducts(!value);
+      addToast('Preferensi gagal disimpan', error instanceof Error ? error.message : 'Silakan coba kembali.', 'error');
+    }
+  };
+
   const generateSecretFor = async (target: string) => {
     setGeneratingSecret(target);
     try {
@@ -639,41 +601,6 @@ export default function IntegrationSettingsPanel({
     }
   };
 
-  // The header switches sit outside the form, so "Tampil" has to save itself
-  // instead of waiting for the Simpan button inside the collapsed card.
-  const persistShowProducts = async (
-    vendor: 'digiflazz' | 'tokovoucher',
-    value: boolean,
-  ) => {
-    const name = vendor === 'digiflazz' ? 'digiflazzShowProducts' : 'tokovoucherShowProducts';
-    if (vendor === 'digiflazz') setDigiflazzShowProducts(value);
-    else setTokovoucherShowProducts(value);
-    try {
-      const response = await fetch('/api/admin/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: { [name]: String(value) } }),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? 'Preferensi tampil gagal disimpan.');
-      addToast(
-        value ? 'Produk ditampilkan' : 'Produk disembunyikan',
-        value
-          ? 'Produk vendor ini muncul lagi di daftar produk dashboard.'
-          : 'Produk vendor ini disembunyikan dari daftar produk dashboard.',
-        'success',
-      );
-    } catch (error) {
-      if (vendor === 'digiflazz') setDigiflazzShowProducts(!value);
-      else setTokovoucherShowProducts(!value);
-      addToast(
-        'Preferensi gagal disimpan',
-        error instanceof Error ? error.message : 'Silakan coba kembali.',
-        'error',
-      );
-    }
-  };
-
   const copyWebhookUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -688,52 +615,31 @@ export default function IntegrationSettingsPanel({
     }
   };
 
-  // Switching a vendor off stops new orders, so it asks first. Turning it on is
-  // harmless and applies immediately.
-  const requestVendorToggle = (section: 'digiflazz' | 'tokovoucher', next: boolean) => {
+  const requestVendorToggle = (section: 'digiflazz', next: boolean) => {
     if (!next) {
       setPendingDisable(section);
       return;
     }
-    if (section === 'digiflazz') {
-      setDigiflazzEnabled(true);
-      void persistVendorEnabled('digiflazz', true);
-    } else {
-      setTokovoucherEnabled(true);
-      void persistVendorEnabled('tokovoucher', true);
-    }
+    setDigiflazzEnabled(true);
+    void persistVendorEnabled('digiflazz', true);
   };
 
-  // Header switches live outside the form, so "Aktif" also saves on its own.
-  const persistVendorEnabled = async (
-    vendor: 'digiflazz' | 'tokovoucher',
-    value: boolean,
-  ) => {
-    const name = vendor === 'digiflazz' ? 'digiflazzEnabled' : 'tokovoucherEnabled';
+  const persistVendorEnabled = async (vendor: 'digiflazz', value: boolean) => {
     try {
       const response = await fetch('/api/admin/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: { [name]: String(value) } }),
+        body: JSON.stringify({ values: { digiflazzEnabled: String(value) } }),
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? 'Status vendor gagal disimpan.');
+      if (!response.ok) throw new Error(body.error ?? 'Status Digiflazz gagal disimpan.');
       await refreshSnapshot();
-      addToast(
-        value ? 'Vendor diaktifkan' : 'Vendor dinonaktifkan',
-        value
-          ? 'Pesanan baru ke vendor ini diterima lagi.'
-          : 'Pesanan baru ditolak; pesanan berjalan tetap diselesaikan.',
-        'success',
-      );
+      addToast(value ? 'Vendor diaktifkan' : 'Vendor dinonaktifkan', value
+        ? 'Pesanan baru ke Digiflazz diterima lagi.'
+        : 'Pesanan baru ditolak; pesanan berjalan tetap diselesaikan.', 'success');
     } catch (error) {
-      if (vendor === 'digiflazz') setDigiflazzEnabled(!value);
-      else setTokovoucherEnabled(!value);
-      addToast(
-        'Status vendor gagal disimpan',
-        error instanceof Error ? error.message : 'Silakan coba kembali.',
-        'error',
-      );
+      setDigiflazzEnabled(!value);
+      addToast('Status vendor gagal disimpan', error instanceof Error ? error.message : 'Silakan coba kembali.', 'error');
     }
   };
 
@@ -742,13 +648,8 @@ export default function IntegrationSettingsPanel({
       setDigiflazzEnabled(false);
       void persistVendorEnabled('digiflazz', false);
     }
-    if (pendingDisable === 'tokovoucher') {
-      setTokovoucherEnabled(false);
-      void persistVendorEnabled('tokovoucher', false);
-    }
     setPendingDisable(null);
   };
-
   const handleSave = (section: IntegrationSection) =>
     async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -791,27 +692,6 @@ export default function IntegrationSettingsPanel({
       }
       if (digiflazzWebhookSecret) {
         values.digiflazzWebhookSecret = digiflazzWebhookSecret;
-      }
-    } else if (section === 'tokovoucher') {
-      if (snapshot.tokovoucher.memberCodeEditable) {
-        values.tokovoucherMemberCode = tokovoucherMemberCode;
-      }
-      if (tokovoucherSecret) values.tokovoucherSecret = tokovoucherSecret;
-      if (tokovoucherDefaultSignature) {
-        values.tokovoucherDefaultSignature = tokovoucherDefaultSignature;
-      }
-      if (snapshot.tokovoucher.modeEditable) values.tokovoucherMode = tokovoucherMode;
-      if (snapshot.tokovoucher.enableRealTransactionsEditable) {
-        values.tokovoucherEnableRealTransactions = String(tokovoucherRealTransactions);
-      }
-      if (snapshot.tokovoucher.postpaidEnabledEditable) {
-        values.tokovoucherPostpaidEnabled = String(tokovoucherPostpaidEnabled);
-      }
-      if (snapshot.tokovoucher.enabledEditable) {
-        values.tokovoucherEnabled = String(tokovoucherEnabled);
-      }
-      if (snapshot.tokovoucher.showProductsEditable) {
-        values.tokovoucherShowProducts = String(tokovoucherShowProducts);
       }
     } else if (section === 'listener') {
       if (snapshot.listener.originStatus.editable) values.listenerOrigin = listenerOrigin;
@@ -859,19 +739,12 @@ export default function IntegrationSettingsPanel({
       } else if (section === 'digiflazz') {
         setDigiflazzApiKey('');
         setDigiflazzWebhookSecret('');
-      } else if (section === 'tokovoucher') {
-        setTokovoucherSecret('');
-        setTokovoucherDefaultSignature('');
       }
       const sectionLabel = section === 'whatsapp'
         ? 'WhatsApp OTP'
         : section === 'telegram'
           ? 'Telegram'
-          : section === 'digiflazz'
-          ? 'Digiflazz'
-          : section === 'tokovoucher'
-            ? 'TokoVoucher'
-            : 'AutoMutasi';
+          : section === 'digiflazz' ? 'Digiflazz' : 'AutoMutasi';
       addToast(
         'Pengaturan tersimpan',
         `${sectionLabel} berhasil diperbarui.`,
@@ -943,62 +816,6 @@ export default function IntegrationSettingsPanel({
     }
   };
 
-  const handleTokoVoucherPriceList = async () => {
-    setIsLoadingTokoVoucherPriceList(true);
-    setTokovoucherPriceList(null);
-    try {
-      const response = await fetch('/api/admin/tokovoucher/price-list', {
-        method: 'POST',
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new Error(body.detail ?? body.error ?? 'Daftar produk TokoVoucher gagal dimuat.');
-      }
-      const result = body as {
-        total: number;
-        synced: number;
-        created: number;
-        updated: number;
-        skipped: number;
-      };
-
-      setTokovoucherPriceList(result);
-      addToast(
-        'Produk TokoVoucher tersinkron',
-        `${result.created} produk baru, ${result.updated} diperbarui, ${result.skipped} dilewati. Produk baru berstatus nonaktif sampai Anda mengaktifkannya.`,
-        'success',
-      );
-      try {
-        await refreshProducts();
-      } catch (error) {
-        addToast(
-          'Katalog belum diperbarui',
-          error instanceof Error ? error.message : 'Muat ulang dashboard untuk melihat produk.',
-          'warning',
-        );
-      }
-      try {
-        const settingsResponse = await fetch('/api/admin/settings');
-        const settingsBody = await settingsResponse.json();
-        if (settingsResponse.ok) setSnapshot(settingsBody as SettingsSnapshot);
-      } catch {
-        addToast(
-          'Status sync belum diperbarui',
-          'Muat ulang pengaturan integrasi untuk melihat status terakhir.',
-          'warning',
-        );
-      }
-    } catch (error) {
-      addToast(
-        'Daftar produk gagal dimuat',
-        error instanceof Error ? error.message : 'Silakan coba kembali.',
-        'error',
-      );
-    } finally {
-      setIsLoadingTokoVoucherPriceList(false);
-    }
-  };
-
   const handleDigiflazzPostpaidPriceList = async () => {
     setIsLoadingPostpaidPriceList(true);
     try {
@@ -1038,39 +855,6 @@ export default function IntegrationSettingsPanel({
       );
     } finally {
       setIsLoadingPostpaidPriceList(false);
-    }
-  };
-
-  const persistTokoVoucherAutoSync = async (
-    enabled: boolean,
-    interval: ProductSyncInterval,
-  ) => {
-    try {
-      const response = await fetch('/api/admin/tokovoucher/auto-sync', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled, interval }),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new Error(body.error ?? 'Jadwal sync TokoVoucher tidak dapat disimpan.');
-      }
-      setSnapshot((current) => current
-        ? { ...current, tokovoucher: { ...current.tokovoucher, autoSync: body.autoSync } }
-        : current);
-      addToast(
-        enabled ? 'Auto sync aktif' : 'Auto sync nonaktif',
-        enabled
-          ? `Produk akan disinkronkan setiap ${productSyncIntervalLabel(interval)}.`
-          : 'Produk hanya disinkronkan saat Anda menekan tombol.',
-        'success',
-      );
-    } catch (error) {
-      addToast(
-        'Jadwal sync gagal disimpan',
-        error instanceof Error ? error.message : 'Silakan coba kembali.',
-        'error',
-      );
     }
   };
 
@@ -1156,13 +940,6 @@ export default function IntegrationSettingsPanel({
       )
     : snapshot.whatsapp.fonnteToken.configured
     : false;
-  const isTokoVoucherActive = Boolean(
-    snapshot &&
-    snapshot.tokovoucher.memberCode.trim() &&
-    snapshot.tokovoucher.secret.configured &&
-    (snapshot.tokovoucher.mode !== 'production' ||
-      snapshot.tokovoucher.enableRealTransactions),
-  );
   const digiflazzStatus = vendorStatus({
     enabled: snapshot?.digiflazz.enabled ?? true,
     configured: Boolean(
@@ -1172,11 +949,6 @@ export default function IntegrationSettingsPanel({
         snapshot.digiflazz.enableRealTransactions),
     ),
   });
-  const tokoVoucherStatus = vendorStatus({
-    enabled: snapshot?.tokovoucher.enabled ?? false,
-    configured: isTokoVoucherActive,
-  });
-
   if (isLoading) {
     return (
       <LoadingState
@@ -1196,24 +968,10 @@ export default function IntegrationSettingsPanel({
         <div className="space-y-2 p-5">
           <h3 className="font-semibold text-slate-900">Webhook H2H</h3>
           <p className="text-sm text-slate-600">
-            Satu aplikasi melayani dua endpoint webhook. Masing-masing punya
-            autentikasinya sendiri, jadi Digiflazz dan TokoVoucher bisa aktif bersamaan
-            tanpa saling mengganggu.
+            Digiflazz mengirim hasil transaksi ke endpoint webhook. Status tetap
+            diverifikasi dari data vendor dan event duplikat diabaikan.
           </p>
-          <ul className="space-y-1 text-xs text-slate-500">
-            <li>
-              <code className="font-mono">/api/digiflazz/webhook</code> — HMAC-SHA1 di
-              header <code className="font-mono">X-Hub-Signature</code>
-            </li>
-            <li>
-              <code className="font-mono">/api/tokovoucher/webhook</code> — token di header{' '}
-              <code className="font-mono">X-TokoVoucher-Authorization</code>
-            </li>
-          </ul>
-          <p className="text-xs text-slate-500">
-            Keduanya idempoten: event ganda diabaikan lewat tabel webhook_events, dan
-            status akhir selalu dibaca ulang dari vendor, bukan dari isi body.
-          </p>
+          <code className="font-mono text-xs">/api/digiflazz/webhook</code>
         </div>
       </Card>
       <Card>
@@ -1628,243 +1386,6 @@ export default function IntegrationSettingsPanel({
         </details>
       </Card>
 
-      <Card>
-        <details className="group">
-          <IntegrationSummary
-            title="TokoVoucher"
-            status={tokoVoucherStatus}
-            actions={
-              <>
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
-                  <span>Aktif</span>
-                  <Switch
-                    checked={tokovoucherEnabled}
-                    disabled={!snapshot.tokovoucher.enabledEditable}
-                    onCheckedChange={(value) => requestVendorToggle('tokovoucher', value)}
-                    aria-label="Aktifkan vendor TokoVoucher"
-                  />
-                </label>
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
-                  <span>Tampil</span>
-                  <Switch
-                    checked={tokovoucherShowProducts}
-                    disabled={!snapshot.tokovoucher.showProductsEditable}
-                    onCheckedChange={(value) => void persistShowProducts('tokovoucher', value)}
-                    aria-label="Tampilkan produk TokoVoucher di dashboard"
-                  />
-                </label>
-              </>
-            }
-          />
-          <form
-            onSubmit={handleSave('tokovoucher')}
-            className="space-y-5 border-t border-slate-200 p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-slate-500">
-                Mitra H2H kedua. Ambil kredensial di Member Area TokoVoucher, lalu sinkronkan
-                produk secara manual. Produk baru selalu masuk sebagai nonaktif.
-              </p>
-              <Badge variant={tokovoucherMode === 'production' ? 'warning' : 'outline'}>
-                {tokovoucherMode === 'production' ? 'PRODUKSI' : 'SANDBOX'}
-              </Badge>
-            </div>
-            <CardContent className="space-y-5 p-0">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="tokovoucher-member-code">Member code</Label>
-                  <span className="text-xs text-slate-500">
-                    {sourceText(snapshot.tokovoucher.memberCodeSource)}
-                  </span>
-                </div>
-                <Input
-                  id="tokovoucher-member-code"
-                  value={tokovoucherMemberCode}
-                  onChange={(event) => setTokovoucherMemberCode(event.target.value)}
-                  disabled={!snapshot.tokovoucher.memberCodeEditable}
-                  placeholder="MEMBER20220801UAXH95"
-                  autoComplete="off"
-                />
-              </div>
-              <SecretField
-                id="tokovoucher-secret"
-                label="Secret key"
-                status={snapshot.tokovoucher.secret}
-                value={tokovoucherSecret}
-                onChange={setTokovoucherSecret}
-                clear={clearSettings.includes('tokovoucherSecret')}
-                onClearChange={(checked) => toggleClear('tokovoucherSecret', checked)}
-              />
-              <SecretField
-                id="tokovoucher-default-signature"
-                label="Signature default"
-                status={snapshot.tokovoucher.defaultSignature}
-                value={tokovoucherDefaultSignature}
-                onChange={setTokovoucherDefaultSignature}
-                clear={clearSettings.includes('tokovoucherDefaultSignature')}
-                onClearChange={(checked) =>
-                  toggleClear('tokovoucherDefaultSignature', checked)
-                }
-              />
-              <p className="text-xs text-slate-500">
-                Signature default dipakai endpoint /member dan /member/produk/full.
-                Transaksi memakai md5(member code:secret:ref id) yang dihitung server.
-              </p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="tokovoucher-mode">Mode</Label>
-                    <span className="text-xs text-slate-500">
-                      {sourceText(snapshot.tokovoucher.modeSource)}
-                    </span>
-                  </div>
-                  <select
-                    id="tokovoucher-mode"
-                    value={tokovoucherMode}
-                    onChange={(event) => setTokovoucherMode(event.target.value)}
-                    disabled={!snapshot.tokovoucher.modeEditable}
-                    className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                  >
-                    <option value="sandbox">Sandbox</option>
-                    <option value="production">Produksi</option>
-                  </select>
-                </div>
-                <div className="flex min-h-11 items-center justify-between gap-2 text-sm text-slate-700">
-                  <span>Izinkan transaksi nyata</span>
-                  <Switch
-                    checked={tokovoucherRealTransactions}
-                    disabled={!snapshot.tokovoucher.enableRealTransactionsEditable}
-                    onCheckedChange={setTokovoucherRealTransactions}
-                    aria-label="Izinkan transaksi nyata TokoVoucher"
-                  />
-                </div>
-              </div>
-              <p className="text-xs text-slate-500">
-                Sakelar ini terpisah dari Digiflazz. Mengaktifkan salah satu tidak
-                mengaktifkan yang lain.
-              </p>
-              <div className="flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                <div>
-                  <p className="font-medium">Izinkan pembayaran tagihan (pascabayar)</p>
-                  <p className="mt-0.5 text-xs">
-                    Aktifkan hanya jika akun TokoVoucher Anda mendukung pascabayar.
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {sourceText(snapshot.tokovoucher.postpaidEnabledSource)}
-                  </p>
-                </div>
-                <Switch
-                  checked={tokovoucherPostpaidEnabled}
-                  onCheckedChange={setTokovoucherPostpaidEnabled}
-                  disabled={!snapshot.tokovoucher.postpaidEnabledEditable}
-                  aria-label="Izinkan pembayaran tagihan TokoVoucher"
-                />
-              </div>
-            </CardContent>
-            <CardContent className="space-y-4 p-0">
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="text-sm font-medium text-slate-800">Aktifkan vendor</p>
-            <p className="text-xs text-slate-500">
-              Saat dimatikan, pesanan baru ditolak. Pesanan yang sudah berjalan tetap
-              diselesaikan. Sakelarnya ada di judul kartu ini.
-            </p>
-          </div>
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="text-sm font-medium text-slate-800">Tampilkan produk di dashboard</p>
-            <p className="text-xs text-slate-500">
-              Mematikan ini hanya menyembunyikan produk TokoVoucher dari daftar produk di
-              dashboard. Katalog toko dan pesanan tidak terpengaruh.
-            </p>
-          </div>
-          <WebhookField
-            id="tokovoucher-webhook"
-            url={snapshot.tokovoucher.webhookUrl}
-            headerHint="Header: X-TokoVoucher-Authorization (MD5 member_code:secret:ref_id)"
-            reachable={snapshot.tokovoucher.webhookUrlReachable}
-            copied={copiedWebhook === snapshot.tokovoucher.webhookUrl}
-            onCopy={() => void copyWebhookUrl(snapshot.tokovoucher.webhookUrl)}
-          />
-        </CardContent>
-        <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isLoadingTokoVoucherPriceList || savingSections.includes('tokovoucher')}
-                onClick={() => void handleTokoVoucherPriceList()}
-              >
-                {isLoadingTokoVoucherPriceList ? 'Menyinkronkan?' : 'Ambil & sinkronkan produk'}
-              </Button>
-              <Button type="submit" disabled={savingSections.includes('tokovoucher')}>
-                {savingSections.includes('tokovoucher') ? 'Menyimpan?' : 'Simpan TokoVoucher'}
-              </Button>
-            </div>
-            {tokovoucherPriceList && (
-              <p role="status" className="text-xs text-emerald-700">
-                {tokovoucherPriceList.created} produk baru, {tokovoucherPriceList.updated}{' '}
-                diperbarui, {tokovoucherPriceList.skipped} dilewati.
-              </p>
-            )}
-            <CardContent className="space-y-3 p-0">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium text-slate-800">Sync otomatis</p>
-                <Switch
-                  checked={snapshot.tokovoucher.autoSync.enabled}
-                  disabled={!snapshot.tokovoucher.autoSync.enabledEditable}
-                  onCheckedChange={(value) =>
-                    void persistTokoVoucherAutoSync(value, tokovoucherAutoSyncInterval)
-                  }
-                  aria-label="Sync otomatis TokoVoucher"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="tokovoucher-sync-interval">Sinkronkan setiap</Label>
-                <select
-                  id="tokovoucher-sync-interval"
-                  value={tokovoucherAutoSyncInterval}
-                  disabled={!snapshot.tokovoucher.autoSync.intervalEditable}
-                  onChange={(event) => {
-                    const interval = event.target.value as ProductSyncInterval;
-                    setTokovoucherAutoSyncInterval(interval);
-                    if (snapshot.tokovoucher.autoSync.enabled) {
-                      void persistTokoVoucherAutoSync(true, interval);
-                    }
-                  }}
-                  className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                >
-                  {productSyncIntervals.map((interval) => (
-                    <option key={interval} value={interval}>
-                      {productSyncIntervalLabel(interval)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="text-xs text-slate-500">
-                Default nonaktif. Produk hanya diperbarui saat Anda menekan tombol atau
-                saat jadwal ini dinyalakan.
-              </p>
-              <div className="space-y-1 text-xs text-slate-500">
-                <p>Sync terakhir: {formatSyncDate(snapshot.tokovoucher.autoSync.lastRunAt)}</p>
-                <p>Jadwal berikutnya: {formatSyncDate(snapshot.tokovoucher.autoSync.nextRunAt)}</p>
-                {snapshot.tokovoucher.autoSync.lastStatus && (
-                  <p>Status: {snapshot.tokovoucher.autoSync.lastStatus}</p>
-                )}
-                {snapshot.tokovoucher.autoSync.lastResult && (
-                  <p>
-                    Hasil: {snapshot.tokovoucher.autoSync.lastResult.created} baru,{' '}
-                    {snapshot.tokovoucher.autoSync.lastResult.updated} diperbarui,{' '}
-                    {snapshot.tokovoucher.autoSync.lastResult.skipped} dilewati
-                  </p>
-                )}
-                {snapshot.tokovoucher.autoSync.lastError && (
-                  <p role="status" className="text-rose-700">
-                    Sync terakhir gagal.
-                  </p>
-                )}
-              </div>
-            </CardContent>
-          </form>
-        </details>
-      </Card>
       <Dialog
         open={isAutoSyncDialogOpen}
         onOpenChange={(open) => {
@@ -2017,3 +1538,8 @@ export default function IntegrationSettingsPanel({
     </div>
   );
 }
+
+
+
+
+

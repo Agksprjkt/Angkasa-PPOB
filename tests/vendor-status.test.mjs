@@ -15,16 +15,10 @@ test('Digiflazz defaults to enabled when never configured', () => {
   assert.equal(isVendorEnabled('Digiflazz', { digiflazzEnabled: false }), false);
 });
 
-test('TokoVoucher defaults to disabled', () => {
-  assert.equal(isVendorEnabled('TokoVoucher', {}), false);
-  assert.equal(isVendorEnabled('TokoVoucher', { tokovoucherEnabled: true }), true);
-  assert.equal(isVendorEnabled('TokoVoucher', { tokovoucherEnabled: false }), false);
-});
-
-test('the two switches are independent', () => {
-  const values = { digiflazzEnabled: false, tokovoucherEnabled: true };
+test('the Digiflazz switch is independent of manual products', () => {
+  const values = { digiflazzEnabled: false };
   assert.equal(isVendorEnabled('Digiflazz', values), false);
-  assert.equal(isVendorEnabled('TokoVoucher', values), true);
+  assert.equal(isVendorEnabled('Manual', values), false);
 });
 
 test('Manual is never orderable', () => {

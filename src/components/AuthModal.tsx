@@ -176,7 +176,14 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   }, []);
 
   useEffect(() => {
-    if (!open || !turnstileSiteKey || !['login', 'register'].includes(activeTab)) return;
+    if (!open || !turnstileSiteKey || !['login', 'register'].includes(activeTab)) {
+      turnstileWidgetId.current = null;
+      queueMicrotask(() => {
+        setTurnstileToken('');
+        setTurnstileError('');
+      });
+      return;
+    }
     let widgetId: string | null = null;
     let cancelled = false;
     const renderWidget = () => {
@@ -235,6 +242,11 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
+    queueMicrotask(() => {
+      setTurnstileSiteKey('');
+      setTurnstileToken('');
+      setTurnstileError('');
+    });
     void fetch('/api/auth/providers', { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         const result = await response.json() as {
@@ -495,7 +507,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
               </p>
             )}
 
-            {providerStatusError ? (
+            {providerStatusError && (googleEnabled || emailRecoveryEnabled || turnstileSiteKey) ? (
               <p role="status" className="rounded-md border border-[var(--auth-warning-border)] bg-[var(--auth-warning)] px-3 py-2 text-xs text-[var(--auth-warning-text)]">{providerStatusError}</p>
             ) : null}
             {activeTab === 'login' ? (

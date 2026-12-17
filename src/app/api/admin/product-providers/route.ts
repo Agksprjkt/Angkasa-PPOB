@@ -9,16 +9,6 @@ import type { ProductCategory } from '@/types/ppob';
 
 export const runtime = 'nodejs';
 
-const categories: ProductCategory[] = [
-  'pulsa',
-  'data',
-  'voucher',
-  'pln',
-  'tagihan',
-  'ewallet',
-  'game',
-];
-
 function isProviderInput(value: unknown): value is {
   category: ProductCategory;
   operator: string;
@@ -26,7 +16,7 @@ function isProviderInput(value: unknown): value is {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const input = value as Record<string, unknown>;
   return typeof input.category === 'string' &&
-    categories.includes(input.category as ProductCategory) &&
+    input.category.trim().length > 0 && input.category.length <= 80 &&
     typeof input.operator === 'string' &&
     input.operator.trim().length > 0 &&
     input.operator.length <= 200;

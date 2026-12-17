@@ -1,9 +1,7 @@
-// Pure rules for re-querying a QRIS (listener) order at the provider. Kept free
+// Pure rules for re-querying a Digiflazz QRIS (listener) order. Kept free
 // of database imports so the fallbacks can be tested without a database.
-import type { ProductVendor } from '@/types/ppob';
-
 export type ListenerStatusQuery = {
-  vendor: ProductVendor;
+  vendor: 'Digiflazz';
   buyerSkuCode: string;
   customerNo: string;
 };
@@ -19,7 +17,6 @@ export function resolveListenerStatusQuery(input: {
   reconciliation?: {
     buyerSkuCode?: string;
     customerNo?: string;
-    vendor?: ProductVendor;
   } | null;
   invoiceVendorCode?: string | null;
   destination: string;
@@ -33,8 +30,7 @@ export function resolveListenerStatusQuery(input: {
       ? `${input.destination}.${input.serverZoneId}`
       : input.destination.trim());
   if (!buyerSkuCode || !customerNo) return null;
-  // Orders created before the vendor column existed were Digiflazz orders.
-  return { vendor: input.reconciliation?.vendor ?? 'Digiflazz', buyerSkuCode, customerNo };
+  return { vendor: 'Digiflazz', buyerSkuCode, customerNo };
 }
 
 export type ProviderRefundTarget = 'wallet' | 'manual-bank' | 'none';

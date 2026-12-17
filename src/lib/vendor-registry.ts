@@ -4,7 +4,6 @@ export type { ProductVendor };
 
 const displayNames: Record<ProductVendor, string> = {
   Digiflazz: 'Digiflazz',
-  TokoVoucher: 'TokoVoucher',
   Manual: 'Manual',
 };
 
@@ -32,18 +31,15 @@ export function vendorBadgeOf(product: { vendorLabel?: string | null }) {
 // Only these vendors can actually place an order; Manual products are a price
 // reference and must never be sold.
 export function isOrderableVendor(vendor: ProductVendor) {
-  return vendor === 'Digiflazz' || vendor === 'TokoVoucher';
+  return vendor === 'Digiflazz';
 }
 
-// The admin switch is authoritative: a vendor with valid credentials but the
-// switch off must not accept new orders.
+// Vendor status blocks retired vendors while preserving historical attribution.
 export function isVendorEnabled(
   vendor: ProductVendor,
-  values: { digiflazzEnabled?: boolean; tokovoucherEnabled?: boolean },
+  values: { digiflazzEnabled?: boolean },
 ) {
-  if (vendor === 'Digiflazz') return values.digiflazzEnabled !== false;
-  if (vendor === 'TokoVoucher') return values.tokovoucherEnabled === true;
-  return false;
+  return vendor === 'Digiflazz' && values.digiflazzEnabled !== false;
 }
 
 export type VendorStatus = 'active' | 'disabled' | 'unconfigured';

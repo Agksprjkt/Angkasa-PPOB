@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
-import { PRODUCT_CATEGORY_ITEMS, PRODUCT_CATEGORY_ORDER } from '@/lib/product-categories';
+import { eq } from 'drizzle-orm';
+import { getDatabase } from '@/lib/server/db/client';
+import { customProductCategories } from '@/lib/server/db/schema';
+import { PRODUCT_CATEGORY_ORDER, productCategoryItem } from '@/lib/product-categories';
 import type { ProductCategory } from '@/types/ppob';
 
 export async function generateMetadata({
@@ -8,14 +11,17 @@ export async function generateMetadata({
   params: Promise<{ category: string }>;
 }): Promise<Metadata> {
   const { category } = await params;
-  if (!PRODUCT_CATEGORY_ORDER.includes(category as ProductCategory)) {
+  const custom = PRODUCT_CATEGORY_ORDER.includes(category as ProductCategory)
+    ? null
+    : (await getDatabase().select().from(customProductCategories).where(eq(customProductCategories.slug, category)).limit(1))[0];
+  if (!PRODUCT_CATEGORY_ORDER.includes(category as ProductCategory) && !custom) {
     return {
       title: 'Kategori tidak ditemukan',
       alternates: { canonical: '/produk' },
     };
   }
 
-  const label = PRODUCT_CATEGORY_ITEMS[category as ProductCategory].label;
+  const label = custom?.name ?? productCategoryItem(category as ProductCategory).label;
   return {
     title: label,
     description: `Pilih provider ${label} untuk melihat produk yang tersedia.`,

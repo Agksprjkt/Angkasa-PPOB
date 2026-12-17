@@ -33,14 +33,6 @@ test('falls back to the invoice for orders without a reconciliation snapshot', (
   );
 });
 
-test('keeps the vendor of a TokoVoucher order', () => {
-  const query = resolveListenerStatusQuery({
-    reconciliation: { buyerSkuCode: 'tv1', customerNo: '0812', vendor: 'TokoVoucher' },
-    destination: '0812',
-  });
-  assert.equal(query?.vendor, 'TokoVoucher');
-});
-
 test('refuses to query without a sku or a destination', () => {
   assert.equal(
     resolveListenerStatusQuery({ invoiceVendorCode: '', destination: '0812' }),

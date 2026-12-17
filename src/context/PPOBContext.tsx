@@ -122,6 +122,10 @@ interface PPOBContextType {
 
 const PPOBContext = createContext<PPOBContextType | undefined>(undefined);
 
+function isDeviceManagementPage() {
+  return typeof window !== 'undefined' && window.location.pathname === '/kelola-perangkat';
+}
+
 export function PPOBProvider({ children, initialStoreIdentity }: {
   children: React.ReactNode;
   initialStoreIdentity: StoreIdentity;
@@ -298,6 +302,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
 
   useEffect(() => {
     if (authPending) return;
+    if (isDeviceManagementPage()) return;
     let active = true;
     const catalogEndpoint = sessionRole === 'admin'
       ? '/api/admin/products'
@@ -333,6 +338,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
   useEffect(() => {
     if (authPending) return;
     if (!sessionUserId) return;
+    if (isDeviceManagementPage()) return;
 
     let active = true;
     void fetch('/api/transactions', { cache: 'no-store' })

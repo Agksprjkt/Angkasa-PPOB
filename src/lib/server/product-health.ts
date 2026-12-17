@@ -97,7 +97,7 @@ export async function recordProductOutcome(
  * marker is written, so a later sync can revive it.
  */
 export async function disableProductsByVendorCodes(
-  vendor: 'Digiflazz' | 'TokoVoucher',
+  vendor: 'Digiflazz',
   vendorCodes: string[],
   reason: string,
 ) {
@@ -129,7 +129,7 @@ export async function disableProductsByVendorCodes(
  * re-peg a product the outage switch just pulled.
  */
 export async function reviveProductsAvailableAtVendor(
-  vendor: 'Digiflazz' | 'TokoVoucher',
+  vendor: 'Digiflazz',
   availableVendorCodes: string[],
   now: Date = new Date(),
   cooldownMs = revivalCooldownMs,
@@ -165,7 +165,7 @@ export async function reviveProductsAvailableAtVendor(
  * restricts it); that row is deactivated instead so the storefront stops selling it.
  */
 export async function removeProductsMissingAtVendor(
-  vendor: 'Digiflazz' | 'TokoVoucher',
+  vendor: 'Digiflazz',
   vendorCodesPresentAtVendor: Iterable<string>,
   // Postpaid rows share the vendor and never appear in a prepaid price list, so
   // the caller excludes them or they would all be pruned at once.
