@@ -459,6 +459,13 @@ The cron still needs `PAYMENT_RECONCILER_SECRET` from the protected `/opt/ppob/.
 to authenticate to the app. Do not put the Telegram token in a VPS secret file,
 crontab, or environment variable.
 
+`next.config.mjs` raises `experimental.proxyClientMaxBodySize` to `52mb`. The
+proxy buffers each request body and capped it at 10 MB by default, which
+truncated the ~11 MB nightly archive into a partial body and made
+`/api/internal/telegram` answer `500`. The archive is verified on the host
+before it is sent, so raising the proxy budget to just above the route's own
+50 MB guard (Telegram's bot upload limit) is the intended setting.
+
 The scripts read the keys they need out of `/opt/ppob/.env` by name and never
 source it: `.env` is a Compose file, not shell, so a value containing a space
 (`PPOB_SITE_ADDRESS=angkasapay.store, www.angkasapay.store`) would be parsed as

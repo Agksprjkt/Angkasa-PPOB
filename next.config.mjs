@@ -21,6 +21,15 @@ const nextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  experimental: {
+    // The proxy clones every request body to buffer it, capped at 10 MB by
+    // default. The nightly backup uploads an ~11 MB Unix archive to
+    // /api/internal/telegram, so a partial body arrived and FormData parsing
+    // failed with a 500. Keep this just above the route's own 50 MB guard: the
+    // archive is already verified on the host before it is sent, and Telegram
+    // refuses bot uploads past 50 MB anyway.
+    proxyClientMaxBodySize: '52mb',
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
