@@ -106,6 +106,11 @@ if telegram_ready; then  size=$(du -h "$archive" | cut -f1)
       echo "[$(date -u +%FT%TZ)] removed local archive after confirmed telegram upload"
       # Prune the oldest messages first; the file name order is not the message
       # order once a retry re-sends an older archive.
+      #
+      # Telegram only lets a bot delete messages sent within 48 hours, so an
+      # older id cannot be removed and answers 502. The local list is trimmed
+      # either way: retention is enforced on this host, and the Telegram copy
+      # the bot cannot delete is the off-site history, which is the point.
       sent=$(wc -l < "$telegram_ids")
       if [ "$sent" -gt "$telegram_retention" ]; then
         head -n "-$telegram_retention" "$telegram_ids" | while read -r old_id; do
