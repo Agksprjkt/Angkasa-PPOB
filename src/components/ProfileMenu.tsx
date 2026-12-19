@@ -10,6 +10,7 @@ import {
   LogIn,
   LogOut,
   Mail,
+  Download,
   Moon,
   Shield,
   Sun,
@@ -113,7 +114,7 @@ export default function ProfileMenu({
           </Link>
         )}
 
-        {currentUser && role !== 'admin' ? (
+        {currentUser && role !== 'admin' && (
           <Link
             href={`${settingsPath}#notifikasi-transaksi`}
             onClick={onNavigate}
@@ -124,20 +125,6 @@ export default function ProfileMenu({
             <span className="text-xs font-medium text-blue-700">Atur</span>
             <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </Link>
-        ) : (
-          <div className="flex min-h-12 items-center gap-3 rounded-xl px-3">
-            <BellRing className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-            <span className="flex-1 text-sm font-medium text-slate-700">Notifikasi</span>
-            <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
-              Segera hadir
-            </span>
-            <Switch
-              checked={false}
-              onCheckedChange={() => undefined}
-              disabled
-              aria-label="Notifikasi promosi, segera hadir"
-            />
-          </div>
         )}
 
         {currentUser && role !== 'admin' && (
@@ -203,6 +190,7 @@ export default function ProfileMenu({
             }}
             className={linkClass}
           >
+            <Download className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
             <span className="flex-1">Install aplikasi</span>
             <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
           </button>
@@ -212,7 +200,7 @@ export default function ProfileMenu({
           <button
             type="button"
             onClick={() => setLogoutDialogOpen(true)}
-            className={`${linkClass} w-full text-left text-rose-700 hover:bg-rose-50 hover:text-rose-800`}
+            className={`${linkClass} w-full text-left !text-rose-700 hover:!bg-rose-50 hover:!text-rose-800`}
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="flex-1">Log out</span>

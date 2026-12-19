@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { BellRing } from 'lucide-react';
+import type { BeforeInstallPromptEvent } from '@/types/pwa';
 import { Button } from '@/components/ui/button';
 import { usePPOB } from '@/context/PPOBContext';
 import { ProfileOverlayContext } from '@/context/ProfileOverlayContext';
@@ -21,6 +22,35 @@ export default function ProfileOverlayProvider({
   const [promptVisible, setPromptVisible] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushError, setPushError] = useState('');
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const captureInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const clearInstallPrompt = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt);
+    window.addEventListener('appinstalled', clearInstallPrompt);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
+      window.removeEventListener('appinstalled', clearInstallPrompt);
+    };
+  }, []);
+
+  async function installPwa() {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+      return;
+    }
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+      window.alert('Untuk memasang aplikasi, pilih Bagikan lalu Tambahkan ke Layar Utama.');
+    } else {
+      window.alert('Aplikasi belum dapat dipasang dari browser ini. Coba Chrome atau Edge, lalu buka menu browser dan pilih Install aplikasi.');
+    }
+  }
 
   const toggleProfile = () => setIsProfileOpen((open) => !open);
   const closeProfile = () => setIsProfileOpen(false);
@@ -106,6 +136,7 @@ export default function ProfileOverlayProvider({
           setIsProfileOpen(false);
           setIsAuthOpen(true);
         }}
+        onInstallPwa={() => void installPwa()}
       />
       <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />
       {promptVisible && !pushEnabled && pushAvailable && <aside role="dialog" aria-label="Aktifkan notifikasi" className="fixed inset-x-4 bottom-24 z-[80] mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:bottom-6 sm:right-6 sm:left-auto">
