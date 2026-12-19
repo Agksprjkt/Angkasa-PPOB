@@ -32,6 +32,7 @@ import AnnouncementPopupPanel from '@/components/AnnouncementPopupPanel';
 import VoucherManagementPanel from '@/components/VoucherManagementPanel';
 import FlashSalePanel from '@/components/FlashSalePanel';
 import FeaturedProductsPanel from '@/components/FeaturedProductsPanel';
+import AdminMediaPanel from '@/components/AdminMediaPanel';
 import LegalDocumentsPanel from '@/components/LegalDocumentsPanel';
 import SessionList from '@/components/SessionList';
 import ProductManagementPanel, {
@@ -40,6 +41,7 @@ import ProductManagementPanel, {
 import { calculateMarkup } from '@/lib/product-pricing';
 import {
   Activity,
+  ImagePlus,
   Boxes,
   Ban,
   Check,
@@ -317,6 +319,7 @@ export default function AdminPanel() {
     | 'promotions'
     | 'system'
     | 'flash-sales'
+    | 'media'
   >('metrics');
   const [productView, setProductView] = useState<ProductAdminView>('all');
   const [promotionView, setPromotionView] = useState<'banners' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers' | 'push-campaigns'>('banners');
@@ -695,7 +698,8 @@ export default function AdminPanel() {
     | 'frontend-integration'
     | 'promotions'
     | 'system'
-    | 'flash-sales';
+    | 'flash-sales'
+    | 'media';
   type SidebarNavItem = {
     id: AdminTab;
     label: string;
@@ -1002,6 +1006,16 @@ export default function AdminPanel() {
             )}
           </SidebarGroup>
 
+          <SidebarNavButton
+            icon={ImagePlus}
+            label="Media Manager"
+            active={activeAdminTab === 'media'}
+            collapsed={isDesktopSidebarCollapsed}
+            onClick={() => {
+              setActiveAdminTab('media');
+              setIsMobileSidebarOpen(false);
+            }}
+          />
           <SidebarGroup label="Pengaturan" collapsed={isDesktopSidebarCollapsed}>
             <SidebarNavButton
               icon={Settings}
@@ -2040,6 +2054,7 @@ export default function AdminPanel() {
       {activeAdminTab === 'system' && (
         <SystemSettingsPanel />
       )}
+      {activeAdminTab === 'media' && <AdminMediaPanel />}
       </div>
 
       {/* MODAL: PROOF ZOOM */}

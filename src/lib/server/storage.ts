@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { AwsClient } from 'aws4fetch';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { readSystemConfig, readSystemConfigWithoutSecrets } from './system-config-store';
 import type { StorageConfig } from '@/lib/system-config-core';
@@ -88,6 +88,44 @@ export async function putObject(
     headers: { 'Content-Type': contentType },
   });
   if (!response.ok) throw new Error(`STORAGE_S3_PUT_FAILED_${response.status}`);
+}
+
+export async function listObjects(folder: string) {
+  const config = storageConfig();
+  if (config.driver === 'local') {
+    try {
+      const entries = await readdir(join(localRoot(config), folder), { withFileTypes: true });
+      return entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+  const { client, objectUrl } = s3Client(config);
+  const prefix = objectKey(config, folder, '');
+  const files: string[] = [];
+  let continuationToken: string | null = null;
+  do {
+    const url = objectUrl(prefix);
+    url.searchParams.set('list-type', '2');
+    url.searchParams.set('encoding-type', 'url');
+    url.searchParams.set('prefix', `${prefix}/`);
+    if (continuationToken) url.searchParams.set('continuation-token', continuationToken);
+    const response = await client.fetch(url, { method: 'GET' });
+    if (!response.ok) throw new Error(`STORAGE_S3_LIST_FAILED_${response.status}`);
+    const xml = await response.text();
+    files.push(...[...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map(([, key]) =>
+      decodeURIComponent(decodeXml(key)).slice(prefix.length + 1),
+    ));
+    continuationToken = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)?.[1]
+      ? decodeXml(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml)![1])
+      : null;
+  } while (continuationToken);
+  return files;
+}
+
+function decodeXml(value: string) {
+  return value.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
 }
 
 export async function getObject(folder: string, filename: string): Promise<StoredObject> {

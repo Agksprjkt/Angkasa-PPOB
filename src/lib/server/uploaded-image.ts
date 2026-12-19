@@ -7,6 +7,7 @@ import {
   getObject,
   imageMimeTypeFor,
   putObject,
+  listObjects,
 } from './storage';
 
 const maxImageSize = 5 * 1024 * 1024;
@@ -50,6 +51,14 @@ export async function uploadedImageExists(folder: string, filename: string) {
   } catch {
     return false;
   }
+}
+
+export async function listUploadedImages(folder: string) {
+  const files = (await listObjects(folder)).filter((filename) => imageNamePattern.test(filename));
+  return Promise.all(files.map(async (filename) => {
+    const image = await readUploadedImage(folder, filename);
+    return image ? { filename, mimeType: image.mimeType, size: image.bytes.length } : null;
+  })).then((images) => images.filter((image) => image !== null));
 }
 
 export async function deleteUploadedImage(folder: string, filename: string) {
