@@ -110,6 +110,7 @@ export async function GET(request: NextRequest) {
           category: productProviderSettings.category,
           operator: productProviderSettings.operator,
           iconUrl: productProviderSettings.iconUrl,
+          description: productProviderSettings.description,
           aliasOf: productProviderSettings.aliasOf,
         })
         .from(productProviderSettings),
@@ -123,6 +124,12 @@ export async function GET(request: NextRequest) {
           provider.aliasOf!.trim(),
         ]),
     );
+    const descriptionByName = new Map(
+      providers.map((provider) => [
+        `${provider.category}:${provider.operator.toLocaleLowerCase('id-ID')}`,
+        provider.description,
+      ]),
+    );
     const iconByName = new Map(
       providers.map((provider) => [
         `${provider.category}:${provider.operator.toLocaleLowerCase('id-ID')}`,
@@ -132,6 +139,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       products: rows.map((product) => ({
         ...product,
+        providerDescription:
+          descriptionByName.get(`${product.category}:${product.operator.toLocaleLowerCase('id-ID')}`) ?? '',
         providerIconUrl:
           iconByName.get(`${product.category}:${product.operator.toLocaleLowerCase('id-ID')}`) ??
           null,

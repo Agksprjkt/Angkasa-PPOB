@@ -13,6 +13,7 @@ import {
   sameProviderName,
 } from '@/lib/provider-alias';
 import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -167,8 +168,7 @@ export default function ProductCatalog({
   const [plnValidatedNumber, setPlnValidatedNumber] = useState('');
   const [plnValidationError, setPlnValidationError] = useState('');
 
-  // Tagihan is unavailable until a real provider inquiry is connected.
-  const [selectedBillType, setSelectedBillType] = useState(initialOperator ?? 'All');
+  const [selectedBillProductId, setSelectedBillProductId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState(initialSearch);
   const [selectedGameProductGroup, setSelectedGameProductGroup] = useState('Semua');
   const [selectedVariant, setSelectedVariant] = useState('Semua');
@@ -278,23 +278,6 @@ export default function ProductCatalog({
       .filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id')),
     [products],
   );
-  const availableBillTypes = useMemo(
-    () => [...new Set(products
-      .filter((product) =>
-        product.status === 'active' &&
-        product.productKind === 'postpaid' &&
-        (product.customCategoryId
-          ? product.customCategorySlug === activeCategory
-          : product.category === activeCategory))
-      .map((product) => resolveProviderName(
-        product.operator,
-        product.providerAlias,
-        product.storefrontGroup,
-      ))
-      .filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id')),
-    [products, activeCategory],
-  );
-
   // Postpaid needs its own flow, so the billable products are collected once —
   // scoped to the category being viewed, otherwise the Pulsa page offered to
   // check a PLN bill.
@@ -321,9 +304,7 @@ export default function ProductCatalog({
   const variantFilter = useMemo(() => {
     if (view !== 'provider' || activeCategory === 'game') return { options: [], untyped: 0 };
     const operator = activeProvider ?? (
-      activeCategory === 'ewallet' ? selectedEwallet
-        : activeCategory === 'tagihan' ? selectedBillType
-            : null
+      activeCategory === 'ewallet' ? selectedEwallet : null
     );
     const scoped = products.filter((product) =>
       product.status === 'active' &&
@@ -358,7 +339,6 @@ export default function ProductCatalog({
     activeCategory,
     activeProvider,
     selectedEwallet,
-    selectedBillType,
     view,
     initialOperator,
   ]);
@@ -454,15 +434,6 @@ export default function ProductCatalog({
         }
       }
 
-      if (activeCategory === 'tagihan') {
-        if (selectedBillType !== 'All' && !sameProviderName(
-          resolveProviderName(p.operator, p.providerAlias, p.storefrontGroup),
-          selectedBillType,
-        )) {
-          return false;
-        }
-      }
-
       if (activeCategory === 'game' && view === 'provider' && activeGameProductGroup !== 'Semua') {
         if (getGameProductGroup(p) !== activeGameProductGroup) return false;
       }
@@ -483,7 +454,6 @@ export default function ProductCatalog({
     selectedOperator,
     selectedEwallet,
     selectedGame,
-    selectedBillType,
     productSearch,
     activeGameProductGroup,
     activeVariant,
@@ -582,15 +552,7 @@ export default function ProductCatalog({
                 </button>
               );
             })}
-            <Link
-              href="/produk"
-              className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 bg-white px-1.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-            >
-              <span className="flex h-8 w-8 items-center justify-center text-blue-600">
-                <LayoutGrid className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span>Produk lainnya</span>
-            </Link>
+
           </div>
         </div>
         )}
@@ -713,15 +675,7 @@ export default function ProductCatalog({
             </button>
           );
         })}
-        <Link
-          href="/produk"
-          className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 bg-white px-1.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-        >
-          <span className="flex h-8 w-8 items-center justify-center text-blue-600">
-            <LayoutGrid className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span>Produk lainnya</span>
-        </Link>
+
       </div>
       )}
 
@@ -1011,27 +965,6 @@ export default function ProductCatalog({
 
         {/* CASE 5: TAGIHAN — the bill-type pills only; the regular products are
             listed below, the postpaid quote sits under the whole grid. */}
-        {isPostpaidView && (
-          <div className="space-y-3">
-            {view !== 'provider' && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {availableBillTypes.length > 0 && ['All', ...availableBillTypes].map((item) => (
-                <button
-                  key={item}
-                  onClick={() => {
-                    setSelectedBillType(item);
-                  }}
-                  className={`py-2 px-2 rounded-xl text-xs font-semibold border ${
-                    selectedBillType === item
-                      ? 'bg-blue-50 border-blue-600 text-blue-700 shadow-sm'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {item === 'All' ? 'Semua Tagihan' : item}
-                </button>
-              ))}
-            </div>}
-          </div>
-        )}
 
         {/* DENOMINATION SELECTION GRID. A postpaid-only category has no
             denomination to pick: the bill quote below is the whole flow. */}
@@ -1225,11 +1158,36 @@ export default function ProductCatalog({
             denominations stay first, as the storefront expects. */}
         {isPostpaidView && (
           <section className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
-            <h3 className="text-sm font-semibold text-slate-800">Produk pascabayar</h3>
+            <h3 className="text-sm font-semibold text-slate-800">Pilih produk pascabayar</h3>
             {billProducts.length === 0 ? (
               <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">Belum ada produk pascabayar aktif. Aktifkan produk di dashboard lalu muat ulang halaman.</p>
             ) : (
-              <BillInquiryFlow products={billProducts} onRequireAuth={() => onRequireAuth?.()} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {billProducts.map((billProduct) => (
+                  <article key={billProduct.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                    <h4 className="font-semibold text-slate-900">{billProduct.name}</h4>
+                    {billProduct.description.trim() && (
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{billProduct.description}</p>
+                    )}
+                    {selectedBillProductId === billProduct.id ? (
+                      <BillInquiryFlow
+                        key={billProduct.id}
+                        products={[billProduct]}
+                        selectedProductId={billProduct.id}
+                        onRequireAuth={() => onRequireAuth?.()}
+                      />
+                    ) : (
+                      <Button
+                        type="button"
+                        className="mt-3 min-h-10 bg-blue-700 text-white hover:bg-blue-800"
+                        onClick={() => setSelectedBillProductId(billProduct.id)}
+                      >
+                        Cek tagihan
+                      </Button>
+                    )}
+                  </article>
+                ))}
+              </div>
             )}
           </section>
         )}

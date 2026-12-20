@@ -222,6 +222,7 @@ function ProviderDetailPanel({
     storefrontGroup: string;
     storefrontGroupMode: 'saved' | 'new';
     promoBadge: string;
+    description: string;
     sellPriceUser: number;
     sellPriceAgent: number;
     compareAtPrice: number | null;
@@ -547,6 +548,7 @@ function ProviderDetailPanel({
       storefrontGroup: product.storefrontGroup ?? '',
       storefrontGroupMode: 'saved',
       promoBadge: product.promoBadge ?? '',
+      description: product.description ?? '',
       sellPriceUser: product.sellPriceUser,
       sellPriceAgent: product.sellPriceAgent,
       compareAtPrice: product.compareAtPrice ?? null,
@@ -570,6 +572,7 @@ function ProviderDetailPanel({
         vendorLabel: vendorLabel || null,
         storefrontGroup: productDraft.storefrontGroup.trim() || null,
         promoBadge: productDraft.promoBadge.trim() || null,
+        description: productDraft.description.trim(),
         sellPriceUser: productDraft.sellPriceUser,
         sellPriceAgent: productDraft.sellPriceAgent,
         compareAtPrice: productDraft.compareAtPrice,
@@ -1152,6 +1155,20 @@ function ProviderDetailPanel({
                                   Pilih grup tersimpan atau buat grup baru. Produk tanpa grup kustom tetap pada grup default.
                                 </span>
                               )}
+                              <label className="block space-y-1">
+                                <span className="text-xs font-medium text-slate-700">Instruksi transaksi / deskripsi</span>
+                                <textarea
+                                  aria-label={`Instruksi transaksi ${product.name}`}
+                                  maxLength={2000}
+                                  rows={4}
+                                  value={productDraft.description}
+                                  onChange={(event) => setProductDraft((current) => current
+                                    ? { ...current, description: event.target.value }
+                                    : current)}
+                                  className="w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs"
+                                />
+                                <span className="block text-[11px] text-slate-500">Tampil pada detail produk. URL eksternal dapat dicantumkan sebagai teks.</span>
+                              </label>
                               <Input
                                 aria-label={`Badge promo ${product.name}`}
                                 placeholder="Badge di kartu (mis. PROMO)"

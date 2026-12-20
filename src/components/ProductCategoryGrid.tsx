@@ -78,20 +78,6 @@ export default function ProductCategoryGrid({
             </Link>
           </div>
           <TileRow categories={prepaid} origin="home" />
-          <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
-            {/* Navigation affordance, not a category: the full index lives here. */}
-            <Link
-              href="/produk"
-              className="storefront-interactive flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-blue-600">
-                <LayoutGrid className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="text-xs font-semibold leading-tight text-slate-700 sm:text-sm">
-                Produk lainnya
-              </span>
-            </Link>
-          </div>
         </Card>
         {postpaid.length > 0 && (
           <Card className="space-y-3 rounded-2xl p-3 sm:p-4">

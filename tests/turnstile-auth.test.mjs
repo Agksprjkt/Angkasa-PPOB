@@ -13,14 +13,15 @@ test('Turnstile server config is disabled unless both keys exist', () => {
   assert.match(authSource, /fail|captcha\(/i);
 });
 
-test('Turnstile is enforced for login, social login, registration, and registration OTP', () => {
+test('Turnstile is enforced only for login, social login, and registration', () => {
   for (const endpoint of [
     "'/sign-in/email'",
     "'/sign-in/phone-number'",
     "'/sign-in/social'",
     "'/sign-up/email'",
-    "'/phone-number/send-otp'",
   ]) assert.ok(authSource.includes(endpoint), `missing protected endpoint ${endpoint}`);
+  const endpoints = authSource.match(/endpoints: \[([\s\S]*?)\]/)?.[1] ?? '';
+  assert.doesNotMatch(endpoints, /'\/phone-number\/send-otp'/, 'WhatsApp OTP must not require Turnstile');
   assert.match(authSource, /expectedAction: 'auth'/);
   assert.match(authSource, /allowedHostnames: turnstile\.allowedHostnames/);
 });
@@ -32,7 +33,7 @@ test('auth UI attaches one-use response headers and never sends tokens on OTP ve
   assert.doesNotMatch(authClientSource, /turnstile|x-captcha-response/);
 });
 
-test('registration requests a fresh Turnstile challenge before sending WhatsApp OTP', () => {
+test('registration sends WhatsApp OTP without requiring a Turnstile token', () => {
   const registrationFlow = widgetSource.slice(
     widgetSource.indexOf('const handleRegister'),
     widgetSource.indexOf('const sendRegistrationOtp'),
@@ -44,11 +45,11 @@ test('registration requests a fresh Turnstile challenge before sending WhatsApp 
 
   assert.match(registrationFlow, /setRegistrationCreated\(true\)/);
   assert.doesNotMatch(registrationFlow, /requestRegistrationOtp\(/);
-  assert.match(otpFlow, /requestRegistrationOtp\(toInternationalPhoneNumber\(regPhone\), captchaRequestOptions\(\)\)/);
+  assert.match(otpFlow, /requestRegistrationOtp\(toInternationalPhoneNumber\(regPhone\), \{ headers: \{\} \}\)/);
   assert.equal((widgetSource.match(/id="auth-turnstile-widget"/g) ?? []).length, 3, 'each challenge-using form renders its own widget');
 });
 
-test('Turnstile widget sits immediately before primary login and registration actions', () => {
+test('Turnstile widget sits before primary login and registration actions', () => {
   const loginForm = widgetSource.slice(
     widgetSource.indexOf('<form onSubmit={handleLoginSubmit}'),
     widgetSource.indexOf('</form>', widgetSource.indexOf('<form onSubmit={handleLoginSubmit}')),
@@ -62,7 +63,7 @@ test('Turnstile widget sits immediately before primary login and registration ac
 
   assert.ok(widgetPosition(loginForm) > -1 && widgetPosition(loginForm) < submitPosition(loginForm));
   assert.ok(widgetPosition(registerForm) > -1 && widgetPosition(registerForm) < submitPosition(registerForm));
-  assert.match(widgetSource, /requestRegistrationOtp\(toInternationalPhoneNumber\(regPhone\), captchaRequestOptions\(\)\)/);
+  assert.match(widgetSource, /requestRegistrationOtp\(toInternationalPhoneNumber\(regPhone\), \{ headers: \{\} \}\)/);
 });
 
 test('Turnstile loader reuses the API when it has already loaded', () => {

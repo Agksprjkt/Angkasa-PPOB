@@ -419,13 +419,8 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const sendRegistrationOtp = async () => {
     setIsLoading(true);
     setErrorMessage('');
-    if (turnstileSiteKey && (!turnstileToken || !turnstileWidgetId.current)) {
-      setTurnstileError('Selesaikan verifikasi sebelum mengirim kode WhatsApp.');
-      setIsLoading(false);
-      return;
-    }
     try {
-      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone), captchaRequestOptions());
+      await requestRegistrationOtp(toInternationalPhoneNumber(regPhone), { headers: {} });
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'OTP WhatsApp tidak dapat dikirim.',

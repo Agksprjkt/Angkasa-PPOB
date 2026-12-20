@@ -60,13 +60,15 @@ function useCountdown(expiresAt: string | null) {
 export default function BillInquiryFlow({
   products,
   onRequireAuth,
+  selectedProductId,
 }: {
   products: CatalogProduct[];
   onRequireAuth: () => void;
+  selectedProductId?: string;
 }) {
   const router = useRouter();
   const { currentUser, role, balance, buyProductWithBalance } = usePPOB();
-  const [productId, setProductId] = useState(products[0]?.id ?? '');
+  const [productId, setProductId] = useState(selectedProductId ?? products[0]?.id ?? '');
   const [destination, setDestination] = useState('');
   const [isChecking, setIsChecking] = useState(false);
   const [inquiry, setInquiry] = useState<BillInquiry | null>(null);
@@ -182,7 +184,7 @@ export default function BillInquiryFlow({
     <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
+          {!selectedProductId && <div>
             <Label htmlFor="bill-product" className="mb-1 block text-xs font-semibold uppercase text-slate-500">
               Jenis tagihan
             </Label>
@@ -200,7 +202,7 @@ export default function BillInquiryFlow({
                 <option key={row.id} value={row.id}>{row.name}</option>
               ))}
             </select>
-          </div>
+          </div>}
           <div>
             <Label htmlFor="bill-destination" className="mb-1 block text-xs font-semibold uppercase text-slate-500">
               Nomor pelanggan

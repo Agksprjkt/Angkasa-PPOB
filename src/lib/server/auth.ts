@@ -81,7 +81,6 @@ const createAuth = (secret: string) => {
             '/sign-in/phone-number',
             '/sign-in/social',
             '/sign-up/email',
-            '/phone-number/send-otp',
           ],
           expectedAction: 'auth',
           allowedHostnames: turnstile.allowedHostnames,

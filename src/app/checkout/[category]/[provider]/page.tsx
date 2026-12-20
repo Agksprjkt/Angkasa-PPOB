@@ -320,19 +320,22 @@ export default function ProviderCheckoutPage() {
               <h2 className="text-sm font-semibold text-slate-900">
                 Cara pesan {categoryName} {providerName}
               </h2>
-              <ol className="mt-2 space-y-1.5 text-sm text-slate-600">
-                {(orderSteps[category] ?? defaultOrderSteps).map((step, index) => (
-                  <li key={step} className="flex gap-2">
-                    <span className="font-semibold text-emerald-700">{index + 1}.</span>
-                    <span>{step}</span>
-                  </li>
-                ))}
-              </ol>
+              {provider?.providerDescription?.trim() ? (
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
+                  {provider.providerDescription}
+                </p>
+              ) : (
+                <ol className="mt-2 space-y-1.5 text-sm text-slate-600">
+                  {(orderSteps[category] ?? defaultOrderSteps).map((step, index) => (
+                    <li key={step} className="flex gap-2">
+                      <span className="font-semibold text-emerald-700">{index + 1}.</span>
+                      <span>{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
             </div>
 
-            {provider?.providerDescription && (
-              <p className="mt-3 text-sm leading-relaxed text-slate-600">{provider.providerDescription}</p>
-            )}
           </section>
           )}
 
