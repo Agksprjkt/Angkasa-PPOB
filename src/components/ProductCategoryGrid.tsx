@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { LayoutGrid } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import { Card } from '@/components/ui/card';
+import ProviderCard from '@/components/ProviderCard';
 import {
   PRODUCT_CATEGORY_GROUPS,
   PRODUCT_CATEGORY_ORDER,
@@ -51,7 +52,7 @@ function CategoryTile({
 export default function ProductCategoryGrid({
   variant = 'index',
 }: ProductCategoryGridProps) {
-  const { products } = usePPOB();
+  const { products, role } = usePPOB();
   const categories = [...new Set([
     ...PRODUCT_CATEGORY_ORDER,
     ...products.filter((product) => !product.customCategoryId).map((product) => product.category),
@@ -61,25 +62,42 @@ export default function ProductCategoryGrid({
   // grid made the prepaid tiles count products that category cannot sell there.
   const postpaidCategories = postpaidCategoriesOf(products);
   const prepaid = categories.filter((category) => !isPostpaidCategory(category, postpaidCategories));
-  const postpaidProducts = [...new Map(
-    products
-      .filter((product) => product.status === 'active' && isPostpaidProduct(product))
-      .map((product) => {
-        const providerName = resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup);
-        return [providerGroupKey(product.customCategorySlug || product.category, product.operator, product.providerAlias, product.storefrontGroup), {
-          category: product.customCategorySlug || product.category,
-          providerName,
-          label: product.customCategoryName ? `${product.customCategoryName} · ${providerName}` : providerName,
-        }];
-      }),
-  ).values()];
+  const postpaidGroups = new Map<string, typeof products>();
+  for (const product of products) {
+    if (product.status !== 'active' || !isPostpaidProduct(product)) continue;
+    const key = providerGroupKey(product.customCategorySlug || product.category, product.operator, product.providerAlias, product.storefrontGroup);
+    const group = postpaidGroups.get(key) ?? [];
+    group.push(product);
+    postpaidGroups.set(key, group);
+  }
+  const postpaidProducts = [...postpaidGroups.entries()];
+  const postpaidCards = postpaidProducts.map(([key, group]) => {
+    const product = group[0];
+    const category = product.customCategorySlug || product.category;
+    const providerName = resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup);
+    const { icon: Icon } = productCategoryItem(category);
+    const price = Math.min(...group.map((item) => role === 'agent'
+      ? item.sellPriceAgent ?? item.sellPriceUser
+      : item.sellPriceUser));
+    return (
+      <ProviderCard
+        key={key}
+        name={product.customCategoryName ? `${product.customCategoryName} · ${providerName}` : providerName}
+        count={group.length}
+        fromPrice={`Rp ${price.toLocaleString('id-ID')}`}
+        imageUrl={group.find((item) => item.providerIconUrl)?.providerIconUrl || null}
+        icon={<Icon className="h-7 w-7" aria-hidden="true" />}
+        href={`/checkout/${encodeURIComponent(category)}/${encodeURIComponent(providerName)}?from=${variant === 'home' ? 'home' : 'all'}`}
+      />
+    );
+  });
   if (variant === 'home') {
     return (
       <section id="product-catalog" className="space-y-3" aria-labelledby="product-categories-heading">
         <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
           <div className="flex items-center justify-between gap-3">
             <h2 id="product-categories-heading" className="text-base font-bold text-slate-900">
-              Pilih kategori
+              Prabayar
             </h2>
             <Link
               href="/produk"
@@ -95,18 +113,10 @@ export default function ProductCategoryGrid({
           <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
             <div className="space-y-0.5">
               <h2 className="text-base font-bold text-slate-900">Pascabayar</h2>
-              <p className="text-xs text-slate-500">Pilih produk untuk cek tagihan.</p>
+              <p className="text-xs text-slate-500">Pilih provider untuk cek tagihan. Total tagihan ditampilkan setelah pengecekan.</p>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {postpaidProducts.map((product) => (
-                <Link
-                  key={providerGroupKey(product.category, product.providerName)}
-                  href={`/produk/${encodeURIComponent(product.category)}?provider=${encodeURIComponent(product.providerName)}&from=home`}
-                  className="storefront-interactive flex min-h-20 items-center rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-800 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                >
-                  {product.label}
-                </Link>
-              ))}
+              {postpaidCards}
             </div>
           </Card>
         )}
@@ -141,15 +151,7 @@ export default function ProductCategoryGrid({
         <section aria-labelledby="category-group-postpaid" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
           <h2 id="category-group-postpaid" className="text-sm font-bold text-slate-800">Pascabayar</h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {postpaidProducts.map((product) => (
-              <Link
-                key={providerGroupKey(product.category, product.providerName)}
-                href={`/produk/${encodeURIComponent(product.category)}?provider=${encodeURIComponent(product.providerName)}&from=all`}
-                className="storefront-interactive flex min-h-20 items-center rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-800 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                {product.label}
-              </Link>
-            ))}
+            {postpaidCards}
           </div>
         </section>
       )}

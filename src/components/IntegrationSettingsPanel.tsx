@@ -1274,6 +1274,7 @@ export default function IntegrationSettingsPanel({
                 <p className="font-medium">Sync produk otomatis</p>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Memperbarui produk, harga jual, dan harga Member dari Digiflazz.
+                  Pascabayar dijadwalkan 6 menit setelah sync prabayar berhasil, lalu dijalankan pada pemeriksaan worker berikutnya dalam jam operasional.
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {sourceText(snapshot.digiflazz.autoSync.enabledSource)}

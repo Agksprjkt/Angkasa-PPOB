@@ -1160,7 +1160,7 @@ export default function ProductCatalog({
             denominations stay first, as the storefront expects. */}
         {isPostpaidView && (
           <section className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
-            <h3 className="text-sm font-semibold text-slate-800">Pilih produk pascabayar</h3>
+            <h3 className="text-sm font-semibold text-slate-800">{billProducts.length === 1 ? 'Cek tagihan' : 'Pilih produk pascabayar'}</h3>
             {billProducts.length === 0 ? (
               <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">Belum ada produk pascabayar aktif. Aktifkan produk di dashboard lalu muat ulang halaman.</p>
             ) : (

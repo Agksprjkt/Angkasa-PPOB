@@ -120,6 +120,8 @@ export default function ProviderCheckoutPage() {
     : null;
   const providerName = decodeRouteSegment(params.provider);
   const initialSearch = searchParams.get('search')?.trim() ?? '';
+  const origin = searchParams.get('from');
+  const returnTo = origin === 'home' ? '/' : origin === 'all' ? '/produk' : undefined;
   const providerProducts = useMemo(
     () => products.filter((product) =>
       product.status === 'active' &&
@@ -209,7 +211,8 @@ export default function ProviderCheckoutPage() {
         onOpenOrders={() => router.push('/cek-pesanan')}
         onOpenDeposit={() => setIsDepositOpen(true)}
         mobileBack
-        backFallback={category ? `/produk/${encodeURIComponent(category)}` : '/produk'}
+        onBack={returnTo ? () => router.push(returnTo) : undefined}
+        backFallback={returnTo ?? (category ? `/produk/${encodeURIComponent(category)}` : '/produk')}
       />
 
       <div className="relative flex flex-1 flex-col">

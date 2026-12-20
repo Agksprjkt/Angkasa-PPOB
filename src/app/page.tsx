@@ -10,7 +10,6 @@ import PromoMarquee from '@/components/PromoMarquee';
 import PromoPopup from '@/components/PromoPopup';
 import StorefrontSections from '@/components/StorefrontSections';
 import FeaturedProductsSection from '@/components/FeaturedProductsSection';
-import ProductCatalog from '@/components/ProductCatalog';
 import ProductCategoryGrid from '@/components/ProductCategoryGrid';
 import { AuthModal, DepositModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
 import { PRODUCT_CATEGORY_ORDER } from '@/lib/product-categories';
@@ -75,12 +74,7 @@ export default function HomePage() {
               <div className="mx-auto max-w-6xl">
                 <StorefrontSections />
               </div>
-              <div className="lg:hidden">
-                <ProductCategoryGrid variant="home" />
-              </div>
-              <div className="hidden lg:block">
-                <ProductCatalog onRequireAuth={() => setIsAuthModalOpen(true)} />
-              </div>
+              <ProductCategoryGrid variant="home" />
           </div>
         </main>
 

@@ -22,6 +22,7 @@ import {
   getDigiflazzAutoSyncConfig,
   getDigiflazzConfig,
   saveDigiflazzAutoSyncState,
+  saveDigiflazzPostpaidSyncState,
   type DigiflazzAutoSyncResult,
 } from '@/lib/server/integration-settings';
 import { acquireRedisLease } from '@/lib/server/redis';
@@ -385,6 +386,14 @@ async function runWithSyncLock<T>(
   }
 }
 
+export async function runDigiflazzPostpaidProductSync() {
+  return runWithSyncLock(async () => {
+    const result = await syncDigiflazzPostpaidProducts();
+    await invalidateCatalog();
+    return result;
+  });
+}
+
 export async function runDigiflazzProductSync(
   source: 'manual' | 'scheduled',
   now = new Date(),
@@ -399,6 +408,30 @@ export async function runDigiflazzProductSync(
     // from the dashboard is deliberately unaffected.
     if (source === 'scheduled' && !isSyncAllowed(now, getOperationalHours())) {
       return { skipped: 'SYNC_OUTSIDE_WINDOW' as const };
+    }
+    if (source === 'scheduled' && schedule.enabled && schedule.postpaid.nextRunAt) {
+      if (now.getTime() < Date.parse(schedule.postpaid.nextRunAt)) {
+        return { skipped: 'SYNC_NOT_DUE' as const };
+      }
+      try {
+        const result = await syncDigiflazzPostpaidProducts();
+        await saveDigiflazzPostpaidSyncState({
+          nextRunAt: null,
+          lastRunAt: new Date().toISOString(),
+          lastStatus: 'success',
+          lastResult: result,
+        });
+        await invalidateCatalog();
+        return { result };
+      } catch (error) {
+        await saveDigiflazzPostpaidSyncState({
+          nextRunAt: null,
+          lastRunAt: new Date().toISOString(),
+          lastStatus: 'failed',
+          lastError: error instanceof Error ? error.message.slice(0, 1000) : 'Unknown Digiflazz postpaid sync error',
+        });
+        throw error;
+      }
     }
     if (
       source === 'scheduled' &&
@@ -431,6 +464,12 @@ export async function runDigiflazzProductSync(
         lastRunAt: completedAt.toISOString(),
         lastStatus: 'success',
         lastResult: result,
+        ...(source === 'scheduled' ? {
+          postpaid: {
+            ...schedule.postpaid,
+            nextRunAt: new Date(completedAt.getTime() + 6 * 60_000).toISOString(),
+          },
+        } : {}),
         ...(schedule.enabled
           ? { nextRunAt }
           : { clearNextRunAt: true }),

@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { fetchDigiflazzPriceList } from '@/lib/digiflazz';
 import { getAuth } from '@/lib/server/auth';
 import { getDigiflazzConfig } from '@/lib/server/integration-settings';
-import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import {
   runDigiflazzProductSync,
-  syncDigiflazzPostpaidProducts,
+  runDigiflazzPostpaidProductSync,
 } from '@/lib/server/digiflazz-product-sync';
 
 export const runtime = 'nodejs';
@@ -60,9 +59,11 @@ export async function POST(request: NextRequest) {
   const scope = request.nextUrl.searchParams.get('scope');
   try {
     if (scope === 'pasca') {
-      const result = await syncDigiflazzPostpaidProducts();
-      await invalidateCatalog();
-      return NextResponse.json(result);
+      const outcome = await runDigiflazzPostpaidProductSync();
+      if ('skipped' in outcome) {
+        return NextResponse.json({ error: outcome.skipped }, { status: 409 });
+      }
+      return NextResponse.json(outcome.result);
     }
     const outcome = await runDigiflazzProductSync('manual');
     if ('skipped' in outcome) {

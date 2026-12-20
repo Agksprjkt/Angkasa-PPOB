@@ -1,7 +1,14 @@
 # Pascabayar (tagihan)
 
-Alur: pilih produk → masukkan nomor pelanggan → **Cek Tagihan** → detail tagihan
-muncul → **Bayar** (PIN) → invoice.
+Beranda mobile dan desktop menampilkan dua kartu induk: **Prabayar** dan
+**Pascabayar**. Kartu provider berlogo tampil langsung di Pascabayar; klik
+provider membuka form cek tagihan tanpa memilih provider lagi di halaman Tagihan.
+Jika provider mempunyai beberapa produk aktif, hanya produk provider tersebut
+yang ditawarkan. Harga pada kartu bukan total tagihan; total muncul setelah inquiry.
+
+Alur: pilih provider → pilih produk bila lebih dari satu → masukkan nomor
+pelanggan → **Cek Tagihan** → detail tagihan muncul → **Bayar** (PIN) → invoice.
+Tombol kembali mengarah ke beranda atau daftar produk sesuai asal kartu.
 
 ## API Digiflazz
 
@@ -74,6 +81,23 @@ daftar pascabayar. Produk pascabayar ditandai dengan `productKind = 'postpaid'`
 secara terpisah dari kategori storefront; hasil sync menempatkannya di
 `category = 'tagihan'` dan status `inactive` seperti hasil sync lainnya — admin
 perlu mengaktifkan produk yang akan dijual dari menu Kelola Produk.
+
+## Sync otomatis
+
+Auto-sync Digiflazz mencakup prabayar dan pascabayar. Setelah sync prabayar
+terjadwal berhasil, jadwal pascabayar disimpan di database untuk **6 menit setelah
+prabayar selesai**. Worker memeriksa setiap menit: eksekusi terjadi pada pemeriksaan
+pertama setelah jatuh tempo, selama jam operasional mengizinkan. Jika melewati
+jam operasional, pekerjaan menunggu jendela berikutnya; restart aplikasi tidak
+menghapus jadwal. Worker `payment-reconciler` harus tetap berjalan.
+
+Status/error pascabayar disimpan terpisah pada `autoSync.postpaid`; kegagalannya
+tidak mengganti hasil prabayar. Jika gagal, pascabayar dicoba lagi setelah siklus
+prabayar otomatis berikutnya berhasil, bukan terus diulang setiap menit.
+Menonaktifkan auto-sync dari dashboard membatalkan antrean pascabayar.
+Sync manual tidak membuat antrean otomatis; manual dan otomatis memakai lock
+sync yang sama agar tidak berjalan bersamaan. Sync tidak menjalankan inquiry
+atau pembayaran tagihan.
 
 ## Batasan sandbox (terverifikasi)
 

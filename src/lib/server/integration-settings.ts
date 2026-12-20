@@ -47,6 +47,7 @@ const settingNames = [
   'vapidSubject',
   'digiflazzShowProducts',
   'digiflazzPostpaidEnabled',
+  'digiflazzPostpaidSyncState',
 ] as const;
 
 export type IntegrationSettingName = (typeof settingNames)[number];
@@ -99,6 +100,7 @@ export const integrationSettingEnvironmentNames: Record<
   vapidSubject: 'VAPID_SUBJECT',
   digiflazzShowProducts: 'DIGIFLAZZ_SHOW_PRODUCTS',
   digiflazzPostpaidEnabled: 'DIGIFLAZZ_POSTPAID_ENABLED',
+  digiflazzPostpaidSyncState: null,
 };
 
 export function isIntegrationSettingName(
@@ -182,6 +184,7 @@ export function isIntegrationSettingEnvironmentOverridden(
 }
 
 export const internalIntegrationSettingNames = [
+  'digiflazzPostpaidSyncState',
   'frontendApiSecret',
   'vapidPublicKey',
   'vapidPrivateKey',
@@ -225,9 +228,30 @@ function resolveAutoSyncInterval(
   return resolved;
 }
 
+export type DigiflazzPostpaidSyncState = {
+  nextRunAt: string | null;
+  lastRunAt?: string;
+  lastStatus?: 'success' | 'failed';
+  lastError?: string;
+  lastResult?: DigiflazzAutoSyncResult;
+};
+
+export async function saveDigiflazzPostpaidSyncState(state: DigiflazzPostpaidSyncState) {
+  await saveIntegrationSettings(null, { digiflazzPostpaidSyncState: JSON.stringify(state) }, []);
+}
+
 export async function getDigiflazzAutoSyncConfig() {
   const { values, sources } = await getIntegrationConfig();
   const intervalConfig = resolveAutoSyncInterval(values, sources);
+  let postpaid: DigiflazzPostpaidSyncState = { nextRunAt: null };
+  if (values.digiflazzPostpaidSyncState) {
+    const parsed = JSON.parse(values.digiflazzPostpaidSyncState) as DigiflazzPostpaidSyncState;
+    if (!parsed || (parsed.nextRunAt !== null &&
+      (typeof parsed.nextRunAt !== 'string' || !Number.isFinite(Date.parse(parsed.nextRunAt))))) {
+      throw new Error('INVALID_DIGIFLAZZ_POSTPAID_SYNC_STATE');
+    }
+    postpaid = parsed;
+  }
   let lastResult: DigiflazzAutoSyncResult | null = null;
   if (values.digiflazzAutoSyncLastResult) {
     try {
@@ -261,11 +285,13 @@ export async function getDigiflazzAutoSyncConfig() {
     lastStatus: values.digiflazzAutoSyncLastStatus ?? null,
     lastError: values.digiflazzAutoSyncLastError ?? null,
     lastResult,
+    postpaid,
   };
 }
 
 export async function saveDigiflazzAutoSyncState(values: {
   enabled?: boolean;
+  postpaid?: DigiflazzPostpaidSyncState;
   interval?: ProductSyncInterval;
   nextRunAt?: string;
   lastRunAt?: string;
@@ -278,6 +304,8 @@ export async function saveDigiflazzAutoSyncState(values: {
 }) {
   const updates: IntegrationSettingValues = {};
   const clear: IntegrationSettingName[] = [];
+  if (values.postpaid) updates.digiflazzPostpaidSyncState = JSON.stringify(values.postpaid);
+  if (values.enabled === false) clear.push('digiflazzPostpaidSyncState');
   if (values.enabled !== undefined) {
     updates.digiflazzAutoSyncEnabled = String(values.enabled);
   }
