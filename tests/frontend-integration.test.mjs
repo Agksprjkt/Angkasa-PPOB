@@ -110,7 +110,7 @@ test('external API requests are identified from origin or referrer', () => {
   );
 });
 
-test('only Better Auth GET callback and error endpoints are exempt from the frontend API secret', () => {
+test('Better Auth verification links bypass frontend API secret guard only on GET', () => {
   assert.equal(
     isFrontendApiSecretExemptRequest('GET', '/api/auth/callback/google'),
     true,
@@ -118,6 +118,18 @@ test('only Better Auth GET callback and error endpoints are exempt from the fron
   assert.equal(
     isFrontendApiSecretExemptRequest('GET', '/api/auth/error'),
     true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/verify-email'),
+    true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('POST', '/api/auth/verify-email'),
+    false,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/verify-email/extra'),
+    false,
   );
   assert.equal(
     isFrontendApiSecretExemptRequest('GET', '/api/auth/error/extra'),

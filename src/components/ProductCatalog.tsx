@@ -13,7 +13,6 @@ import {
   sameProviderName,
 } from '@/lib/provider-alias';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -168,7 +167,6 @@ export default function ProductCatalog({
   const [plnValidatedNumber, setPlnValidatedNumber] = useState('');
   const [plnValidationError, setPlnValidationError] = useState('');
 
-  const [selectedBillProductId, setSelectedBillProductId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState(initialSearch);
   const [selectedGameProductGroup, setSelectedGameProductGroup] = useState('Semua');
   const [selectedVariant, setSelectedVariant] = useState('Semua');
@@ -287,10 +285,14 @@ export default function ProductCatalog({
     () => products.filter((product) =>
       product.status === 'active' &&
       isPostpaidProduct(product) &&
+      (view !== 'provider' || !initialOperator || sameProviderName(
+        resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
+        initialOperator,
+      )) &&
       (product.customCategoryId
         ? product.customCategorySlug === activeCategory
         : product.category === activeCategory)),
-    [products, activeCategory],
+    [products, activeCategory, view, initialOperator],
   );
   const regularBillProducts = useMemo(
     () => products.filter((product) =>
@@ -649,7 +651,7 @@ export default function ProductCatalog({
 
   return (
     <Card className="shadow-sm border-slate-200/80 overflow-hidden">
-      {view !== 'provider' && (
+      {view !== 'provider' && !initialOperator && (
       <div className="grid grid-cols-4 gap-2 border-b border-slate-200 bg-slate-50 p-3 text-center sm:grid-cols-4 lg:grid-cols-8">
         {availableCategories.map((category) => {
           const Icon = categoryIcons[category] ?? LayoutGrid;
@@ -1169,22 +1171,12 @@ export default function ProductCatalog({
                     {billProduct.description.trim() && (
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{billProduct.description}</p>
                     )}
-                    {selectedBillProductId === billProduct.id ? (
-                      <BillInquiryFlow
-                        key={billProduct.id}
-                        products={[billProduct]}
-                        selectedProductId={billProduct.id}
-                        onRequireAuth={() => onRequireAuth?.()}
-                      />
-                    ) : (
-                      <Button
-                        type="button"
-                        className="mt-3 min-h-10 bg-blue-700 text-white hover:bg-blue-800"
-                        onClick={() => setSelectedBillProductId(billProduct.id)}
-                      >
-                        Cek tagihan
-                      </Button>
-                    )}
+                    <BillInquiryFlow
+                      key={billProduct.id}
+                      products={[billProduct]}
+                      selectedProductId={billProduct.id}
+                      onRequireAuth={() => onRequireAuth?.()}
+                    />
                   </article>
                 ))}
               </div>

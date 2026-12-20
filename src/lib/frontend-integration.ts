@@ -4,7 +4,9 @@ export const frontendApiSecretHeader = 'x-frontend-api-secret';
 
 export function isFrontendApiSecretExemptRequest(method: string, pathname: string) {
   return method === 'GET' && (
-    pathname === '/api/auth/callback/google' || pathname === '/api/auth/error'
+    pathname === '/api/auth/callback/google' ||
+    pathname === '/api/auth/error' ||
+    pathname === '/api/auth/verify-email'
   );
 }
 

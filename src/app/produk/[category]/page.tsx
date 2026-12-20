@@ -32,6 +32,7 @@ export default function ProductCategoryPage() {
     ? routeCategory
     : null;
   const search = searchParams.get('search')?.trim() ?? '';
+  const provider = searchParams.get('provider')?.trim() ?? '';
   const returnTo = searchParams.get('from') === 'all' ? '/produk' : '/';
 
   const openDeposit = () => {
@@ -79,7 +80,7 @@ export default function ProductCategoryPage() {
               <p className="text-xs font-medium text-blue-700">Kategori layanan</p>
               <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{label}</h1>
               <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                Pilih provider untuk melihat produk yang tersedia.
+                {provider ? `Pilih produk ${provider} untuk cek tagihan.` : 'Pilih provider untuk melihat produk yang tersedia.'}
               </p>
             </div>
           </div>
@@ -90,6 +91,7 @@ export default function ProductCategoryPage() {
             showCategoryPicker={false}
             initialCategory={category}
             initialSearch={search}
+            initialOperator={provider || undefined}
           />
         </main>
 

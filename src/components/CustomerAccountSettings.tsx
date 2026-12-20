@@ -47,8 +47,14 @@ export default function CustomerAccountSettings({
   const [isVerifyingPhone, setIsVerifyingPhone] = useState(false);
   const [newEmail, setNewEmail] = useState(isSyntheticEmail(accountEmail) ? '' : accountEmail);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [emailResendCooldown, setEmailResendCooldown] = useState(0);
   const displayedEmailVerified = accountEmailVerified && newEmail.trim().toLowerCase() === accountEmail.toLowerCase() && !isSyntheticEmail(accountEmail);
   const displayedPhoneVerified = (accountPhoneVerified && normalizePhone(phone) === normalizePhone(accountPhone)) || (verifiedPhoneOverride !== null && normalizePhone(phone) === verifiedPhoneOverride);
+  useEffect(() => {
+    if (emailResendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setEmailResendCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [emailResendCooldown]);
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
   const [isChangingEmail, setIsChangingEmail] = useState(false);
@@ -313,6 +319,10 @@ export default function CustomerAccountSettings({
       setEmailError('Pengiriman email belum dikonfigurasi. Hubungi admin toko.');
       return;
     }
+    if (emailResendCooldown > 0) {
+      setEmailError(`Tunggu ${emailResendCooldown} detik sebelum meminta tautan lagi.`);
+      return;
+    }
     setIsChangingEmail(true);
     try {
       const callbackURL = `${window.location.origin}${currentUser?.role === 'agent' ? '/agent/settings' : '/dashboard/settings'}`;
@@ -325,6 +335,7 @@ export default function CustomerAccountSettings({
       }
       await authClient.getSession({ query: { disableCookieCache: true } });
       setPendingEmail(normalizedEmail);
+      setEmailResendCooldown(60);
       setEmailMessage(`Tautan verifikasi dikirim ke ${normalizedEmail}. Buka tautan untuk mengonfirmasi email.`);
     } catch (error) {
       setEmailError(error instanceof Error ? error.message : 'Email gagal diperbarui.');
@@ -507,10 +518,10 @@ export default function CustomerAccountSettings({
               <button
                 type="button"
                 onClick={() => void requestEmailChange()}
-                disabled={isChangingEmail || !emailDeliveryEnabled || (displayedEmailVerified)}
+                disabled={isChangingEmail || emailResendCooldown > 0 || !emailDeliveryEnabled || (displayedEmailVerified)}
                 className="mt-2 min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
               >
-                {isChangingEmail ? 'Mengirim tautan…' : !emailDeliveryEnabled ? 'Email belum dikonfigurasi' : displayedEmailVerified ? 'Email terverifikasi' : pendingEmail && pendingEmail === newEmail.trim().toLowerCase() ? 'Kirim ulang tautan verifikasi' : 'Kirim tautan verifikasi'}
+                {isChangingEmail ? 'Mengirim tautan…' : emailResendCooldown > 0 ? `Kirim ulang dalam ${emailResendCooldown} detik` : !emailDeliveryEnabled ? 'Email belum dikonfigurasi' : displayedEmailVerified ? 'Email terverifikasi' : pendingEmail && pendingEmail === newEmail.trim().toLowerCase() ? 'Kirim ulang tautan verifikasi' : 'Kirim tautan verifikasi'}
               </button>
               {emailMessage && <p role="status" className="mt-2 text-xs text-emerald-700">{emailMessage}</p>}
               {emailError && <p role="alert" className="mt-2 text-xs text-rose-700">{emailError}</p>}

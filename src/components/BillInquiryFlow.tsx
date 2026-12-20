@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Receipt, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -67,6 +67,7 @@ export default function BillInquiryFlow({
   selectedProductId?: string;
 }) {
   const router = useRouter();
+  const destinationId = useId();
   const { currentUser, role, balance, buyProductWithBalance } = usePPOB();
   const [productId, setProductId] = useState(selectedProductId ?? products[0]?.id ?? '');
   const [destination, setDestination] = useState('');
@@ -183,7 +184,7 @@ export default function BillInquiryFlow({
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className={`grid gap-3 ${selectedProductId ? '' : 'sm:grid-cols-2'}`}>
           {!selectedProductId && <div>
             <Label htmlFor="bill-product" className="mb-1 block text-xs font-semibold uppercase text-slate-500">
               Jenis tagihan
@@ -204,11 +205,11 @@ export default function BillInquiryFlow({
             </select>
           </div>}
           <div>
-            <Label htmlFor="bill-destination" className="mb-1 block text-xs font-semibold uppercase text-slate-500">
+            <Label htmlFor={destinationId} className="mb-1 block text-xs font-semibold uppercase text-slate-500">
               Nomor pelanggan
             </Label>
             <Input
-              id="bill-destination"
+              id={destinationId}
               value={destination}
               onChange={(event) => {
                 setDestination(event.target.value);

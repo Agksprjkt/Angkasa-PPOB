@@ -19,6 +19,13 @@ test('sign-in is limited per IP', () => {
   assert.deepEqual(rule?.rule, { max: 10, windowMs: 300_000 });
 });
 
+test('verification email and email change are rate limited to three per thirty minutes', () => {
+  const expected = { max: 3, windowMs: 1_800_000 };
+  assert.deepEqual(authLimitRuleFor('/api/auth/send-verification-email')?.rule, expected);
+  assert.deepEqual(authLimitRuleFor('/api/auth/change-email')?.rule, expected);
+  assert.equal(authLimitRuleFor('/api/auth/send-verification-email/extra')?.rule.max, 3);
+});
+
 test('social sign-in and explicit account linking are rate limited', () => {
   assert.deepEqual(
     authLimitRuleFor('/api/auth/sign-in/social')?.rule,

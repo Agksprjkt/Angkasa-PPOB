@@ -171,8 +171,8 @@ const createAuth = (secret: string) => {
       revokeSessionsOnPasswordReset: true,
     },
     emailVerification: {
-      sendOnSignUp: true,
-      sendOnSignIn: true,
+      sendOnSignUp: false,
+      sendOnSignIn: false,
       sendVerificationEmail: async ({ user, url }) => {
         await sendEmail({
           to: user.email,
