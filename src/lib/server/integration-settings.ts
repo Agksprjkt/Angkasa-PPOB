@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { ListenerEnvironment } from '@/lib/listener-protocol';
 import { decryptIntegrationSetting, encryptIntegrationSetting } from './integration-settings-crypto';
@@ -12,11 +13,17 @@ import {
 } from '@/lib/digiflazz-product-sync-schedule';
 
 const settingNames = [
+  'whatsappRevision',
   'whatsappProvider',
+  'whatsappBackupProvider',
   'fonnteToken',
   'openwaApiUrl',
   'openwaApiKey',
   'openwaSessionId',
+  'gowaBaseUrl',
+  'gowaUsername',
+  'gowaPassword',
+  'gowaDeviceId',
   'telegramBotToken',
   'telegramChatId',
   'digiflazzUsername',
@@ -65,11 +72,17 @@ export const integrationSettingEnvironmentNames: Record<
   IntegrationSettingName,
   string | null
 > = {
+  whatsappRevision: null,
   whatsappProvider: 'WHATSAPP_PROVIDER',
+  whatsappBackupProvider: null,
   fonnteToken: 'FONNTE_TOKEN',
   openwaApiUrl: 'OPENWA_API_URL',
   openwaApiKey: 'OPENWA_API_KEY',
   openwaSessionId: 'OPENWA_SESSION_ID',
+  gowaBaseUrl: 'GOWA_BASE_URL',
+  gowaUsername: 'GOWA_USERNAME',
+  gowaPassword: 'GOWA_PASSWORD',
+  gowaDeviceId: 'GOWA_DEVICE_ID',
   telegramBotToken: null,
   telegramChatId: null,
   digiflazzUsername: 'DIGIFLAZZ_USERNAME',
@@ -141,6 +154,9 @@ export async function saveIntegrationSettings(
   updates: IntegrationSettingValues,
   clear: IntegrationSettingName[],
 ) {
+  if ([...Object.keys(updates), ...clear].some((name) => /^(whatsapp|fonnte|openwa|gowa)/.test(name))) {
+    updates = { ...updates, whatsappRevision: randomUUID() };
+  }
   const db = getDatabase();
   await db.transaction(async (tx) => {
     for (const name of clear) {
@@ -184,6 +200,7 @@ export function isIntegrationSettingEnvironmentOverridden(
 }
 
 export const internalIntegrationSettingNames = [
+  'whatsappRevision',
   'digiflazzPostpaidSyncState',
   'frontendApiSecret',
   'vapidPublicKey',
@@ -356,11 +373,17 @@ export async function getVendorRuntimeConfig() {
 export async function getWhatsAppConfig() {
   const { values } = await getIntegrationConfig();
   return {
+    revision: values.whatsappRevision,
     provider: values.whatsappProvider,
+    backupProvider: values.whatsappBackupProvider,
     fonnteToken: values.fonnteToken,
     openwaApiUrl: values.openwaApiUrl,
     openwaApiKey: values.openwaApiKey,
     openwaSessionId: values.openwaSessionId,
+    gowaBaseUrl: values.gowaBaseUrl,
+    gowaUsername: values.gowaUsername,
+    gowaPassword: values.gowaPassword,
+    gowaDeviceId: values.gowaDeviceId,
   };
 }
 

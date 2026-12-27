@@ -33,6 +33,7 @@ import VoucherManagementPanel from '@/components/VoucherManagementPanel';
 import FlashSalePanel from '@/components/FlashSalePanel';
 import FeaturedProductsPanel from '@/components/FeaturedProductsPanel';
 import AdminMediaPanel from '@/components/AdminMediaPanel';
+import BlogManagementPanel from '@/components/BlogManagementPanel';
 import LegalDocumentsPanel from '@/components/LegalDocumentsPanel';
 import SessionList from '@/components/SessionList';
 import ProductManagementPanel, {
@@ -41,6 +42,8 @@ import ProductManagementPanel, {
 import { calculateMarkup } from '@/lib/product-pricing';
 import {
   Activity,
+  FileText as BlogIcon,
+  List,
   ImagePlus,
   Boxes,
   Ban,
@@ -320,12 +323,15 @@ export default function AdminPanel() {
     | 'system'
     | 'flash-sales'
     | 'media'
+    | 'blog-list'
+    | 'blog-editor'
   >('metrics');
   const [productView, setProductView] = useState<ProductAdminView>('all');
   const [promotionView, setPromotionView] = useState<'banners' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers' | 'push-campaigns'>('banners');
   const [isPromotionMenuOpen, setIsPromotionMenuOpen] = useState(false);
   const [settingsView, setSettingsView] = useState<'profile' | 'seo' | 'payments' | 'legal'>('profile');
   const [isProductMenuOpen, setIsProductMenuOpen] = useState(false);
+  const [isBlogMenuOpen, setIsBlogMenuOpen] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -699,7 +705,9 @@ export default function AdminPanel() {
     | 'promotions'
     | 'system'
     | 'flash-sales'
-    | 'media';
+    | 'media'
+    | 'blog-list'
+    | 'blog-editor';
   type SidebarNavItem = {
     id: AdminTab;
     label: string;
@@ -752,6 +760,7 @@ export default function AdminPanel() {
     'push-campaigns': 'Kampanye Push',
   } as const;
   const activeSectionLabel =
+    activeAdminTab === 'blog-list' ? 'Daftar Artikel' : activeAdminTab === 'blog-editor' ? 'Editor Artikel' :
     activeAdminTab === 'products'
       ? productViewLabels[productView]
       : activeAdminTab === 'settings'
@@ -759,6 +768,22 @@ export default function AdminPanel() {
         : activeAdminTab === 'promotions'
           ? promotionViewLabels[promotionView]
           : activeSection?.label ?? 'Dashboard';
+
+  const setUserVerification = async (user: { id: string; name: string }, channel: 'email' | 'whatsapp', verified: boolean) => {
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verification', userId: user.id, channel, verified }),
+      });
+      const body = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? 'Status verifikasi gagal diperbarui.');
+      addToast('Verifikasi Diperbarui', `${channel === 'email' ? 'Email' : 'WhatsApp'} ${verified ? 'diverifikasi' : 'dibatalkan'} untuk ${user.name}.`, 'success');
+      await refreshAdminUsers();
+    } catch (error) {
+      addToast('Verifikasi Gagal', error instanceof Error ? error.message : 'Silakan coba kembali.', 'error');
+    }
+  };
 
   const deleteUser = async (user: { id: string; name: string }) => {
     const approved = await confirm({
@@ -906,6 +931,13 @@ export default function AdminPanel() {
             ))}
           </SidebarGroup>
 
+          <SidebarGroup label="Blog" collapsed={isDesktopSidebarCollapsed}>
+            <SidebarNavButton icon={BlogIcon} label="Blog" active={activeAdminTab === 'blog-list' || activeAdminTab === 'blog-editor'} collapsed={isDesktopSidebarCollapsed} expanded={isBlogMenuOpen} onClick={() => { const alreadyHere = activeAdminTab === 'blog-list' || activeAdminTab === 'blog-editor'; if (!alreadyHere) setActiveAdminTab('blog-list'); setIsBlogMenuOpen(alreadyHere ? !isBlogMenuOpen : true); }} />
+            {isBlogMenuOpen && <div className={`ml-3 mt-1 flex flex-col gap-1 border-l border-slate-300 pl-3 ${isDesktopSidebarCollapsed ? 'lg:ml-0 lg:border-0 lg:pl-0' : ''}`}>
+              <SidebarNavButton icon={List} label="Daftar Artikel" active={activeAdminTab === 'blog-list'} collapsed={isDesktopSidebarCollapsed} small onClick={() => { setActiveAdminTab('blog-list'); setIsMobileSidebarOpen(false); }} />
+              <SidebarNavButton icon={FileText} label="Editor Artikel" active={activeAdminTab === 'blog-editor'} collapsed={isDesktopSidebarCollapsed} small onClick={() => { setActiveAdminTab('blog-editor'); setIsMobileSidebarOpen(false); }} />
+            </div>}
+          </SidebarGroup>
           <SidebarGroup label="Katalog" collapsed={isDesktopSidebarCollapsed}>
             <SidebarNavButton
               icon={Boxes}
@@ -1881,6 +1913,12 @@ export default function AdminPanel() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => void setUserVerification(u, 'email', !u.emailVerified)}>
+                      {u.emailVerified ? 'Batalkan verifikasi email' : 'Verifikasi email'}
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void setUserVerification(u, 'whatsapp', !u.phoneNumberVerified)}>
+                      {u.phoneNumberVerified ? 'Batalkan verifikasi WA' : 'Verifikasi WA'}
+                    </Button>
                     {u.role === 'user' && (
                       <Button
                         type="button"
@@ -1975,7 +2013,13 @@ export default function AdminPanel() {
                         Rp {u.balance.toLocaleString('id-ID')}
                       </td>
                       <td className="py-2.5 px-3 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                          <Button size="sm" variant="outline" onClick={() => void setUserVerification(u, 'email', !u.emailVerified)} className="text-[11px] h-7">
+                            {u.emailVerified ? 'Batalkan email' : 'Verifikasi email'}
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => void setUserVerification(u, 'whatsapp', !u.phoneNumberVerified)} className="text-[11px] h-7">
+                            {u.phoneNumberVerified ? 'Batalkan WA' : 'Verifikasi WA'}
+                          </Button>
                           {u.role === 'user' && (
                             <Button
                               size="sm"
@@ -2055,6 +2099,7 @@ export default function AdminPanel() {
         <SystemSettingsPanel />
       )}
       {activeAdminTab === 'media' && <AdminMediaPanel />}
+      {(activeAdminTab === 'blog-list' || activeAdminTab === 'blog-editor') && <BlogManagementPanel view={activeAdminTab === 'blog-list' ? 'list' : 'editor'} onViewChange={(view) => setActiveAdminTab(view === 'list' ? 'blog-list' : 'blog-editor')} />}
       </div>
 
       {/* MODAL: PROOF ZOOM */}

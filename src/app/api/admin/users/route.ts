@@ -72,6 +72,31 @@ export async function PATCH(request: NextRequest) {
   }
   const userId = payload.userId;
 
+  if (payload.action === 'verification') {
+    if (
+      (payload.channel !== 'email' && payload.channel !== 'whatsapp') ||
+      typeof payload.verified !== 'boolean'
+    ) {
+      return NextResponse.json({ error: 'INVALID_VERIFICATION_UPDATE' }, { status: 400 });
+    }
+    try {
+      const [updated] = await getDatabase()
+        .update(users)
+        .set(
+          payload.channel === 'email'
+            ? { emailVerified: payload.verified, updatedAt: new Date() }
+            : { phoneNumberVerified: payload.verified, updatedAt: new Date() },
+        )
+        .where(eq(users.id, userId))
+        .returning({ id: users.id, emailVerified: users.emailVerified, phoneNumberVerified: users.phoneNumberVerified });
+      if (!updated) return NextResponse.json({ error: 'USER_NOT_FOUND' }, { status: 404 });
+      return NextResponse.json({ user: updated });
+    } catch (error) {
+      console.error('[ADMIN_USER_VERIFICATION_UPDATE_FAILED]', error instanceof Error ? error.message : 'Unknown database error');
+      return NextResponse.json({ error: 'VERIFICATION_UPDATE_FAILED' }, { status: 503 });
+    }
+  }
+
   if (payload.action === 'role') {
     if (!isUserRole(payload.role)) {
       return NextResponse.json({ error: 'INVALID_ROLE' }, { status: 400 });

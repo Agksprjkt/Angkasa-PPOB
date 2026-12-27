@@ -204,6 +204,13 @@
       "when": 1797475008373,
       "tag": "0028_retire_dropped_vendors",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798050000001,
+      "tag": "0029_blog_posts",
+      "breakpoints": true
     }
   ]
 }

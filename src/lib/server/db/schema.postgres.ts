@@ -792,6 +792,26 @@ export const legalDocuments = pgTable('legal_documents', {
   updatedAt: updatedAt(),
 });
 
+export const blogPosts = pgTable('blog_posts', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  slug: text('slug').notNull(),
+  excerpt: text('excerpt').notNull().default(''),
+  content: text('content').notNull().default(''),
+  status: text('status').notNull().default('draft'),
+  scheduledAt: pgTimestamp('scheduledAt', { withTimezone: true, mode: 'date' }),
+  publishedAt: pgTimestamp('publishedAt', { withTimezone: true, mode: 'date' }),
+  seoTitle: text('seoTitle').notNull().default(''),
+  seoDescription: text('seoDescription').notNull().default(''),
+  coverFile: text('coverFile'),
+  coverAlt: text('coverAlt').notNull().default(''),
+  categories: text('categories').notNull().default('[]'),
+  tags: text('tags').notNull().default('[]'),
+  authorId: text('authorId').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: pgTimestamp('createdAt', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  updatedAt: pgTimestamp('updatedAt', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [uniqueIndex('blog_posts_slug_uq').on(table.slug), index('blog_posts_status_schedule_idx').on(table.status, table.scheduledAt)]);
+
 export const orderLookupChallenges = pgTable(
   'order_lookup_challenges',
   {

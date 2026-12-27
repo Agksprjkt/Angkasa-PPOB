@@ -278,3 +278,55 @@ admin review.
 
 The auth and role routes use the Node.js runtime and local SQLite. Cloudflare
 Workers and D1 are not configured in this stage.
+
+### GOWA, OpenWA health and WhatsApp failover
+
+Save each provider independently under Admin ? Integrasi API before selecting
+**Jadikan utama** and confirming. Only one primary is stored. Previous configured
+primary becomes backup unless an explicit backup choice was submitted. Selecting
+**Tidak ada backup** clears it. Credentials remain encrypted and retained.
+Environment values lock their corresponding fields.
+
+GOWA targets v10.8.0: Basic Auth, `X-Device-Id`, POST `send/message` with `phone`
+and `message`, authenticated GET `devices/{deviceId}/status`. Base URL prefixes
+are preserved. Use HTTPS except loopback; redirects are refused. Pair the device
+on the separate GOWA server. Acceptance requires `code: SUCCESS` and nonempty
+`results.message_id`; this does not prove handset delivery. GOWA is unofficial
+and can cause account restrictions.
+
+**Uji konfigurasi tersimpan** calls admin-only
+`POST /api/admin/settings/whatsapp-test` with only a provider ID. No customer
+phone/message is accepted. GOWA requires connected and logged-in device status.
+OpenWA means [rmyndharis/OpenWA](https://github.com/rmyndharis/OpenWA), not
+@open-wa/wa-automate. Its authenticated `GET /api/sessions/{sessionId}` requires
+`X-API-Key` with `sessions:read` access to that session. Healthy requires matching
+ID, `status: ready`, `engineLoaded: true`, and `restriction: null`. Missing fields
+or older unsupported contracts fail closed. `/health`, `/health/live`, and
+`/health/ready` do not prove a paired WhatsApp session. Fonnte checks configuration
+only, not connectivity.
+
+Contract evidence: upstream [session controller](https://github.com/rmyndharis/OpenWA/blob/main/src/modules/session/session.controller.ts),
+[response DTO](https://github.com/rmyndharis/OpenWA/blob/main/src/modules/session/dto/session-response.dto.ts),
+[status enum](https://github.com/rmyndharis/OpenWA/blob/main/src/modules/session/entities/session.entity.ts),
+and [API prefix](https://github.com/rmyndharis/OpenWA/blob/main/src/config/app-validation.ts).
+Pin and verify your deployed OpenWA release; upstream main can change.
+
+Two consecutive safe primary rejections (HTTP 401, 403 or 429) activate explicit
+backup. Other 4xx do not count as outages. Timeouts, transport errors, redirects,
+5xx, and malformed/unconfirmed responses are unknown: never automatically resend
+through another provider. Body-level failures remain conservative unknown outcomes.
+Primary success resets failures; backup success does not restore primary.
+Without backup, stop after threshold until a 60-second candidate cooldown expires.
+
+On backup, at most once per 60 seconds, GOWA/OpenWA health permits a primary
+candidate. Fonnte uses the next real message as a candidate, not a health claim.
+Only confirmed primary send success restores primary. No customer probe messages
+are generated. Configuration saves reset state on next acquisition. In-flight
+sends may finish with captured settings.
+
+Encrypted internal integration_settings state uses a 120-second DB CAS lease;
+no DB transaction spans provider HTTP. Concurrent sends fail busy instead of
+racing counters. Redis lease/cache is advisory: DB always authorizes delivery,
+even when Redis is down. DB failure before send stops delivery. Bookkeeping
+failure after accepted delivery does not turn acceptance into a retryable error.
+Crashes may hold lease until expiry; interrupted messages are never replayed.

@@ -13,6 +13,7 @@ import { validateOrderDestination } from '@/lib/order-input-validation';
 import { voucherErrorMessage, type VoucherErrorCode } from '@/lib/voucher-core';
 import { hasVerifiedAccountContact } from '@/lib/account-verification';
 import { useOrderCutoff } from '@/components/ui/use-order-cutoff';
+import { automaticOrderPolicyError } from '@/lib/listener-order-options';
 
 interface StoredOrderAccess {
   id: string;
@@ -36,6 +37,8 @@ function requestError(code?: string) {
   const messages: Record<string, string> = {
     LISTENER_ORDER_TEMPORARILY_UNAVAILABLE: 'Pembayaran otomatis untuk pesanan belum tersedia. Gunakan saldo atau hubungi admin.',
     GUEST_ORDER_NOT_ALLOWED: 'Masuk ke akun untuk melanjutkan pembayaran.',
+    UNAUTHORIZED: 'Masuk ke akun untuk melanjutkan pembayaran.',
+    BALANCE_PAYMENT_REQUIRED: 'Member hanya dapat membayar dengan saldo. Isi saldo terlebih dahulu.',
     ACCOUNT_VERIFICATION_REQUIRED: 'Verifikasi email atau nomor WhatsApp di Pengaturan akun sebelum melakukan pesanan.',
     PAYMENT_GATEWAY_NOT_ACTIVE: 'Pembayaran otomatis sedang tidak aktif.',
     INVALID_PAYMENT_METHOD: 'Pilih metode pembayaran terlebih dahulu.',
@@ -156,8 +159,8 @@ export default function DirectOrderModal({
   // The voucher prices the order; everything the buyer sees and pays uses it.
   const payablePrice = appliedVoucher ? appliedVoucher.finalPrice : displayedPrice;
   const canPayWithBalance = Boolean(currentUser) && balance >= payablePrice;
-  const listenerEnabled = listener?.available === true;
-  const requiresLogin = !currentUser && listenerEnabled && listener.allowGuestOrders !== true;
+  const listenerEnabled = listener?.available === true && !automaticOrderPolicyError(currentUser?.role);
+  const requiresLogin = !currentUser;
   const requiresContactVerification = Boolean(
     currentUser && !hasVerifiedAccountContact(currentUser),
   );
@@ -732,6 +735,9 @@ export default function DirectOrderModal({
                   )}
                 </button>
               )}
+              {hasAutomaticMethod && currentUser?.role === 'user' && (
+                <p className="text-xs text-slate-500">Kode unik ditampilkan pada invoice dan masuk saldo saat pembayaran produksi terverifikasi, tanpa menunggu produk selesai.</p>
+              )}
               {qrisEnabled && (
                 <button
                   type="button"
@@ -763,7 +769,16 @@ export default function DirectOrderModal({
                   )}
                 </button>
               )}
-              {!hasAutomaticMethod && !canPayWithBalance && (
+              {role === 'agent' && !canPayWithBalance && (
+                <div className="space-y-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <p>Member membayar transaksi dengan saldo. Isi saldo melalui deposit manual atau otomatis.</p>
+                  <Button type="button" variant="outline" onClick={() => {
+                    setDrawerOpen(false);
+                    router.push('/agent?deposit=1');
+                  }}>Isi saldo</Button>
+                </div>
+              )}
+              {role !== 'agent' && currentUser && !hasAutomaticMethod && !canPayWithBalance && (
                 <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
                   Pembayaran otomatis belum tersedia. Hubungi admin untuk menyelesaikan pesanan ini.
                 </p>

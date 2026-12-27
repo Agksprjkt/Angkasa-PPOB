@@ -64,6 +64,9 @@ type SettingsSnapshot = {
     provider: string;
     providerSource: SettingStatus['source'];
     providerEditable: boolean;
+    backupProvider: string;
+    backupProviderSource: SettingStatus['source'];
+    failoverActive: boolean;
     fonnteToken: SettingStatus;
     openwaApiUrl: string;
     openwaApiUrlSource: SettingStatus['source'];
@@ -72,6 +75,16 @@ type SettingsSnapshot = {
     openwaSessionId: string;
     openwaSessionIdSource: SettingStatus['source'];
     openwaSessionIdEditable: boolean;
+    gowaBaseUrl: string;
+    gowaBaseUrlSource: SettingStatus['source'];
+    gowaBaseUrlEditable: boolean;
+    gowaUsername: string;
+    gowaUsernameSource: SettingStatus['source'];
+    gowaUsernameEditable: boolean;
+    gowaPassword: SettingStatus;
+    gowaDeviceId: string;
+    gowaDeviceIdSource: SettingStatus['source'];
+    gowaDeviceIdEditable: boolean;
   };
   telegram: {
     botToken: SettingStatus;
@@ -157,6 +170,9 @@ function formatSyncDate(value: string | null) {
     : 'Waktu tidak valid';
 }
 
+const whatsappProviders = ['fonnte', 'openwa', 'gowa'] as const;
+const whatsappProviderLabels = { fonnte: 'Fonnte', openwa: 'OpenWA', gowa: 'GOWA' } as const;
+
 const sectionSettings: Record<IntegrationSection, string[]> = {
   whatsapp: [
     'whatsappProvider',
@@ -164,6 +180,10 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
     'openwaApiUrl',
     'openwaApiKey',
     'openwaSessionId',
+    'gowaBaseUrl',
+    'gowaUsername',
+    'gowaPassword',
+    'gowaDeviceId',
   ],
   telegram: ['telegramBotToken', 'telegramChatId'],
   digiflazz: [
@@ -433,11 +453,17 @@ export default function IntegrationSettingsPanel({
 }) {
   const { addToast, refreshProducts } = usePPOB();
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
-  const [provider, setProvider] = useState('fonnte');
+  const [pendingPrimary, setPendingPrimary] = useState<string | null>(null);
   const [fonnteToken, setFonnteToken] = useState('');
   const [openwaApiUrl, setOpenwaApiUrl] = useState('');
   const [openwaApiKey, setOpenwaApiKey] = useState('');
   const [openwaSessionId, setOpenwaSessionId] = useState('');
+  const [testingWhatsApp, setTestingWhatsApp] = useState<string | null>(null);
+  const [whatsAppTestResult, setWhatsAppTestResult] = useState<Record<string, string>>({});
+  const [gowaBaseUrl, setGowaBaseUrl] = useState('');
+  const [gowaUsername, setGowaUsername] = useState('');
+  const [gowaPassword, setGowaPassword] = useState('');
+  const [gowaDeviceId, setGowaDeviceId] = useState('');
   const [telegramBotToken, setTelegramBotToken] = useState('');
   const [telegramChatId, setTelegramChatId] = useState('');
   const [digiflazzUsername, setDigiflazzUsername] = useState('');
@@ -497,9 +523,11 @@ export default function IntegrationSettingsPanel({
       .then((body) => {
         if (!active) return;
         setSnapshot(body);
-        setProvider(body.whatsapp.provider || 'fonnte');
         setOpenwaApiUrl(body.whatsapp.openwaApiUrl);
         setOpenwaSessionId(body.whatsapp.openwaSessionId);
+        setGowaBaseUrl(body.whatsapp.gowaBaseUrl);
+        setGowaUsername(body.whatsapp.gowaUsername);
+        setGowaDeviceId(body.whatsapp.gowaDeviceId);
         setTelegramChatId(body.telegram.chatId);
         setDigiflazzUsername(body.digiflazz.username);
         setDigiflazzMode(body.digiflazz.mode || 'sandbox');
@@ -658,17 +686,15 @@ export default function IntegrationSettingsPanel({
 
     const values: Record<string, string> = {};
     if (section === 'whatsapp') {
-      if (snapshot.whatsapp.providerEditable) values.whatsappProvider = provider;
-      if (provider === 'fonnte' && fonnteToken) values.fonnteToken = fonnteToken;
-      if (provider === 'openwa') {
-        if (snapshot.whatsapp.openwaApiUrlEditable) {
-          values.openwaApiUrl = openwaApiUrl;
-        }
-        if (openwaApiKey) values.openwaApiKey = openwaApiKey;
-        if (snapshot.whatsapp.openwaSessionIdEditable) {
-          values.openwaSessionId = openwaSessionId;
-        }
-      }
+      if (fonnteToken) values.fonnteToken = fonnteToken;
+      if (snapshot.whatsapp.openwaApiUrlEditable) values.openwaApiUrl = openwaApiUrl;
+      if (openwaApiKey) values.openwaApiKey = openwaApiKey;
+      if (snapshot.whatsapp.openwaSessionIdEditable) values.openwaSessionId = openwaSessionId;
+      if (snapshot.whatsapp.gowaBaseUrlEditable) values.gowaBaseUrl = gowaBaseUrl;
+      if (snapshot.whatsapp.gowaUsernameEditable) values.gowaUsername = gowaUsername;
+      if (gowaPassword) values.gowaPassword = gowaPassword;
+      if (snapshot.whatsapp.gowaDeviceIdEditable) values.gowaDeviceId = gowaDeviceId;
+      if (snapshot.whatsapp.providerEditable) values.whatsappBackupProvider = snapshot.whatsapp.backupProvider;
     } else if (section === 'telegram') {
       if (telegramBotToken) values.telegramBotToken = telegramBotToken;
       values.telegramChatId = telegramChatId;
@@ -734,6 +760,7 @@ export default function IntegrationSettingsPanel({
       if (section === 'whatsapp') {
         setFonnteToken('');
         setOpenwaApiKey('');
+        setGowaPassword('');
       } else if (section === 'telegram') {
         setTelegramBotToken('');
       } else if (section === 'digiflazz') {
@@ -931,15 +958,12 @@ export default function IntegrationSettingsPanel({
     !savingSections.includes('digiflazz'),
   );
 
-  const isWhatsAppActive = snapshot
-    ? snapshot.whatsapp.provider === 'openwa'
-    ? Boolean(
-        snapshot.whatsapp.openwaApiUrl.trim() &&
-        snapshot.whatsapp.openwaApiKey.configured &&
-        snapshot.whatsapp.openwaSessionId.trim(),
-      )
-    : snapshot.whatsapp.fonnteToken.configured
-    : false;
+  const configuredProviders = snapshot ? {
+    fonnte: snapshot.whatsapp.fonnteToken.configured,
+    openwa: Boolean(snapshot.whatsapp.openwaApiUrl.trim() && snapshot.whatsapp.openwaApiKey.configured && snapshot.whatsapp.openwaSessionId.trim()),
+    gowa: Boolean(snapshot.whatsapp.gowaBaseUrl.trim() && snapshot.whatsapp.gowaUsername.trim() && snapshot.whatsapp.gowaPassword.configured && snapshot.whatsapp.gowaDeviceId.trim()),
+  } : { fonnte: false, openwa: false, gowa: false };
+  const isWhatsAppActive = Boolean(snapshot && configuredProviders[snapshot.whatsapp.provider as keyof typeof configuredProviders]);
   const digiflazzStatus = vendorStatus({
     enabled: snapshot?.digiflazz.enabled ?? true,
     configured: Boolean(
@@ -980,94 +1004,78 @@ export default function IntegrationSettingsPanel({
             title="WhatsApp OTP"
             status={vendorStatus({ enabled: true, configured: isWhatsAppActive })}
           />
-          <form
-            onSubmit={handleSave('whatsapp')}
-            className="space-y-5 border-t border-slate-200 p-5"
-          >
-            <p className="text-sm text-slate-500">
-              Pilih provider OTP. Rahasia disimpan terenkripsi dan tidak pernah
-              dikirim kembali ke browser.
-            </p>
+          <form onSubmit={handleSave('whatsapp')} className="space-y-5 border-t border-slate-200 p-5">
+            <p className="text-sm text-slate-500">Konfigurasi setiap provider terpisah. Token dan password disimpan terenkripsi, tidak dikirim kembali ke browser. Uji memakai konfigurasi tersimpan, bukan perubahan yang belum disimpan.</p>
+            {snapshot.whatsapp.failoverActive && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Failover aktif: pengiriman memakai {whatsappProviderLabels[snapshot.whatsapp.backupProvider as keyof typeof whatsappProviderLabels] ?? 'backup'}.</p>}
+            <div className="space-y-5 rounded-xl border border-slate-200 p-4">
+              <Label htmlFor="whatsapp-backup">Provider backup</Label>
+              <select id="whatsapp-backup" value={snapshot.whatsapp.backupProvider} disabled={!snapshot.whatsapp.providerEditable} onChange={(event) => setSnapshot((current) => current ? { ...current, whatsapp: { ...current.whatsapp, backupProvider: event.target.value } } : current)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
+                <option value="">Tidak ada backup</option>
+                {whatsappProviders.filter((item) => item !== snapshot.whatsapp.provider).map((item) => <option key={item} value={item}>{whatsappProviderLabels[item]}</option>)}
+              </select>
+            </div>
             <CardContent className="space-y-5 p-0">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="whatsapp-provider">Provider aktif</Label>
-              <span className="text-xs text-slate-500">
-                {sourceText(snapshot.whatsapp.providerSource)}
-              </span>
-            </div>
-            <select
-              id="whatsapp-provider"
-              className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-              value={provider}
-              onChange={(event) => setProvider(event.target.value)}
-              disabled={!snapshot.whatsapp.providerEditable}
-            >
-              <option value="fonnte">Fonnte</option>
-              <option value="openwa">OpenWA</option>
-            </select>
-          </div>
-
-          {provider === 'fonnte' ? (
-            <SecretField
-              id="fonnte-token"
-              label="Fonnte API token"
-              status={snapshot.whatsapp.fonnteToken}
-              value={fonnteToken}
-              onChange={setFonnteToken}
-              clear={clearSettings.includes('fonnteToken')}
-              onClearChange={(checked) => toggleClear('fonnteToken', checked)}
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="openwa-url">OpenWA base URL</Label>
-                  <span className="text-xs text-slate-500">
-                    {sourceText(snapshot.whatsapp.openwaApiUrlSource)}
-                  </span>
-                </div>
-                <Input
-                  id="openwa-url"
-                  type="url"
-                  placeholder="http://localhost:2785"
-                  value={openwaApiUrl}
-                  onChange={(event) => setOpenwaApiUrl(event.target.value)}
-                  disabled={!snapshot.whatsapp.openwaApiUrlEditable}
-                />
-              </div>
-              <SecretField
-                id="openwa-api-key"
-                label="OpenWA API key"
-                status={snapshot.whatsapp.openwaApiKey}
-                value={openwaApiKey}
-                onChange={setOpenwaApiKey}
-                clear={clearSettings.includes('openwaApiKey')}
-                onClearChange={(checked) => toggleClear('openwaApiKey', checked)}
-              />
-              <div className="space-y-1.5 sm:col-span-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="openwa-session-id">OpenWA session ID</Label>
-                  <span className="text-xs text-slate-500">
-                    {sourceText(snapshot.whatsapp.openwaSessionIdSource)}
-                  </span>
-                </div>
-                <Input
-                  id="openwa-session-id"
-                  value={openwaSessionId}
-                  onChange={(event) => setOpenwaSessionId(event.target.value)}
-                  disabled={!snapshot.whatsapp.openwaSessionIdEditable}
-                />
-              </div>
-            </div>
-          )}
+              {whatsappProviders.map((name) => {
+                const isPrimary = snapshot.whatsapp.provider === name;
+                const editable = snapshot.whatsapp.providerEditable;
+                return (
+                  <section key={name} className="space-y-4 rounded-xl border border-slate-200 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h4 className="font-semibold text-slate-900">{whatsappProviderLabels[name]}</h4>
+                        <p className="text-xs text-slate-500">{configuredProviders[name] ? 'Konfigurasi tersedia' : 'Belum dikonfigurasi'}</p>
+                      </div>
+                      <Button type="button" size="sm" variant={isPrimary ? 'secondary' : 'outline'} disabled={isPrimary || !editable || !configuredProviders[name]} onClick={() => setPendingPrimary(name)}>
+                        {isPrimary ? 'Provider utama' : 'Jadikan utama'}
+                      </Button>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" disabled={testingWhatsApp !== null || !configuredProviders[name]} onClick={async () => {
+                      setTestingWhatsApp(name);
+                      try {
+                        const response = await fetch('/api/admin/settings/whatsapp-test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: name }) });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error();
+                        setWhatsAppTestResult((current) => ({ ...current, [name]: result.scope === 'configuration' ? 'Konfigurasi valid; koneksi belum diuji. Tidak mengirim pesan.' : result.connected ? 'API dan device/session terhubung.' : 'Device/session belum siap, dibatasi, atau status tidak terkonfirmasi.' }));
+                      } catch { setWhatsAppTestResult((current) => ({ ...current, [name]: 'Pemeriksaan gagal. Periksa konfigurasi tersimpan dan layanan provider.' })); }
+                      finally { setTestingWhatsApp(null); }
+                    }}>{testingWhatsApp === name ? 'Memeriksa?' : 'Uji konfigurasi tersimpan'}</Button>
+                    {whatsAppTestResult[name] && <p role="status" className="text-sm text-slate-600">{whatsAppTestResult[name]}</p>}
+                    {name === 'fonnte' && <SecretField id="fonnte-token" label="Fonnte API token" status={snapshot.whatsapp.fonnteToken} value={fonnteToken} onChange={setFonnteToken} clear={clearSettings.includes('fonnteToken')} onClearChange={(checked) => toggleClear('fonnteToken', checked)} />}
+                    {name === 'openwa' && <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5"><div className="flex items-center justify-between gap-2"><Label htmlFor="openwa-url">OpenWA base URL</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.openwaApiUrlSource)}</span></div><Input id="openwa-url" type="url" placeholder="http://localhost:2785" value={openwaApiUrl} onChange={(event) => setOpenwaApiUrl(event.target.value)} disabled={!snapshot.whatsapp.openwaApiUrlEditable} /></div>
+                      <SecretField id="openwa-api-key" label="OpenWA API key" status={snapshot.whatsapp.openwaApiKey} value={openwaApiKey} onChange={setOpenwaApiKey} clear={clearSettings.includes('openwaApiKey')} onClearChange={(checked) => toggleClear('openwaApiKey', checked)} />
+                      <div className="space-y-1.5 sm:col-span-2"><div className="flex items-center justify-between gap-2"><Label htmlFor="openwa-session-id">OpenWA session ID</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.openwaSessionIdSource)}</span></div><Input id="openwa-session-id" value={openwaSessionId} onChange={(event) => setOpenwaSessionId(event.target.value)} disabled={!snapshot.whatsapp.openwaSessionIdEditable} /></div>
+                    </div>}
+                    {name === 'gowa' && <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5 sm:col-span-2"><div className="flex items-center justify-between"><Label htmlFor="gowa-url">GOWA Base URL</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.gowaBaseUrlSource)}</span></div><Input id="gowa-url" type="url" placeholder="https://gowa.example.com" value={gowaBaseUrl} onChange={(event) => setGowaBaseUrl(event.target.value)} disabled={!snapshot.whatsapp.gowaBaseUrlEditable} /></div>
+                      <div className="space-y-1.5"><div className="flex items-center justify-between"><Label htmlFor="gowa-username">Basic Auth username</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.gowaUsernameSource)}</span></div><Input id="gowa-username" autoComplete="off" value={gowaUsername} onChange={(event) => setGowaUsername(event.target.value)} disabled={!snapshot.whatsapp.gowaUsernameEditable} /></div>
+                      <SecretField id="gowa-password" label="Basic Auth password" status={snapshot.whatsapp.gowaPassword} value={gowaPassword} onChange={setGowaPassword} clear={clearSettings.includes('gowaPassword')} onClearChange={(checked) => toggleClear('gowaPassword', checked)} />
+                      <div className="space-y-1.5 sm:col-span-2"><div className="flex items-center justify-between"><Label htmlFor="gowa-device-id">GOWA device ID</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.gowaDeviceIdSource)}</span></div><Input id="gowa-device-id" value={gowaDeviceId} onChange={(event) => setGowaDeviceId(event.target.value)} disabled={!snapshot.whatsapp.gowaDeviceIdEditable} /></div>
+                      <p className="text-xs text-amber-700 sm:col-span-2">GOWA merupakan klien WhatsApp tidak resmi; penggunaan dapat menyebabkan nomor dibatasi.</p>
+                    </div>}
+                  </section>
+                );
+              })}
             </CardContent>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button type="submit" disabled={savingSections.includes('whatsapp')}>
-                {savingSections.includes('whatsapp') ? 'Menyimpan…' : 'Simpan WhatsApp OTP'}
-              </Button>
-            </div>
+            <p className="text-xs text-slate-500">Setelah dua penolakan aman, backup digunakan. Timeout dan hasil ambigu tidak dicoba ulang. Setelah 60 detik, GOWA/OpenWA dicek lewat status device/session; Fonnte dicoba sebagai kandidat pada pesan berikutnya, bukan dianggap sehat.</p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><Button type="submit" disabled={savingSections.includes('whatsapp')}>{savingSections.includes('whatsapp') ? 'Menyimpan…' : 'Simpan konfigurasi WhatsApp'}</Button></div>
           </form>
+          <ConfirmationDialog open={pendingPrimary !== null} onOpenChange={(open) => { if (!open) setPendingPrimary(null); }} title="Ubah provider utama?" description={pendingPrimary ? `${whatsappProviderLabels[pendingPrimary as keyof typeof whatsappProviderLabels]} menjadi provider utama. Provider utama sebelumnya akan menjadi backup.` : ''} confirmLabel="Ubah jadi utama" onConfirm={() => {
+            if (!pendingPrimary || !snapshot.whatsapp.providerEditable) return;
+            void (async () => {
+              try {
+                const response = await fetch('/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: { whatsappProvider: pendingPrimary } }) });
+                const body = await response.json();
+                if (!response.ok) throw new Error(integrationErrorText(body.error));
+                const updatedSnapshot = body as SettingsSnapshot;
+                setSnapshot((current) => current ? { ...current, whatsapp: updatedSnapshot.whatsapp } : updatedSnapshot);
+                setPendingPrimary(null);
+                addToast('Provider utama diperbarui', `${whatsappProviderLabels[pendingPrimary as keyof typeof whatsappProviderLabels]} menjadi provider utama.`, 'success');
+              } catch (error) {
+                addToast('Provider utama gagal diubah', error instanceof Error ? error.message : 'Silakan coba kembali.', 'error');
+              }
+            })();
+          }} />
         </details>
       </Card>
 

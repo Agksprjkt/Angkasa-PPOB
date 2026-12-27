@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
@@ -73,7 +74,8 @@ export default function CustomerDashboard({ userName }: CustomerDashboardProps) 
   const [overview, setOverview] = useState<DailyOverview | null>(null);
   const [overviewError, setOverviewError] = useState('');
   const [isLoadingOverview, setIsLoadingOverview] = useState(true);
-  const [isDepositOpen, setIsDepositOpen] = useState(false);
+  const searchParams = useSearchParams();
+  const [isDepositOpen, setIsDepositOpen] = useState(searchParams.get('deposit') === '1');
   const userId = currentUser?.id;
 
   const loadOverview = useCallback(async (signal?: AbortSignal) => {

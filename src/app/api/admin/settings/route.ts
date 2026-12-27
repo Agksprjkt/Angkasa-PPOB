@@ -12,9 +12,10 @@ import {
   type IntegrationSettingName,
   type IntegrationSettingValues,
 } from '@/lib/server/integration-settings';
-import { webhookSecretProblem } from '@/lib/secret-generate';
 import { isListenerApiKey, parseListenerOrigin } from '@/lib/listener-protocol';
 import { LISTENER_WEBHOOK_PATH } from '@/lib/listener-webhook';
+import { isWhatsAppProvider, validateWhatsAppProvider, requiredWhatsAppValue, whatsAppBaseUrl } from '@/lib/server/whatsapp-config';
+import { getWhatsAppFailoverStatus } from '@/lib/server/whatsapp-failover';
 
 export const runtime = 'nodejs';
 
@@ -55,11 +56,18 @@ function snapshotResponse(
   return {
     whatsapp: {
       provider: values.whatsappProvider ?? '', providerSource: sources.whatsappProvider,
+      backupProvider: values.whatsappBackupProvider ?? '', backupProviderSource: sources.whatsappBackupProvider,
+      failoverActive: false,
       providerEditable: sources.whatsappProvider !== 'environment', fonnteToken: status('fonnteToken'),
       openwaApiUrl: values.openwaApiUrl ?? '', openwaApiUrlSource: sources.openwaApiUrl,
       openwaApiUrlEditable: sources.openwaApiUrl !== 'environment', openwaApiKey: status('openwaApiKey'),
       openwaSessionId: values.openwaSessionId ?? '', openwaSessionIdSource: sources.openwaSessionId,
       openwaSessionIdEditable: sources.openwaSessionId !== 'environment',
+      gowaBaseUrl: values.gowaBaseUrl ?? '', gowaBaseUrlSource: sources.gowaBaseUrl,
+      gowaBaseUrlEditable: sources.gowaBaseUrl !== 'environment', gowaUsername: values.gowaUsername ?? '',
+      gowaUsernameSource: sources.gowaUsername, gowaUsernameEditable: sources.gowaUsername !== 'environment',
+      gowaPassword: status('gowaPassword'), gowaDeviceId: values.gowaDeviceId ?? '',
+      gowaDeviceIdSource: sources.gowaDeviceId, gowaDeviceIdEditable: sources.gowaDeviceId !== 'environment',
     },
     telegram: { botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
     digiflazz: {
@@ -98,7 +106,15 @@ export async function GET(request: NextRequest) {
       getIntegrationConfig(),
       getDigiflazzAutoSyncConfig(),
     ]);
-    return NextResponse.json(snapshotResponse(config, autoSync, resolveWebhookBaseUrl()));
+    const snapshot = snapshotResponse(config, autoSync, resolveWebhookBaseUrl());
+    const primary = snapshot.whatsapp.provider;
+    if (['fonnte', 'openwa', 'gowa'].includes(primary)) {
+      const backup = ['fonnte', 'openwa', 'gowa'].includes(snapshot.whatsapp.backupProvider)
+        ? snapshot.whatsapp.backupProvider as 'fonnte' | 'openwa' | 'gowa' : null;
+      const state = await getWhatsAppFailoverStatus(primary as 'fonnte' | 'openwa' | 'gowa', backup);
+      snapshot.whatsapp.failoverActive = state.failoverActive;
+    }
+    return NextResponse.json(snapshot);
   } catch (error) {
     console.error(
       '[ADMIN_INTEGRATION_SETTINGS_GET_FAILED]',
@@ -167,7 +183,17 @@ export async function PUT(request: NextRequest) {
     }
     const name = rawName as IntegrationSettingName;
     const value = rawValue.trim();
-    if (!value) continue;
+    if (!value) {
+      if (['whatsappProvider', 'whatsappBackupProvider'].includes(name)) clearInput.push(name);
+      continue;
+    }
+    if (/^(fonnte|openwa|gowa)/.test(name)) {
+      try {
+        requiredWhatsAppValue(name, rawValue);
+        if (name === 'openwaApiUrl' || name === 'gowaBaseUrl') whatsAppBaseUrl(name, value);
+        if (name === 'gowaUsername' && value.includes(':')) throw new Error();
+      } catch { return NextResponse.json({ error: 'INVALID_WHATSAPP_CONFIGURATION' }, { status: 400 }); }
+    }
 
     if (isIntegrationSettingEnvironmentOverridden(name)) {
       return NextResponse.json(
@@ -176,7 +202,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    if (name === 'whatsappProvider' && value !== 'fonnte' && value !== 'openwa') {
+    if (['whatsappProvider', 'whatsappBackupProvider'].includes(name) && value && !['fonnte', 'openwa', 'gowa'].includes(value)) {
       return NextResponse.json({ error: 'INVALID_WHATSAPP_PROVIDER' }, { status: 400 });
     }
     if (name === 'digiflazzMode' && value !== 'sandbox' && value !== 'production') {
@@ -225,21 +251,21 @@ export async function PUT(request: NextRequest) {
         { status: 400 },
       );
     }
-    if (name === 'openwaApiUrl') {
+    if (name === 'openwaApiUrl' || name === 'gowaBaseUrl') {
       let url: URL;
       try {
         url = new URL(value);
       } catch {
-        return NextResponse.json({ error: 'INVALID_OPENWA_URL' }, { status: 400 });
+        return NextResponse.json({ error: name === 'gowaBaseUrl' ? 'INVALID_GOWA_URL' : 'INVALID_OPENWA_URL' }, { status: 400 });
       }
       if (
-        (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+        !['http:', 'https:'].includes(url.protocol) ||
         url.username ||
         url.password ||
         url.search ||
         url.hash
       ) {
-        return NextResponse.json({ error: 'INVALID_OPENWA_URL' }, { status: 400 });
+        return NextResponse.json({ error: name === 'gowaBaseUrl' ? 'INVALID_GOWA_URL' : 'INVALID_OPENWA_URL' }, { status: 400 });
       }
     }
 
@@ -264,8 +290,38 @@ export async function PUT(request: NextRequest) {
 
   try {
     const current = await getIntegrationConfig();
+    const changingPrimary = 'whatsappProvider' in updates && updates.whatsappProvider !== current.values.whatsappProvider;
+    if (changingPrimary && !('whatsappBackupProvider' in updates) && !clear.includes('whatsappBackupProvider')) {
+      const previous = current.values.whatsappProvider;
+      try {
+        if (!isWhatsAppProvider(previous)) throw new Error();
+        validateWhatsAppProvider(previous, current.values);
+        updates.whatsappBackupProvider = previous;
+      } catch { clear.push('whatsappBackupProvider'); }
+    }
     const effective = { ...current.values, ...updates };
     for (const name of clear) delete effective[name];
+    const configured = (provider: string | undefined) => provider === 'fonnte'
+      ? Boolean(effective.fonnteToken)
+      : provider === 'openwa'
+        ? Boolean(effective.openwaApiUrl && effective.openwaApiKey && effective.openwaSessionId)
+        : provider === 'gowa'
+          ? Boolean(effective.gowaBaseUrl && effective.gowaUsername && effective.gowaPassword && effective.gowaDeviceId)
+          : false;
+    if (effective.whatsappBackupProvider && effective.whatsappBackupProvider === effective.whatsappProvider) {
+      return NextResponse.json({ error: 'WHATSAPP_BACKUP_MUST_DIFFER' }, { status: 400 });
+    }
+    if (effective.whatsappBackupProvider && !configured(effective.whatsappBackupProvider)) {
+      return NextResponse.json({ error: 'WHATSAPP_BACKUP_REQUIRES_CONFIGURATION' }, { status: 400 });
+    }
+    if ('whatsappProvider' in updates && !configured(effective.whatsappProvider)) {
+      return NextResponse.json({ error: 'WHATSAPP_PROVIDER_REQUIRES_CONFIGURATION' }, { status: 400 });
+    }
+    try {
+      for (const provider of [effective.whatsappProvider, effective.whatsappBackupProvider]) {
+        if (isWhatsAppProvider(provider)) validateWhatsAppProvider(provider, effective);
+      }
+    } catch { return NextResponse.json({ error: 'INVALID_WHATSAPP_CONFIGURATION' }, { status: 400 }); }
     if (effective.enableRealTransactions === 'true') {
       if (
         effective.digiflazzMode !== 'production' ||

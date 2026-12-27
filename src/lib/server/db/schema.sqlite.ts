@@ -766,6 +766,26 @@ export const legalDocuments = sqliteTable('legal_documents', {
   updatedAt: updatedAt(),
 });
 
+export const blogPosts = sqliteTable('blog_posts', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  slug: text('slug').notNull(),
+  excerpt: text('excerpt').notNull().default(''),
+  content: text('content').notNull().default(''),
+  status: text('status').notNull().default('draft'),
+  scheduledAt: integer('scheduledAt', { mode: 'timestamp_ms' }),
+  publishedAt: integer('publishedAt', { mode: 'timestamp_ms' }),
+  seoTitle: text('seoTitle').notNull().default(''),
+  seoDescription: text('seoDescription').notNull().default(''),
+  coverFile: text('coverFile'),
+  coverAlt: text('coverAlt').notNull().default(''),
+  categories: text('categories').notNull().default('[]'),
+  tags: text('tags').notNull().default('[]'),
+  authorId: text('authorId').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [uniqueIndex('blog_posts_slug_uq').on(table.slug), index('blog_posts_status_schedule_idx').on(table.status, table.scheduledAt)]);
+
 export const orderLookupChallenges = sqliteTable(
   'order_lookup_challenges',
   {

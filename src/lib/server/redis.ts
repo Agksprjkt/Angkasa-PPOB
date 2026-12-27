@@ -57,6 +57,39 @@ async function getConnectedClient() {
   return connecting;
 }
 
+export async function deleteRedisValue(key: string): Promise<void> {
+  const redis = await getConnectedClient();
+  if (!redis) return;
+  try { await redis.del(key); } catch { /* Redis loss must not mask provider result. */ }
+}
+
+export async function getRedisValue(key: string): Promise<string | null> {
+  const redis = await getConnectedClient();
+  if (!redis) return null;
+  try { return await redis.get(key); } catch { return null; }
+}
+
+export async function setRedisValue(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+  const redis = await getConnectedClient();
+  if (!redis) return false;
+  try { return (await redis.set(key, value, { EX: ttlSeconds })) === 'OK'; } catch { return false; }
+}
+
+export async function incrementRedisCounter(key: string, ttlSeconds: number): Promise<number | null> {
+  const redis = await getConnectedClient();
+  if (!redis) return null;
+  try {
+    const result = await redis.eval(
+      'local count = redis.call("INCR", KEYS[1]); if count == 1 then redis.call("EXPIRE", KEYS[1], ARGV[1]); end; return count',
+      { keys: [key], arguments: [String(ttlSeconds)] },
+    );
+    return Number(result);
+  } catch (error) {
+    console.error('[REDIS_COUNTER_FAILED]', error instanceof Error ? error.message : 'Unknown Redis error');
+    return null;
+  }
+}
+
 export async function pingRedis() {
   const redis = await getConnectedClient();
   if (!redis) return null;

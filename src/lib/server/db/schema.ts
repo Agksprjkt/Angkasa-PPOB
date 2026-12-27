@@ -39,6 +39,7 @@ export const {
   integrationSettings,
   storeSettings,
   legalDocuments,
+  blogPosts,
   orderLookupChallenges,
   orderLookupRateLimits,
   orderLookupGrants,

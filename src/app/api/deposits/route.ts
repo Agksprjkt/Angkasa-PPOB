@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
     .select({
       id: deposits.id,
       amount: deposits.amount,
+      payableAmount: deposits.payableAmount,
+      listenerEnvironment: deposits.listenerEnvironment,
       paymentMethodId: deposits.paymentMethodId,
       type: deposits.type,
       paymentMethodLabel: deposits.paymentMethodLabel,
@@ -36,7 +38,6 @@ export async function GET(request: NextRequest) {
       ...(includePaymentDetails ? {
         qrString: deposits.qrString,
         qrCodeUrl: deposits.qrCodeUrl,
-        payableAmount: deposits.payableAmount,
         listenerMethod: deposits.listenerMethod,
         listenerAccount: deposits.listenerAccount,
       } : {}),

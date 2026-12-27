@@ -854,6 +854,29 @@ operation. Do not point the app at a populated target database or switch modes
 until data parity, wallet balances/ledger invariants, authentication, and
 rollback have been verified in staging.
 
+## Order payment policy and unique-code credit
+
+Member (`agent`) orders use balance only. Customers (`user`) may use balance or
+available automatic checkout. Automatic order creation requires login regardless
+of the legacy `allowGuestOrders` setting. Admin shopping permissions are unchanged.
+Existing Member/guest invoices still reconcile; no paid-invoice backfill runs.
+Postpaid checkout retains its existing balance-only payment flow.
+
+At production PAID confirmation, a customer invoice credits its verified unique
+code (payment total minus invoice total, excluding service fees) to the owner's
+wallet. Invoice claim, wallet ledger, and product transaction commit together.
+The credit uses `listener-unique-credit:<invoice-id>` and does not wait for product
+success. Repeated callbacks/polls cannot credit twice. Sandbox never credits this
+amount. Eligibility uses the owner's role at confirmation; existing Member invoices
+still fulfil without this customer-only credit. The invoice displays actual ledger
+credit, not an inferred credit from its paid status.
+
+Product failure refunds the invoice total excluding the already-credited unique
+code. Discounts are already included in that total. Manual deposits credit the
+stored payable total, including the reserved unique code, only after admin verifies
+payment and approves. Automatic deposits credit the verified provider total only
+in production. Both deposit methods remain available to Members and customers.
+
 ## Manual deposits and payment activation
 
 Set the store's support phone to an active WhatsApp number in admin settings.
@@ -879,3 +902,17 @@ separately from the player ID and combines both only in the Digiflazz request.
 PLN token entry validates only the meter/customer-number format on the server;
 this check does not perform a live customer lookup. Postpaid bill inquiry and
 payment remain unavailable until a real provider inquiry is integrated.
+
+### WhatsApp failover persistence
+
+Keep application DB and BETTER_AUTH_SECRET persistent and shared across replicas.
+WhatsApp state uses an internal encrypted integration_settings row with atomic
+compare-and-swap leases; no migration required. Redis is optional/advisory:
+volatile Compose Redis or Redis loss cannot reset counters or create a separate
+delivery authority. DB outages fail closed. Replicas need identical provider
+environment settings. GOWA runs separately: pin v10.8.0, pair device, use TLS and
+restrict API access to trusted backend hosts. OpenWA API keys need sessions:read
+for connection checks in addition to message-send permissions.
+Run npm run test:integrations before deployment. Device pairing, live provider
+contract compatibility, and handset delivery require separate authorized staging
+checks; automated tests do not contact live WhatsApp providers.

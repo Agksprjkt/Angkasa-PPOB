@@ -33,6 +33,8 @@ export type HistoryViewMode = 'all' | 'transactions' | 'wallet' | 'orders';
 type DepositHistoryItem = {
   id: string;
   amount: number;
+  payableAmount?: number | null;
+  listenerEnvironment?: 'sandbox' | 'production' | null;
   type: 'bank_transfer' | 'static_qris' | 'listener' | 'ewallet';
   paymentMethodLabel: string | null;
   status: 'pending' | 'approved' | 'rejected';
@@ -633,7 +635,7 @@ export default function HistoryView({
                           <p className="mt-1 text-xs text-slate-500">{deposit.adminNote}</p>
                         )}
                         {deposit.status === 'approved' && (
-                          <p className="mt-1 text-xs text-emerald-700">Saldo sudah diperbarui.</p>
+                          <p className="mt-1 text-xs text-emerald-700">{deposit.listenerEnvironment === 'sandbox' ? 'Sandbox: saldo tidak ditambahkan.' : 'Total pembayaran termasuk kode unik sudah masuk saldo.'}</p>
                         )}
                       </div>
                     </div>
@@ -643,7 +645,7 @@ export default function HistoryView({
                         {status.label}
                       </span>
                       <div className="mt-1 font-sans text-xs font-bold text-slate-900 sm:text-sm">
-                        Rp {deposit.amount.toLocaleString('id-ID')}
+                        Rp {(deposit.payableAmount ?? deposit.amount).toLocaleString('id-ID')}
                       </div>
                     </div>
                   </div>

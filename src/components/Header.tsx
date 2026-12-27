@@ -27,7 +27,7 @@ import UserAvatar from '@/components/UserAvatar';
 import { useProfileOverlay } from '@/context/ProfileOverlayContext';
 
 interface HeaderProps {
-  onOpenAuth: () => void;
+  onOpenAuth?: () => void;
   onOpenHistory?: () => void;
   onOpenHome?: () => void;
   onOpenOrders?: () => void;
@@ -44,12 +44,13 @@ interface HeaderProps {
   mobileMenuMode?: boolean;
   mobileMenuOpen?: boolean;
   onMobileMenuToggle?: () => void;
+  onOpenBlog?: () => void;
   // Mobile-only: header starts transparent and turns into a glass card once scrolled.
   transparentUntilScroll?: boolean;
 }
 
 export default function Header({
-  onOpenAuth,
+  onOpenAuth = () => {},
   onOpenHistory,
   onOpenHome,
   onOpenOrders,
@@ -63,8 +64,9 @@ export default function Header({
   onBack,
   backFallback = '/',
   mobileMenuMode = false,
-  mobileMenuOpen = false,
+  mobileMenuOpen,
   onMobileMenuToggle,
+  onOpenBlog,
   transparentUntilScroll = false,
 }: HeaderProps) {
   const { currentUser, role, authPending, transactions, products, storeName } =
@@ -144,6 +146,7 @@ export default function Header({
     setIsDesktopSearchOpen(false);
     setIsNotificationsExpanded(false);
   };
+
 
   useEffect(() => {
     if (!isSearchOpen) return;
@@ -247,6 +250,7 @@ export default function Header({
     }`;
 
   return (
+    <>
       <header
         className="liquid-glass-header"
         data-transparent={transparentUntilScroll ? 'true' : undefined}
@@ -262,7 +266,7 @@ export default function Header({
           {mobileMenuMode && (
             <button
               type="button"
-              aria-label="Navigasi dokumen legal"
+              aria-label={mobileMenuOpen ? 'Tutup navigasi dokumen legal' : 'Buka navigasi dokumen legal'}
               aria-expanded={mobileMenuOpen}
               onClick={() => onMobileMenuToggle?.()}
               className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-slate-600 transition hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 md:hidden"
@@ -573,6 +577,7 @@ export default function Header({
               <Tag className="h-4 w-4" aria-hidden="true" />
               Promo
             </button>
+            <Link href="/blog" onClick={onOpenBlog} className={`${desktopNavButtonClass(false)} max-lg:hidden`}><FileText className="h-4 w-4" aria-hidden="true" />Blog</Link>
             <button
               type="button"
               aria-current={activeTab === 'orders' ? 'page' : undefined}
@@ -633,5 +638,6 @@ export default function Header({
         </nav>
       )}
       </header>
+    </>
   );
 }

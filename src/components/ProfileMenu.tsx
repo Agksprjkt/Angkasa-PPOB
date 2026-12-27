@@ -6,6 +6,7 @@ import {
   BellRing,
   ChevronRight,
   CircleHelp,
+  FileText,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -165,6 +166,11 @@ export default function ProfileMenu({
           />
         </div>
 
+        <Link href="/blog" onClick={onNavigate} className={linkClass}>
+          <FileText className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+          <span className="flex-1">Blog</span>
+          <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+        </Link>
         <Link href="/legal/kebijakan-privasi" onClick={onNavigate} className={linkClass}>
           <Shield className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
           <span className="flex-1">Kebijakan Privasi</span>

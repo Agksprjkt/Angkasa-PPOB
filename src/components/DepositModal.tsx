@@ -361,7 +361,7 @@ export default function DepositModal({ open, onOpenChange }: {
                 <p className="text-sm">Nominal deposit Rp {activeDeposit.amount.toLocaleString('id-ID')}</p>
                 {activeDeposit.payableAmount !== null && activeDeposit.payableAmount !== undefined &&
                   activeDeposit.payableAmount !== activeDeposit.amount && (
-                  <p className="text-sm font-semibold">Total pembayaran Rp {activeDeposit.payableAmount.toLocaleString('id-ID')}</p>
+                  <p className="text-sm font-semibold">Total pembayaran Rp {activeDeposit.payableAmount.toLocaleString('id-ID')} termasuk kode unik. Total ini masuk saldo setelah pembayaran diverifikasi; sandbox tidak menambah saldo.</p>
                 )}
                 {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' &&
                   activeDeposit.payableAmount == null && (

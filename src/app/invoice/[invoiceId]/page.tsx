@@ -32,6 +32,7 @@ interface OrderInvoice {
   destination: string;
   totalPay: number;
   payableAmount: number;
+  uniqueCodeCredited?: number;
   voucherCode: string | null;
   discountAmount: number;
   paymentStatus: 'unpaid' | 'paid' | 'expired' | 'review';
@@ -423,7 +424,14 @@ export default function OrderInvoicePage() {
         value: `- ${formatCurrency(invoice.discountAmount)}`,
       });
     }
-    rows.push({ label: 'Total', value: formatCurrency(total) });
+    if (invoice) {
+      rows.push({ label: 'Harga termasuk biaya (setelah diskon)', value: formatCurrency(invoice.totalPay) });
+      rows.push({ label: 'Kode unik', value: formatCurrency(invoice.payableAmount - invoice.totalPay) });
+      if (invoice.uniqueCodeCredited) {
+        rows.push({ label: 'Kode unik masuk saldo', value: formatCurrency(invoice.uniqueCodeCredited) });
+      }
+    }
+    rows.push({ label: 'Total bayar', value: formatCurrency(total) });
     rows.push(
       { label: 'Status pembayaran', value: paymentStatusLabels[invoice?.paymentStatus ?? 'paid'] },
       { label: 'Status pesanan', value: transactionStatusLabels[invoice?.transactionStatus ?? transaction?.status ?? 'pending'] },

@@ -151,6 +151,11 @@ async function applyProviderTransactionStatus(
         throw new Error('Pending balance order has no owner to refund.');
       }
       if (refundTarget === 'wallet' && updated.userId) {
+        if (updated.paymentMethod === 'listener' && updated.invoiceId) {
+          const [invoice] = await tx.select({ environment: invoices.listenerEnvironment })
+            .from(invoices).where(eq(invoices.id, updated.invoiceId)).limit(1);
+          if (invoice?.environment !== 'production') return true;
+        }
         // A wallet order is refunded to the wallet it came from; a paid QRIS order
         // of a registered buyer is credited instead of waiting for a bank transfer.
         const refundKey = updated.paymentMethod === 'balance'

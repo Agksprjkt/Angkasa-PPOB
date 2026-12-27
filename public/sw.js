@@ -1,4 +1,4 @@
-const CACHE_NAME = 'payku-static-v3';
+const CACHE_NAME = 'payku-static-v4';
 const PRECACHE_ASSETS = [
   '/api/manifest',
   '/icons/icon.svg',
@@ -45,17 +45,28 @@ self.addEventListener('push', (event) => {
     : '/dashboard/transactions';
   const isCampaign = payload.type === 'promotion';
   const status = payload.status === 'success' ? 'Berhasil' : 'Gagal';
-  event.waitUntil(self.registration.showNotification(
-    isCampaign ? String(payload.title || 'Promosi Angkasa Pay') : `Transaksi ${status}`,
-    {
-      body: isCampaign
-        ? String(payload.body || 'Lihat promo terbaru di Angkasa Pay.')
-        : `Status transaksi Anda: ${status.toLowerCase()}. Buka aplikasi untuk detail.`,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon.svg',
-      data: { url },
-    },
-  ));
+  event.waitUntil((async () => {
+    let icon = '/icons/icon-192.png';
+    try {
+      const response = await fetch('/api/manifest', { cache: 'no-store' });
+      if (response.ok) {
+        const manifest = await response.json();
+        const appIcon = manifest.icons?.find((item) => item.sizes === '192x192');
+        if (typeof appIcon?.src === 'string' && appIcon.src.startsWith('/')) icon = appIcon.src;
+      }
+    } catch {}
+    await self.registration.showNotification(
+      isCampaign ? String(payload.title || 'Promosi Angkasa Pay') : `Transaksi ${status}`,
+      {
+        body: isCampaign
+          ? String(payload.body || 'Lihat promo terbaru di Angkasa Pay.')
+          : `Status transaksi Anda: ${status.toLowerCase()}. Buka aplikasi untuk detail.`,
+        icon,
+        badge: '/icons/icon.svg',
+        data: { url },
+      },
+    );
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

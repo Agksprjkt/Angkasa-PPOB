@@ -16,7 +16,7 @@ import {
   ListenerPaymentError,
   listListenerAccounts,
 } from '@/lib/server/listener-payment';
-import { buildListenerOrderOptions, unavailableListenerOrderOptions } from '@/lib/listener-order-options';
+import { automaticOrderPolicyError, buildListenerOrderOptions, unavailableListenerOrderOptions } from '@/lib/listener-order-options';
 import { normalizePhone } from '@/lib/phone';
 import { flashSaleReservations, invoices, products, users } from '@/lib/server/db/schema';
 import { createOrderCode } from '@/lib/order-codes';
@@ -224,6 +224,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const session = await getAuth().api.getSession({ headers: request.headers });
+    if (automaticOrderPolicyError(session?.user.role)) {
+      return NextResponse.json(unavailableListenerOrderOptions, { headers });
+    }
     const [gatewayActive, config] = await Promise.all([
       getActivePaymentGateway().then((gateway) => gateway === 'listener').catch(() => false),
       getListenerConfig().catch(() => null),
@@ -234,7 +238,7 @@ export async function GET(request: NextRequest) {
     const usable = config.enabled && config.origin && config.apiKey ? config : null;
     const accounts = usable ? await getCachedListenerAccounts(usable).catch(() => []) : [];
     return NextResponse.json(
-      buildListenerOrderOptions({ gatewayActive, config: usable, accounts }),
+      buildListenerOrderOptions({ gatewayActive, config: usable, accounts, role: session?.user.role }),
       { headers },
     );
   } catch (error) {
@@ -293,6 +297,9 @@ export async function POST(request: NextRequest) {
   }
 
   const session = await getAuth().api.getSession({ headers: request.headers });
+  if (!session) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401, headers });
+  const policyError = automaticOrderPolicyError(session.user.role);
+  if (policyError) return NextResponse.json({ error: policyError }, { status: 403, headers });
   if (session) {
     const [owner] = await getDatabase()
       .select({
@@ -329,9 +336,6 @@ export async function POST(request: NextRequest) {
   }
   if (!config) {
     return NextResponse.json({ error: 'PAYMENT_GATEWAY_NOT_ACTIVE' }, { status: 503, headers });
-  }
-  if (!session && !config.allowGuestOrders) {
-    return NextResponse.json({ error: 'GUEST_ORDER_NOT_ALLOWED' }, { status: 403, headers });
   }
 
   const method = payload.paymentMethod;

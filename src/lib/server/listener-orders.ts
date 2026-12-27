@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { createDigiflazzTransaction } from '@/lib/digiflazz';
 import {
   buildDigiflazzCustomerNo,
@@ -12,17 +12,15 @@ import { getDatabase } from '@/lib/server/db/client';
 import { getDigiflazzConfig, getListenerConfig } from '@/lib/server/integration-settings';
 import { checkListenerPayment } from '@/lib/server/listener-payment';
 import { reconcileListenerOrder } from '@/lib/server/orders/reconcile-listener-order';
-import { invoices, transactions } from '@/lib/server/db/schema';
+import { invoices, transactions, users } from '@/lib/server/db/schema';
+import { applyBalanceDelta } from '@/lib/server/wallet';
+import { applyDigiflazzTransactionStatus } from '@/lib/server/orders/apply-digiflazz-status';
 import { createOrderCode } from '@/lib/order-codes';
 import {
   expireFlashSaleReservationForInvoice,
   settleFlashSaleReservation,
 } from '@/lib/server/flash-sales';
 import { expireVoucherForInvoice, settleVoucherUsage } from '@/lib/server/vouchers';
-import {
-  sendWhatsAppTransactionFailed,
-  sendWhatsAppTransactionSuccess,
-} from '@/lib/server/whatsapp';
 
 export async function refreshListenerOrder(invoiceId: string) {
   const db = getDatabase();
@@ -52,11 +50,15 @@ export async function refreshListenerOrder(invoiceId: string) {
     return { invoice, transaction, paymentCheckError: null, listenerPayment: null };
   }
 
-  const payment = await checkListenerPayment(await getListenerConfig(), invoice.id);
+  const payment = await checkListenerPayment(await getListenerConfig(invoice.listenerEnvironment ?? undefined), invoice.id);
   if (!payment) return { invoice, transaction, paymentCheckError: 'PAYMENT_INITIALIZING', listenerPayment: null };
   if (
+    payment.environment !== invoice.listenerEnvironment ||
+    payment.method !== invoice.listenerMethod ||
     payment.baseAmount !== invoice.totalPay ||
     payment.amount !== (invoice.payableAmount ?? invoice.totalPay) ||
+    !Number.isSafeInteger(payment.uniqueCode) || payment.uniqueCode < 0 || payment.uniqueCode > 999 ||
+    payment.amount - invoice.totalPay !== payment.uniqueCode ||
     (invoice.listenerMethod === 'account' && payment.account?.id !== invoice.listenerAccount?.id)
   ) {
     const [review] = await db.update(invoices).set({ paymentStatus: 'review', updatedAt: new Date() })
@@ -92,6 +94,23 @@ export async function refreshListenerOrder(invoiceId: string) {
       eq(invoices.transactionStatus, 'pending'),
     )).returning();
     if (!updatedInvoice) return null;
+    const uniqueCode = payment.amount - updatedInvoice.totalPay;
+    if (payment.environment === 'production' && updatedInvoice.userId && uniqueCode > 0) {
+      const [owner] = await tx.select({ role: users.role }).from(users)
+        .where(eq(users.id, updatedInvoice.userId)).limit(1);
+      if (owner?.role === 'user') {
+        const credit = await applyBalanceDelta(tx, {
+          idempotencyKey: `listener-unique-credit:${updatedInvoice.id}`,
+          userId: updatedInvoice.userId,
+          type: 'credit',
+          amount: uniqueCode,
+          reference: updatedInvoice.id,
+          note: `Kode unik pembayaran ${updatedInvoice.invoiceNumber}`,
+          updatedAt: now,
+        });
+        if ('error' in credit) throw new Error(credit.error);
+      }
+    }
     const [createdTransaction] = await tx.insert(transactions).values({
       id: randomUUID(),
       referenceId: createOrderCode('PAY'),
@@ -106,7 +125,7 @@ export async function refreshListenerOrder(invoiceId: string) {
       destination: invoice!.destination,
       serverZoneId: invoice!.serverZoneId,
       customerName: invoice!.customerName,
-      amount: invoice!.productPrice,
+      amount: invoice!.totalPay,
       profit: invoice!.productPrice - invoice!.basePrice,
       status: 'pending',
       paymentMethod: 'listener',
@@ -134,7 +153,7 @@ export async function submitPaidOrder(
       !config.username ||
       !config.apiKey ||
       (config.mode !== 'sandbox' && config.mode !== 'production') ||
-      (config.mode === 'production' && !config.enableRealTransactions)
+      (config.mode === 'production' && (!config.enableRealTransactions || invoice.listenerEnvironment !== 'production'))
     ) {
       throw new Error('DIGIFLAZZ_NOT_READY_AFTER_PAYMENT');
     }
@@ -153,6 +172,14 @@ export async function submitPaidOrder(
     }
 
     const status = mapDigiflazzStatus(provider.status, provider.rc);
+    if (status !== 'pending') {
+      await applyDigiflazzTransactionStatus(transaction.id, provider);
+      const db = getDatabase();
+      const [updatedInvoice] = await db.select().from(invoices).where(eq(invoices.id, invoice.id)).limit(1);
+      const [updatedTransaction] = await db.select().from(transactions).where(eq(transactions.id, transaction.id)).limit(1);
+      if (!updatedInvoice || !updatedTransaction) throw new Error('PAID_ORDER_STATUS_SAVE_FAILED');
+      return { invoice: updatedInvoice, transaction: updatedTransaction };
+    }
     const vendorResponse = {
       code: provider.rc.slice(0, 100),
       message: provider.message.slice(0, 500),
@@ -162,48 +189,21 @@ export async function submitPaidOrder(
     };
     const db = getDatabase();
     const [updatedTransaction] = await db.update(transactions).set({
-      status,
-      sn: status === 'success' ? provider.sn ?? null : null,
       vendorResponse,
       updatedAt: new Date(),
-    }).where(eq(transactions.id, transaction.id)).returning();
+    }).where(and(eq(transactions.id, transaction.id), eq(transactions.status, 'pending'))).returning();
     if (!updatedTransaction) throw new Error('DIGIFLAZZ_TRANSACTION_SAVE_FAILED');
 
     const [updatedInvoice] = await db.update(invoices).set({
-      transactionStatus: status === 'pending' ? 'processing' : status,
-      sn: status === 'success' ? provider.sn ?? null : null,
-      ...(status === 'failed' ? { paymentStatus: 'review' as const } : {}),
+      transactionStatus: 'processing',
       updatedAt: new Date(),
-    }).where(eq(invoices.id, invoice.id)).returning();
-    if (!updatedInvoice) throw new Error('ORDER_INVOICE_SAVE_FAILED');
-
-    if (!updatedInvoice.userId && status !== 'pending') {
-      try {
-        if (status === 'success') {
-          await sendWhatsAppTransactionSuccess(updatedInvoice.customerPhone, {
-            referenceId: updatedTransaction.referenceId,
-            productName: updatedTransaction.productName,
-            destination: updatedTransaction.destination,
-            amount: updatedTransaction.amount,
-            sn: updatedTransaction.sn,
-          });
-        } else {
-          await sendWhatsAppTransactionFailed(updatedInvoice.customerPhone, {
-            referenceId: updatedTransaction.referenceId,
-            productName: updatedTransaction.productName,
-            destination: updatedTransaction.destination,
-            amount: updatedTransaction.amount,
-            refundedToBalance: false,
-          });
-        }
-      } catch (notifyError) {
-        console.error(
-          '[GUEST_ORDER_NOTIFY_FAILED]',
-          updatedTransaction.referenceId,
-          notifyError instanceof Error ? notifyError.message : 'Unknown WhatsApp error',
-        );
-      }
+    }).where(and(eq(invoices.id, invoice.id), eq(invoices.transactionStatus, 'processing'))).returning();
+    if (!updatedInvoice) {
+      const [latestInvoice] = await db.select().from(invoices).where(eq(invoices.id, invoice.id)).limit(1);
+      const [latestTransaction] = await db.select().from(transactions).where(eq(transactions.id, transaction.id)).limit(1);
+      return { invoice: latestInvoice ?? invoice, transaction: latestTransaction ?? updatedTransaction };
     }
+
     return { invoice: updatedInvoice, transaction: updatedTransaction };
   } catch (error) {
     console.error(
@@ -222,12 +222,12 @@ export async function submitPaidOrder(
       ...(invoice.userId ? {} : { needsManualReview: true, manualReviewAt: new Date() }),
       pendingAttempts: sql`${transactions.pendingAttempts} + 1`,
       updatedAt: new Date(),
-    }).where(eq(transactions.id, transaction.id)).returning();
-    const [updatedInvoice] = await db.update(invoices)
-      .set({ transactionStatus: 'processing', updatedAt: new Date() })
-      .where(eq(invoices.id, invoice.id)).returning();
-    if (!updatedTransaction || !updatedInvoice) throw new Error('PAID_ORDER_STATUS_SAVE_FAILED');
-    return { invoice: updatedInvoice, transaction: updatedTransaction };
+    }).where(and(eq(transactions.id, transaction.id), eq(transactions.status, 'pending'))).returning();
+    const [updatedInvoice] = await db.select().from(invoices).where(eq(invoices.id, invoice.id)).limit(1);
+    const latestTransaction = updatedTransaction ?? await db.select().from(transactions)
+      .where(eq(transactions.id, transaction.id)).limit(1).then((rows) => rows[0]);
+    if (!latestTransaction || !updatedInvoice) throw new Error('PAID_ORDER_STATUS_SAVE_FAILED');
+    return { invoice: updatedInvoice, transaction: latestTransaction };
   }
 }
 

@@ -119,11 +119,8 @@ export async function PATCH(request: NextRequest) {
       if (deposit.status !== 'pending') {
         return { deposit, alreadyReviewed: true };
       }
-      if (action === 'approve' && deposit.type === 'listener' && deposit.listenerEnvironment !== 'production') {
+      if (action === 'approve' && deposit.type === 'listener') {
         return { error: 'LISTENER_MANUAL_APPROVAL_NOT_ALLOWED' as const };
-      }
-      if (action === 'approve' && deposit.type === 'listener' && deposit.payableAmount === null) {
-        return { error: 'LISTENER_FINAL_AMOUNT_UNKNOWN' as const };
       }
       const reviewedAt = new Date();
       if (action === 'reject') {

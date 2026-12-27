@@ -6,7 +6,7 @@ import { getDatabase } from '@/lib/server/db/client';
 import { hashOrderLookupValue } from '@/lib/server/order-lookup';
 import { cancelUnpaidInvoice, refreshListenerOrder } from '@/lib/server/listener-orders';
 import { redactVendorResponse } from '@/lib/vendor-message';
-import { invoices, orderLookupGrants, transactions } from '@/lib/server/db/schema';
+import { balanceLedger, invoices, orderLookupGrants, transactions } from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
 
@@ -149,8 +149,10 @@ export async function GET(
         { status: 404, headers: { 'Cache-Control': 'private, no-store' } },
       );
     }
+    const [uniqueCredit] = await db.select({ amount: balanceLedger.amount }).from(balanceLedger)
+      .where(eq(balanceLedger.idempotencyKey, `listener-unique-credit:${invoice.id}`)).limit(1);
     return NextResponse.json({
-      invoice: presentInvoice(refreshed.invoice),
+      invoice: { ...presentInvoice(refreshed.invoice), uniqueCodeCredited: uniqueCredit?.amount ?? 0 },
       transaction: refreshed.transaction
         ? presentTransaction(refreshed.transaction)
         : refreshed.transaction,
