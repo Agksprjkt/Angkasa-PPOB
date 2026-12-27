@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePPOB } from '@/context/PPOBContext';
 import { blogFonts, blogFontSizes, blogTaxonomyValues, countBlogWords, safeBlogHref, sanitizeBlogHtml, slugifyBlogTitle } from '@/lib/blog-content';
+import { getBlogClipboardImages } from '@/lib/blog-clipboard';
 
 const taxonomy = (value: string | string[]) => blogTaxonomyValues(value).join(', ');
 const taxonomyValues = (value: string) => value.split(',').map((part) => part.trim()).filter(Boolean);
@@ -39,14 +40,16 @@ export default function BlogManagementPanel({ view, onViewChange }: { view: 'lis
   const busy = saving || uploadingImage;
 
   useEffect(() => () => { if (coverUrl) URL.revokeObjectURL(coverUrl); }, [coverUrl]);
-  useEffect(() => {
-    const remember = () => {
-      const selection = window.getSelection();
-      if (selection?.rangeCount && editorRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) selectionRef.current = selection.getRangeAt(0).cloneRange();
-    };
-    document.addEventListener('selectionchange', remember);
-    return () => document.removeEventListener('selectionchange', remember);
+  const captureEditorSelection = useCallback(() => {
+    const selection = window.getSelection();
+    if (selection?.rangeCount && editorRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+      selectionRef.current = selection.getRangeAt(0).cloneRange();
+    }
   }, []);
+  useEffect(() => {
+    document.addEventListener('selectionchange', captureEditorSelection);
+    return () => document.removeEventListener('selectionchange', captureEditorSelection);
+  }, [captureEditorSelection]);
   useEffect(() => {
     const unload = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = ''; } };
     const navigate = (event: MouseEvent) => {
@@ -129,12 +132,12 @@ export default function BlogManagementPanel({ view, onViewChange }: { view: 'lis
     try { const response = await fetch(`/api/admin/blog?id=${encodeURIComponent(post.id)}`, { method: 'DELETE' }); if (!response.ok) throw new Error('BLOG_DELETE_FAILED'); addToast('Artikel dihapus', post.title, 'success'); if (draft.id === post.id) resetDraft(); await load(); }
     catch (error) { addToast('Gagal menghapus artikel', error instanceof Error ? error.message : 'Coba lagi.', 'error'); }
   };
-  const insertInlineImage = async (file?: File) => {
+  const insertInlineImage = async (file?: File, pasted = false) => {
     if (inlineImageRef.current) inlineImageRef.current.value = '';
     if (!file || busy) return;
     const range = selectionRef.current?.cloneRange();
     if (!range || !editorRef.current?.contains(range.commonAncestorContainer)) { addToast('Pilih posisi gambar', 'Klik posisi di isi artikel terlebih dahulu.', 'warning'); return; }
-    const alt = window.prompt('Teks alternatif gambar (kosong untuk dekorasi):');
+    const alt = pasted ? '' : window.prompt('Teks alternatif gambar (kosong untuk dekorasi):');
     if (alt === null) return;
     setUploadingImage(true);
     try {
@@ -143,11 +146,34 @@ export default function BlogManagementPanel({ view, onViewChange }: { view: 'lis
       const image = document.createElement('img');
       image.src = `/api/blog-assets/${encodeURIComponent(filename)}`;
       image.alt = alt;
-      document.execCommand('insertHTML', false, sanitizeBlogHtml(image.outerHTML));
+      range.deleteContents();
+      range.insertNode(image);
+      range.setStartAfter(image);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      selectionRef.current = range.cloneRange();
       if (editorRef.current) update('content', editorRef.current.innerHTML);
       addToast('Gambar artikel disisipkan', 'Alt text gambar tersimpan.', 'success');
     } catch (error) { addToast('Gambar gagal diunggah', error instanceof Error ? error.message : 'Coba lagi.', 'error'); }
     finally { setUploadingImage(false); }
+  };
+  const handleEditorPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const clipboard = event.clipboardData;
+    const images = getBlogClipboardImages(clipboard.items);
+    const html = clipboard.getData('text/html');
+    const text = clipboard.getData('text/plain');
+    if (html) document.execCommand('insertHTML', false, sanitizeBlogHtml(html));
+    else if (text) document.execCommand('insertText', false, text);
+    captureEditorSelection();
+    update('content', event.currentTarget.innerHTML);
+    if (images.length) {
+      void (async () => {
+        for (const image of images) await insertInlineImage(image, true);
+      })();
+    }
   };
   const selectCover = (file?: File) => {
     if (!file) return;
@@ -183,7 +209,7 @@ export default function BlogManagementPanel({ view, onViewChange }: { view: 'lis
         <div><Label htmlFor="blog-title">Judul</Label><Input id="blog-title" className="mt-1 text-lg font-semibold" maxLength={180} value={draft.title} onChange={(event) => { const title = event.target.value; setDraft((current) => ({ ...current, title, slug: !current.id && (!current.slug || current.slug === slugifyBlogTitle(current.title)) ? slugifyBlogTitle(title) : current.slug })); }} placeholder="Contoh: Cara beli token listrik di Angkasa Pay" /></div>
         <div><Label htmlFor="blog-slug">Slug URL</Label><Input id="blog-slug" className="mt-1" value={draft.slug} onChange={(event) => update('slug', slugifyBlogTitle(event.target.value))} placeholder="cara-beli-token-listrik" /></div>
         <div><Label htmlFor="blog-excerpt">Ringkasan</Label><textarea id="blog-excerpt" maxLength={500} rows={3} value={draft.excerpt} onChange={(event) => update('excerpt', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" placeholder="Ringkasan singkat untuk kartu artikel dan hasil pencarian." /></div>
-        <div><div className="mb-2 flex items-center justify-between gap-3"><div><Label>Isi artikel</Label><p className="mt-1 text-xs text-slate-500">{wordCount} kata {autosaveState === 'saving' ? '· menyimpan draft…' : autosaveState === 'saved' ? '· draft tersimpan' : autosaveState === 'error' ? '· autosave gagal, perubahan belum tersimpan' : '· autosave draft aktif'}</p></div><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { selectionRef.current = null; setPreview((value) => !value); }}>{preview ? 'Kembali ke editor' : 'Preview'}</Button></div>{preview ? <article className="prose prose-slate min-h-56 max-w-none rounded-lg border border-slate-200 p-5"><h1>{draft.title || 'Judul artikel'}</h1><p>{draft.excerpt}</p><div className="blog-content" dangerouslySetInnerHTML={{ __html: sanitizeBlogHtml(draft.content) }} /></article> : <><fieldset disabled={busy} aria-label="Format artikel" onMouseDown={(event) => { if ((event.target as HTMLElement).closest('button')) event.preventDefault(); }} className="flex flex-wrap gap-1 rounded-t-lg border border-b-0 border-slate-200 bg-slate-50 p-2"><label className="text-xs">Font<select aria-label="Font teks pilihan" defaultValue="" className="ml-1 h-9 rounded border bg-white px-2 text-sm" onChange={(event) => { command('fontName', event.target.value); event.target.value = ''; }}><option value="" disabled>Pilih font</option>{blogFonts.map((font) => <option key={font} value={font}>{font}</option>)}</select></label><label className="text-xs">Ukuran<select aria-label="Ukuran teks pilihan" defaultValue="" className="ml-1 h-9 rounded border bg-white px-2 text-sm" onChange={(event) => { command('fontSize', event.target.value); event.target.value = ''; }}><option value="" disabled>Pilih ukuran</option>{blogFontSizes.map((size, index) => <option key={size} value={index + 1}>{size}</option>)}</select></label>{[['justifyLeft', 'Rata kiri'], ['justifyCenter', 'Tengah'], ['justifyRight', 'Rata kanan'], ['justifyFull', 'Rata penuh'], ['removeFormat', 'Hapus format']].map(([action, label]) => <Button key={action} type="button" size="sm" variant="outline" onClick={() => command(action)}>{label}</Button>)}<input ref={inlineImageRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void insertInlineImage(event.target.files?.[0])} /><Button type="button" size="sm" variant="outline" onClick={() => inlineImageRef.current?.click()}>Sisipkan gambar</Button><Button type="button" size="sm" variant="outline" onClick={() => command('undo')}>Urungkan</Button><Button type="button" size="sm" variant="outline" onClick={() => command('redo')}>Ulangi</Button><Button type="button" size="sm" variant="outline" onClick={() => command('formatBlock', 'p')}>Paragraf</Button>{[['bold','Tebal'],['italic','Miring'],['underline','Garis bawah'],['insertUnorderedList','• Daftar'],['insertOrderedList','1. Daftar'],['formatBlock','H2'],['formatBlock','H3'],['formatBlock','Kutipan'],['createLink','Tautan']].map(([action,label], index) => <Button key={`${action}-${index}`} type="button" size="sm" variant="outline" onClick={() => action === 'formatBlock' ? command(action, index === 5 ? 'h2' : index === 6 ? 'h3' : 'blockquote') : action === 'createLink' ? (() => { const url = window.prompt('Alamat tautan HTTPS:'); if (url) command(action, url); })() : command(action)}>{label}</Button>)}</fieldset><div ref={editorRef} contentEditable={!uploadingImage} suppressContentEditableWarning role="textbox" aria-label="Isi artikel" aria-multiline="true" onInput={(event) => update('content', event.currentTarget.innerHTML)} onPaste={(event) => { event.preventDefault(); const text = event.clipboardData.getData('text/html'); document.execCommand(text ? 'insertHTML' : 'insertText', false, text ? sanitizeBlogHtml(text) : event.clipboardData.getData('text/plain')); update('content', event.currentTarget.innerHTML); }} onDrop={(event) => event.preventDefault()} className="blog-content min-h-72 max-w-none rounded-b-lg border border-slate-200 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" /></>}</div>
+        <div><div className="mb-2 flex items-center justify-between gap-3"><div><Label>Isi artikel</Label><p className="mt-1 text-xs text-slate-500">{wordCount} kata {autosaveState === 'saving' ? '· menyimpan draft…' : autosaveState === 'saved' ? '· draft tersimpan' : autosaveState === 'error' ? '· autosave gagal, perubahan belum tersimpan' : '· autosave draft aktif'}</p></div><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { selectionRef.current = null; setPreview((value) => !value); }}>{preview ? 'Kembali ke editor' : 'Preview'}</Button></div>{preview ? <article className="prose prose-slate min-h-56 max-w-none rounded-lg border border-slate-200 p-5"><h1>{draft.title || 'Judul artikel'}</h1><p>{draft.excerpt}</p><div className="blog-content" dangerouslySetInnerHTML={{ __html: sanitizeBlogHtml(draft.content) }} /></article> : <><fieldset disabled={busy} aria-label="Format artikel" onMouseDown={(event) => { if ((event.target as HTMLElement).closest('button')) event.preventDefault(); }} className="flex flex-wrap gap-1 rounded-t-lg border border-b-0 border-slate-200 bg-slate-50 p-2"><label className="text-xs">Font<select aria-label="Font teks pilihan" defaultValue="" className="ml-1 h-9 rounded border bg-white px-2 text-sm" onChange={(event) => { command('fontName', event.target.value); event.target.value = ''; }}><option value="" disabled>Pilih font</option>{blogFonts.map((font) => <option key={font} value={font}>{font}</option>)}</select></label><label className="text-xs">Ukuran<select aria-label="Ukuran teks pilihan" defaultValue="" className="ml-1 h-9 rounded border bg-white px-2 text-sm" onChange={(event) => { command('fontSize', event.target.value); event.target.value = ''; }}><option value="" disabled>Pilih ukuran</option>{blogFontSizes.map((size, index) => <option key={size} value={index + 1}>{size}</option>)}</select></label>{[['justifyLeft', 'Rata kiri'], ['justifyCenter', 'Tengah'], ['justifyRight', 'Kanan'], ['justifyFull', 'Rata penuh'], ['removeFormat', 'Hapus format']].map(([action, label]) => <Button key={action} type="button" size="sm" variant="outline" onClick={() => command(action)}>{label}</Button>)}<input ref={inlineImageRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void insertInlineImage(event.target.files?.[0])} /><Button type="button" size="sm" variant="outline" onClick={() => { captureEditorSelection(); inlineImageRef.current?.click(); }}>Sisipkan gambar</Button><Button type="button" size="sm" variant="outline" onClick={() => command('undo')}>Urungkan</Button><Button type="button" size="sm" variant="outline" onClick={() => command('redo')}>Ulangi</Button><Button type="button" size="sm" variant="outline" onClick={() => command('formatBlock', 'p')}>Paragraf</Button>{[['bold','Tebal'],['italic','Miring'],['underline','Garis bawah'],['insertUnorderedList','• Daftar'],['insertOrderedList','1. Daftar'],['formatBlock','H2'],['formatBlock','H3'],['formatBlock','Kutipan'],['createLink','Tautan']].map(([action,label], index) => <Button key={`${action}-${index}`} type="button" size="sm" variant="outline" onClick={() => action === 'formatBlock' ? command(action, index === 5 ? 'h2' : index === 6 ? 'h3' : 'blockquote') : action === 'createLink' ? (() => { const url = window.prompt('Alamat tautan HTTPS:'); if (url) command(action, url); })() : command(action)}>{label}</Button>)}</fieldset><div ref={editorRef} contentEditable={!uploadingImage} suppressContentEditableWarning role="textbox" aria-label="Isi artikel" aria-multiline="true" onInput={(event) => update('content', event.currentTarget.innerHTML)} onPaste={handleEditorPaste} onDrop={(event) => event.preventDefault()} className="blog-content min-h-72 max-w-none rounded-b-lg border border-slate-200 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" /></>}</div>
       </div><aside className="space-y-4 rounded-xl bg-slate-50 p-4"><div><Label htmlFor="blog-categories">Kategori (pisahkan koma)</Label><Input id="blog-categories" className="mt-1" value={draft.categories} onChange={(event) => update('categories', event.target.value)} /></div><div><Label htmlFor="blog-tags">Tag (pisahkan koma)</Label><Input id="blog-tags" className="mt-1" value={draft.tags} onChange={(event) => update('tags', event.target.value)} /></div><div><Label htmlFor="blog-cover">Cover image</Label><Input id="blog-cover" className="mt-1" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => { selectCover(event.target.files?.[0]); event.target.value = ''; }} />{(coverFile || draft.coverFile) && <img src={coverFile ? coverUrl : `/api/blog-assets/${encodeURIComponent(draft.coverFile ?? '')}`} alt={draft.coverAlt || ''} className="mt-3 aspect-video w-full rounded-lg object-cover" />}</div><div><Label htmlFor="blog-cover-alt">Alt text cover</Label><Input id="blog-cover-alt" className="mt-1" maxLength={300} value={draft.coverAlt} onChange={(event) => update('coverAlt', event.target.value)} /></div><fieldset className="space-y-3 rounded-lg border border-slate-200 bg-white p-3"><legend className="px-1 text-sm font-semibold">SEO</legend><div><Label htmlFor="blog-seo-title">SEO title</Label><Input id="blog-seo-title" className="mt-1" maxLength={180} value={draft.seoTitle} onChange={(event) => update('seoTitle', event.target.value)} /></div><div><Label htmlFor="blog-seo-description">Meta description</Label><textarea id="blog-seo-description" rows={3} maxLength={320} value={draft.seoDescription} onChange={(event) => update('seoDescription', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" /></div></fieldset><div><Label htmlFor="blog-schedule">Jadwalkan (zona perangkat)</Label><Input id="blog-schedule" className="mt-1" type="datetime-local" value={localDateValue(draft.scheduledAt)} onChange={(event) => update('scheduledAt', event.target.value ? new Date(event.target.value).toISOString() : null)} /><p className="mt-1 text-xs text-slate-500">Waktu mengikuti zona perangkat admin.</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => void save('draft')}>Simpan draft</Button><Button type="button" disabled={busy} onClick={() => void save('published')}>{publishLabel}</Button>{draft.scheduledAt && <Button type="button" variant="secondary" disabled={busy} onClick={() => void save('scheduled')}>Jadwalkan</Button>}</div></aside></div>
     </section>}
     {view === 'list' && <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-bold">Semua artikel <span className="text-sm font-normal text-slate-500">({visible.length})</span></h3><div className="flex flex-wrap gap-2"><Input aria-label="Cari artikel" placeholder="Cari judul atau slug" value={search} onChange={(event) => setSearch(event.target.value)} /><select aria-label="Filter status artikel" className="h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">Semua status</option><option value="draft">Draft</option><option value="scheduled">Terjadwal</option><option value="published">Terbit</option></select></div></div>{loading ? <p className="py-8 text-center text-sm text-slate-500">Memuat artikel…</p> : visible.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">Belum ada artikel yang cocok.</p> : <div className="divide-y divide-slate-100">{visible.map((post) => <article key={post.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><h4 className="truncate font-semibold">{post.title}</h4><p className="text-xs text-slate-500">/{post.slug} · diperbarui {dateValue(post.updatedAt)}</p><span className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold">{post.status === 'published' ? 'Terbit' : post.status === 'scheduled' ? `Terjadwal · ${dateValue(post.scheduledAt)}` : 'Draft'}</span></div><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => edit(post)}>Edit</Button>{post.status !== 'draft' && <Button type="button" size="sm" variant="outline" onClick={() => void unpublish(post)}>Unpublish</Button>}<Button type="button" size="sm" variant="destructive" onClick={() => void remove(post)}>Hapus</Button></div></article>)}    </div>}</section>}

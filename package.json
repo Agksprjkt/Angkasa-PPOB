@@ -11,6 +11,7 @@
     "worker:payments": "node --env-file=.env scripts/payment-reconciler.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "test:blog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/blog-content.test.mjs tests/blog-clipboard.test.mjs",
     "test:integrations": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/openwa-request.test.mjs tests/whatsapp-delivery.test.mjs tests/whatsapp-state.test.mjs tests/whatsapp-settings.test.mjs tests/integration-settings-crypto.test.mjs tests/integration-settings-resolution.test.mjs tests/frontend-integration.test.mjs tests/session-activity.test.mjs tests/resend-email.test.mjs tests/auth-bearer.test.mjs tests/auth-phone-delivery.test.mjs",
     "test:digiflazz-sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/digiflazz-product-sync.test.mjs tests/digiflazz-protocol.test.mjs tests/postpaid-auto-sync.test.mjs",
     "test:database": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/postgres-schema.test.mjs tests/database-connection-options.test.mjs tests/system-config.test.mjs tests/db-snapshot.test.mjs",
