@@ -678,7 +678,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
                       </p>
                     )}
                     <p className="text-sm text-[var(--auth-muted)]">
-                      Masukkan kode 6 digit yang dikirim ke {verifiedPhone}.
+                      Permintaan kode untuk {verifiedPhone} diproses; penerimaan WhatsApp belum dapat dipastikan. Jika kode tiba, masukkan 6 digitnya. Tunggu sebelum meminta kode baru.
                     </p>
                     <div className="grid gap-2">
                       <Label htmlFor="reg-phone-verify" className="text-sm text-[var(--auth-text)]">Nomor WhatsApp</Label>

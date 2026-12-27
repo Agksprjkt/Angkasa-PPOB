@@ -23,6 +23,7 @@ const settingNames = [
   'gowaBaseUrl',
   'gowaUsername',
   'gowaPassword',
+  'gowaDeviceApiKey',
   'gowaDeviceId',
   'telegramBotToken',
   'telegramChatId',
@@ -82,6 +83,7 @@ export const integrationSettingEnvironmentNames: Record<
   gowaBaseUrl: 'GOWA_BASE_URL',
   gowaUsername: 'GOWA_USERNAME',
   gowaPassword: 'GOWA_PASSWORD',
+  gowaDeviceApiKey: 'GOWA_DEVICE_API_KEY',
   gowaDeviceId: 'GOWA_DEVICE_ID',
   telegramBotToken: null,
   telegramChatId: null,
@@ -383,6 +385,7 @@ export async function getWhatsAppConfig() {
     gowaBaseUrl: values.gowaBaseUrl,
     gowaUsername: values.gowaUsername,
     gowaPassword: values.gowaPassword,
+    gowaDeviceApiKey: values.gowaDeviceApiKey,
     gowaDeviceId: values.gowaDeviceId,
   };
 }

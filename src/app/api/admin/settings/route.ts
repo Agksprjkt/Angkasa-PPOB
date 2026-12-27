@@ -66,7 +66,7 @@ function snapshotResponse(
       gowaBaseUrl: values.gowaBaseUrl ?? '', gowaBaseUrlSource: sources.gowaBaseUrl,
       gowaBaseUrlEditable: sources.gowaBaseUrl !== 'environment', gowaUsername: values.gowaUsername ?? '',
       gowaUsernameSource: sources.gowaUsername, gowaUsernameEditable: sources.gowaUsername !== 'environment',
-      gowaPassword: status('gowaPassword'), gowaDeviceId: values.gowaDeviceId ?? '',
+      gowaPassword: status('gowaPassword'), gowaDeviceApiKey: status('gowaDeviceApiKey'), gowaDeviceId: values.gowaDeviceId ?? '',
       gowaDeviceIdSource: sources.gowaDeviceId, gowaDeviceIdEditable: sources.gowaDeviceId !== 'environment',
     },
     telegram: { botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
@@ -306,7 +306,7 @@ export async function PUT(request: NextRequest) {
       : provider === 'openwa'
         ? Boolean(effective.openwaApiUrl && effective.openwaApiKey && effective.openwaSessionId)
         : provider === 'gowa'
-          ? Boolean(effective.gowaBaseUrl && effective.gowaUsername && effective.gowaPassword && effective.gowaDeviceId)
+          ? Boolean(effective.gowaBaseUrl && (effective.gowaDeviceApiKey || (effective.gowaUsername && effective.gowaPassword)) && effective.gowaDeviceId)
           : false;
     if (effective.whatsappBackupProvider && effective.whatsappBackupProvider === effective.whatsappProvider) {
       return NextResponse.json({ error: 'WHATSAPP_BACKUP_MUST_DIFFER' }, { status: 400 });

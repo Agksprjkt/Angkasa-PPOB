@@ -2,7 +2,7 @@ export type WhatsAppProviderId = 'fonnte' | 'openwa' | 'gowa';
 export type WhatsAppConfig = {
   provider?: string; backupProvider?: string; revision?: string;
   fonnteToken?: string; openwaApiUrl?: string; openwaApiKey?: string; openwaSessionId?: string;
-  gowaBaseUrl?: string; gowaUsername?: string; gowaPassword?: string; gowaDeviceId?: string;
+  gowaBaseUrl?: string; gowaUsername?: string; gowaPassword?: string; gowaDeviceApiKey?: string; gowaDeviceId?: string;
 };
 export function isWhatsAppProvider(value: unknown): value is WhatsAppProviderId {
   return value === 'fonnte' || value === 'openwa' || value === 'gowa';
@@ -27,9 +27,14 @@ export function validateWhatsAppProvider(provider: WhatsAppProviderId, config: W
   }
   if (provider === 'gowa') {
     whatsAppBaseUrl('GOWA_BASE_URL', config.gowaBaseUrl);
-    const username = requiredWhatsAppValue('GOWA_USERNAME', config.gowaUsername);
-    if (username.includes(':')) throw new Error('INVALID_GOWA_USERNAME');
-    requiredWhatsAppValue('GOWA_PASSWORD', config.gowaPassword);
+    if (config.gowaDeviceApiKey) {
+      const key = requiredWhatsAppValue('GOWA_DEVICE_API_KEY', config.gowaDeviceApiKey);
+      if (!/^[A-Za-z0-9._~+/-]+=*$/.test(key)) throw new Error('INVALID_GOWA_DEVICE_API_KEY');
+    } else {
+      const username = requiredWhatsAppValue('GOWA_USERNAME', config.gowaUsername);
+      if (username.includes(':')) throw new Error('INVALID_GOWA_USERNAME');
+      requiredWhatsAppValue('GOWA_PASSWORD', config.gowaPassword);
+    }
     const device = requiredWhatsAppValue('GOWA_DEVICE_ID', config.gowaDeviceId);
     if (device === '.' || device === '..' || /[^\x20-\x7e]/.test(device)) throw new Error('INVALID_GOWA_DEVICE_ID');
   }

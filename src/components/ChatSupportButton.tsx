@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { Headset } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import { buildWhatsAppMessageUrl } from '@/lib/contact-message';
+import { shouldHideChatSupport } from '@/lib/chat-support';
 
 // Persistent support entry point. On phones it docks to the right edge with the
 // label set vertically, so it never fights the bottom navigation; from sm:
@@ -13,7 +14,7 @@ export default function ChatSupportButton() {
   const { storeName, storeSocialLinks } = usePPOB();
   const whatsapp = storeSocialLinks.find((link) => link.type === 'whatsapp');
   // The dashboard has its own contact flows; a support tab there is noise.
-  if (!whatsapp || pathname?.startsWith('/admin')) return null;
+  if (!whatsapp || shouldHideChatSupport(pathname)) return null;
 
   const href = buildWhatsAppMessageUrl(
     whatsapp.value,

@@ -9,6 +9,9 @@ export class WhatsAppDeliveryError extends Error {
     this.kind = kind;
   }
 }
+export function isWhatsAppDeliveryUnconfirmed(error: unknown) {
+  return error instanceof WhatsAppDeliveryError && error.kind === 'unknown';
+}
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export async function sendWithProvider(provider: WhatsAppProviderId, config: WhatsAppConfig, phone: string, message: string, transport: typeof fetch = fetch) {
   validateWhatsAppMessage(phone, message);
@@ -22,7 +25,7 @@ export async function sendWithProvider(provider: WhatsAppProviderId, config: Wha
     init = { method: 'POST', headers: { Authorization: config.fonnteToken! }, body };
   } else {
     const request = provider === 'gowa'
-      ? createGowaTextRequest(phone, message, { baseUrl: config.gowaBaseUrl, username: config.gowaUsername, password: config.gowaPassword, deviceId: config.gowaDeviceId })
+      ? createGowaTextRequest(phone, message, { baseUrl: config.gowaBaseUrl, username: config.gowaUsername, password: config.gowaPassword, deviceApiKey: config.gowaDeviceApiKey, deviceId: config.gowaDeviceId })
       : createOpenWaTextRequest(phone, message, { apiUrl: config.openwaApiUrl, apiKey: config.openwaApiKey, sessionId: config.openwaSessionId });
     url = request.url; init = request.init;
   }
@@ -31,11 +34,22 @@ export async function sendWithProvider(provider: WhatsAppProviderId, config: Wha
     // Auth rejection and rate limiting explicitly reject before enqueue. Other errors
     // (including body-level failures) do not establish safe cross-provider retry.
     if ([401, 403, 429].includes(response.status)) throw new WhatsAppDeliveryError('safe');
+    if (provider === 'openwa' && response.status === 409) {
+      let body: unknown;
+      try { body = await response.json(); } catch { throw new WhatsAppDeliveryError('unknown'); }
+      // OpenWA reserves this code for requests safe to repeat before reaching the page.
+      throw new WhatsAppDeliveryError(record(body) && body.code === 'ENGINE_PAGE_RELOADING' ? 'safe' : 'unknown');
+    }
     if (!response.ok) throw new WhatsAppDeliveryError(response.status >= 400 && response.status < 500 && response.status !== 408 ? 'rejected' : 'unknown');
     const body: unknown = await response.json();
-    const accepted = record(body) && (provider === 'gowa'
-      ? body.code === 'SUCCESS' && record(body.results) && typeof body.results.message_id === 'string' && Boolean(body.results.message_id)
-      : provider === 'fonnte' ? body.status === true : (body.success === true || body.status === true) && body.success !== false && body.status !== false);
+    if (record(body) && (body.status === false || body.success === false)) {
+      throw new WhatsAppDeliveryError('rejected');
+    }
+    const accepted = record(body) && (provider === 'openwa'
+      ? typeof body.messageId === 'string' && typeof body.timestamp === 'number' && Number.isFinite(body.timestamp)
+      : provider === 'gowa'
+        ? body.code === 'SUCCESS' && record(body.results) && typeof body.results.message_id === 'string' && Boolean(body.results.message_id)
+        : body.status === true);
     if (!accepted) throw new WhatsAppDeliveryError('unknown');
   } catch (error) {
     if (error instanceof WhatsAppDeliveryError) throw error;
@@ -47,7 +61,7 @@ export async function testWhatsAppConnection(provider: WhatsAppProviderId, confi
   if (provider === 'fonnte') return { connected: null, scope: 'configuration' as const };
   const request = provider === 'openwa'
     ? createOpenWaStatusRequest({ apiUrl: config.openwaApiUrl, apiKey: config.openwaApiKey, sessionId: config.openwaSessionId })
-    : createGowaStatusRequest({ baseUrl: config.gowaBaseUrl, username: config.gowaUsername, password: config.gowaPassword, deviceId: config.gowaDeviceId });
+    : createGowaStatusRequest({ baseUrl: config.gowaBaseUrl, username: config.gowaUsername, password: config.gowaPassword, deviceApiKey: config.gowaDeviceApiKey, deviceId: config.gowaDeviceId });
   const response = await transport(request.url, { ...request.init, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
   if (!response.ok) return { connected: false, scope: 'device' as const };
   const body: unknown = await response.json();

@@ -1,11 +1,13 @@
 import { validateWhatsAppProvider, validateWhatsAppMessage, whatsAppBaseUrl } from './whatsapp-config.ts';
 
-type GowaConfig = { baseUrl?: string; username?: string; password?: string; deviceId?: string };
+type GowaConfig = { baseUrl?: string; username?: string; password?: string; deviceApiKey?: string; deviceId?: string };
 function requestConfig(config: GowaConfig) {
-  validateWhatsAppProvider('gowa', { gowaBaseUrl: config.baseUrl, gowaUsername: config.username, gowaPassword: config.password, gowaDeviceId: config.deviceId });
+  validateWhatsAppProvider('gowa', { gowaBaseUrl: config.baseUrl, gowaUsername: config.username, gowaPassword: config.password, gowaDeviceApiKey: config.deviceApiKey, gowaDeviceId: config.deviceId });
   return {
     base: whatsAppBaseUrl('GOWA_BASE_URL', config.baseUrl),
-    headers: { Authorization: `Basic ${Buffer.from(`${config.username!.trim()}:${config.password!.trim()}`).toString('base64')}`, 'X-Device-Id': config.deviceId!.trim() },
+    headers: { Authorization: config.deviceApiKey
+      ? `Bearer ${config.deviceApiKey.trim()}`
+      : `Basic ${Buffer.from(`${config.username!.trim()}:${config.password!.trim()}`).toString('base64')}`, 'X-Device-Id': config.deviceId!.trim() },
   };
 }
 export function createGowaStatusRequest(config: GowaConfig) {

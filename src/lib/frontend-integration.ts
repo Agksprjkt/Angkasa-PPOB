@@ -6,7 +6,8 @@ export function isFrontendApiSecretExemptRequest(method: string, pathname: strin
   return method === 'GET' && (
     pathname === '/api/auth/callback/google' ||
     pathname === '/api/auth/error' ||
-    pathname === '/api/auth/verify-email'
+    pathname === '/api/auth/verify-email' ||
+    /^\/api\/auth\/reset-password\/[^/]+$/.test(pathname)
   );
 }
 

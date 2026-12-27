@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deliverWhatsApp, sendWithProvider, testWhatsAppConnection, WhatsAppDeliveryError } from '../src/lib/server/whatsapp-delivery.ts';
+import { deliverWhatsApp, isWhatsAppDeliveryUnconfirmed, sendWithProvider, testWhatsAppConnection, WhatsAppDeliveryError } from '../src/lib/server/whatsapp-delivery.ts';
 import { createGowaStatusRequest, createGowaTextRequest } from '../src/lib/server/gowa-request.ts';
 import { validateWhatsAppProvider } from '../src/lib/server/whatsapp-config.ts';
 const config = { provider: 'fonnte', backupProvider: 'gowa', fonnteToken: 'token', gowaBaseUrl: 'https://example.com/proxy', gowaUsername: 'api', gowaPassword: 'secret', gowaDeviceId: 'device' };
@@ -38,6 +38,12 @@ test('ambiguous and invalid-recipient outcomes never fail over', async () => {
   await assert.rejects(deliverWhatsApp(config, 'bad', 'message', f.store), /RECIPIENT/);
   assert.deepEqual(f.calls, []);
 });
+test('only ambiguous provider outcomes can continue recovery with an unconfirmed delivery', () => {
+  assert.equal(isWhatsAppDeliveryUnconfirmed(new WhatsAppDeliveryError('unknown')), true);
+  assert.equal(isWhatsAppDeliveryUnconfirmed(new WhatsAppDeliveryError('safe')), false);
+  assert.equal(isWhatsAppDeliveryUnconfirmed(new WhatsAppDeliveryError('rejected')), false);
+  assert.equal(isWhatsAppDeliveryUnconfirmed(new Error('WHATSAPP_DELIVERY_UNKNOWN_DO_NOT_RETRY')), false);
+});
 test('no backup stops after threshold until bounded cooldown', async () => {
   const f = fixture({ failure: 'safe' }); const cfg = { ...config, backupProvider: undefined };
   await assert.rejects(f.run(cfg)); await assert.rejects(f.run(cfg), /BACKUP_REQUIRED/);
@@ -69,6 +75,10 @@ test('GOWA keeps base path, authentication, device and forbids redirects', () =>
   assert.equal(status.init.headers.Authorization, 'Basic YXBpOnNlY3JldA==');
   assert.equal(status.init.redirect, 'error');
   assert.equal(createGowaTextRequest('+628123456789', 'hello', c).url.href, 'https://example.com/proxy/send/message');
+  const keyed = { baseUrl: c.baseUrl, deviceApiKey: 'device-key', deviceId: c.deviceId };
+  assert.equal(createGowaStatusRequest(keyed).init.headers.Authorization, 'Bearer device-key');
+  assert.equal(createGowaTextRequest('+628123456789', 'hello', keyed).init.headers.Authorization, 'Bearer device-key');
+  assert.throws(() => validateWhatsAppProvider('gowa', { ...config, gowaDeviceApiKey: 'invalid key' }));
 });
 test('strict send contract: only explicit acceptance succeeds; safe statuses narrowly classified', async () => {
   for (const [status, body, kind] of [
@@ -82,6 +92,34 @@ test('strict send contract: only explicit acceptance succeeds; safe statuses nar
   }
   for (const transport of [async () => { throw new TypeError('network'); }, async () => new Response('not json'), async () => { throw new DOMException('timeout', 'TimeoutError'); }]) {
     await assert.rejects(sendWithProvider('gowa', config, '+628123456789', 'hello', transport), (e) => e.kind === 'unknown');
+  }
+});
+test('OpenWA requires its acceptance shape, permits empty message IDs, and rejects explicit failures', async () => {
+  const cfg = {
+    ...config,
+    provider: 'openwa',
+    openwaApiUrl: 'https://openwa.example',
+    openwaApiKey: 'key',
+    openwaSessionId: 'session-1',
+  };
+  for (const messageId of ['message-1', '']) {
+    await sendWithProvider('openwa', cfg, '+628123456789', 'hello', async () => Response.json({ messageId, timestamp: 1730000000 }));
+  }
+  for (const body of [{}, { status: 'success' }, { messageId: 'message-1' }, null, [], 'ok', { messageId: null, timestamp: 123 }, { messageId: '', timestamp: '123' }]) {
+    await assert.rejects(sendWithProvider('openwa', cfg, '+628123456789', 'hello', async () => Response.json(body)), (error) => error.kind === 'unknown');
+  }
+  for (const body of [{}, { message: 'send interrupted' }, { code: 'OTHER_CONFLICT' }]) {
+    await assert.rejects(sendWithProvider('openwa', cfg, '+628123456789', 'hello', async () => Response.json(body, { status: 409 })), (error) => error.kind === 'unknown');
+  }
+  await assert.rejects(
+    sendWithProvider('openwa', cfg, '+628123456789', 'hello', async () => Response.json({ code: 'ENGINE_PAGE_RELOADING' }, { status: 409 })),
+    (error) => error.kind === 'safe',
+  );
+  for (const body of [{ status: false }, { success: false }]) {
+    await assert.rejects(
+      sendWithProvider('openwa', cfg, '+628123456789', 'hello', async () => Response.json(body)),
+      (error) => error.kind === 'rejected',
+    );
   }
 });
 test('status requires authenticated connected and logged in device; other providers configuration only', async () => {

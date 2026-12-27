@@ -82,6 +82,7 @@ type SettingsSnapshot = {
     gowaUsernameSource: SettingStatus['source'];
     gowaUsernameEditable: boolean;
     gowaPassword: SettingStatus;
+    gowaDeviceApiKey: SettingStatus;
     gowaDeviceId: string;
     gowaDeviceIdSource: SettingStatus['source'];
     gowaDeviceIdEditable: boolean;
@@ -183,6 +184,7 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
     'gowaBaseUrl',
     'gowaUsername',
     'gowaPassword',
+    'gowaDeviceApiKey',
     'gowaDeviceId',
   ],
   telegram: ['telegramBotToken', 'telegramChatId'],
@@ -463,6 +465,7 @@ export default function IntegrationSettingsPanel({
   const [gowaBaseUrl, setGowaBaseUrl] = useState('');
   const [gowaUsername, setGowaUsername] = useState('');
   const [gowaPassword, setGowaPassword] = useState('');
+  const [gowaDeviceApiKey, setGowaDeviceApiKey] = useState('');
   const [gowaDeviceId, setGowaDeviceId] = useState('');
   const [telegramBotToken, setTelegramBotToken] = useState('');
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -693,6 +696,7 @@ export default function IntegrationSettingsPanel({
       if (snapshot.whatsapp.gowaBaseUrlEditable) values.gowaBaseUrl = gowaBaseUrl;
       if (snapshot.whatsapp.gowaUsernameEditable) values.gowaUsername = gowaUsername;
       if (gowaPassword) values.gowaPassword = gowaPassword;
+      if (gowaDeviceApiKey) values.gowaDeviceApiKey = gowaDeviceApiKey;
       if (snapshot.whatsapp.gowaDeviceIdEditable) values.gowaDeviceId = gowaDeviceId;
       if (snapshot.whatsapp.providerEditable) values.whatsappBackupProvider = snapshot.whatsapp.backupProvider;
     } else if (section === 'telegram') {
@@ -761,6 +765,7 @@ export default function IntegrationSettingsPanel({
         setFonnteToken('');
         setOpenwaApiKey('');
         setGowaPassword('');
+        setGowaDeviceApiKey('');
       } else if (section === 'telegram') {
         setTelegramBotToken('');
       } else if (section === 'digiflazz') {
@@ -961,7 +966,7 @@ export default function IntegrationSettingsPanel({
   const configuredProviders = snapshot ? {
     fonnte: snapshot.whatsapp.fonnteToken.configured,
     openwa: Boolean(snapshot.whatsapp.openwaApiUrl.trim() && snapshot.whatsapp.openwaApiKey.configured && snapshot.whatsapp.openwaSessionId.trim()),
-    gowa: Boolean(snapshot.whatsapp.gowaBaseUrl.trim() && snapshot.whatsapp.gowaUsername.trim() && snapshot.whatsapp.gowaPassword.configured && snapshot.whatsapp.gowaDeviceId.trim()),
+    gowa: Boolean(snapshot.whatsapp.gowaBaseUrl.trim() && (snapshot.whatsapp.gowaDeviceApiKey.configured || (snapshot.whatsapp.gowaUsername.trim() && snapshot.whatsapp.gowaPassword.configured)) && snapshot.whatsapp.gowaDeviceId.trim()),
   } : { fonnte: false, openwa: false, gowa: false };
   const isWhatsAppActive = Boolean(snapshot && configuredProviders[snapshot.whatsapp.provider as keyof typeof configuredProviders]);
   const digiflazzStatus = vendorStatus({
@@ -1050,6 +1055,8 @@ export default function IntegrationSettingsPanel({
                       <div className="space-y-1.5 sm:col-span-2"><div className="flex items-center justify-between"><Label htmlFor="gowa-url">GOWA Base URL</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.gowaBaseUrlSource)}</span></div><Input id="gowa-url" type="url" placeholder="https://gowa.example.com" value={gowaBaseUrl} onChange={(event) => setGowaBaseUrl(event.target.value)} disabled={!snapshot.whatsapp.gowaBaseUrlEditable} /></div>
                       <div className="space-y-1.5"><div className="flex items-center justify-between"><Label htmlFor="gowa-username">Basic Auth username</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.gowaUsernameSource)}</span></div><Input id="gowa-username" autoComplete="off" value={gowaUsername} onChange={(event) => setGowaUsername(event.target.value)} disabled={!snapshot.whatsapp.gowaUsernameEditable} /></div>
                       <SecretField id="gowa-password" label="Basic Auth password" status={snapshot.whatsapp.gowaPassword} value={gowaPassword} onChange={setGowaPassword} clear={clearSettings.includes('gowaPassword')} onClearChange={(checked) => toggleClear('gowaPassword', checked)} />
+                      <SecretField id="gowa-device-api-key" label="Device API key (opsional)" status={snapshot.whatsapp.gowaDeviceApiKey} value={gowaDeviceApiKey} onChange={setGowaDeviceApiKey} clear={clearSettings.includes('gowaDeviceApiKey')} onClearChange={(checked) => toggleClear('gowaDeviceApiKey', checked)} />
+                      <p className="text-xs text-slate-500 sm:col-span-2">v10.8.0 tetap memakai Basic Auth. Untuk server yang mendukung Device API key, key menggantikan Basic Auth tanpa fallback; perlu scope whatsapp:read dan whatsapp:send serta device ID yang sama.</p>
                       <div className="space-y-1.5 sm:col-span-2"><div className="flex items-center justify-between"><Label htmlFor="gowa-device-id">GOWA device ID</Label><span className="text-xs text-slate-500">{sourceText(snapshot.whatsapp.gowaDeviceIdSource)}</span></div><Input id="gowa-device-id" value={gowaDeviceId} onChange={(event) => setGowaDeviceId(event.target.value)} disabled={!snapshot.whatsapp.gowaDeviceIdEditable} /></div>
                       <p className="text-xs text-amber-700 sm:col-span-2">GOWA merupakan klien WhatsApp tidak resmi; penggunaan dapat menyebabkan nomor dibatasi.</p>
                     </div>}

@@ -17,7 +17,12 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { gameRequiresServerZone, normalizeOrderDestination } from '@/lib/order-input-validation';
+import {
+  gameRequiresServerZone,
+  hasGenericDestination,
+  isPhoneDestinationCategory,
+  normalizeOrderDestination,
+} from '@/lib/order-input-validation';
 import { detectMobileOperator } from '@/lib/phone';
 import { resolveStoredVariant } from '@/lib/product-variant';
 import ProductTypeFilters from '@/components/ProductTypeFilters';
@@ -235,24 +240,13 @@ export default function ProductCatalog({
   // Only warn when the buyer has effectively chosen a provider: an untouched
   // "All" filter is not a choice, and the mismatch is already visible in the pills.
   const operatorMismatch = (() => {
-    if (!detectedOperator) return null;
+    if (!isPhoneDestinationCategory(activeCategory) || !detectedOperator) return null;
     const chosen = selectedOperator !== 'All' ? selectedOperator : initialOperator;
     if (!chosen || sameProviderName(chosen, detectedOperator)) return null;
     return { detected: detectedOperator, selected: chosen };
   })();
   const activeProvider = activeCategory === 'pulsa' || activeCategory === 'data' || activeCategory === 'voucher'
     ? selectedOperator !== 'All' ? selectedOperator : detectedOperator
-    : null;
-  const providerPresentation = activeProvider
-    ? products.find((product) =>
-        product.status === 'active' &&
-        product.category === activeCategory &&
-        sameProviderName(
-          resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
-          activeProvider,
-        ) &&
-        (product.providerCoverUrl || product.providerDescription),
-      )
     : null;
   const availableEwallets = useMemo(
     () => [...new Set(products
@@ -464,9 +458,11 @@ export default function ProductCatalog({
   ]);
 
   const isTargetReady = (() => {
-    if (activeCategory === 'pulsa' || activeCategory === 'data' ||
-      activeCategory === 'voucher' || activeCategory === 'ewallet') {
+    if (isPhoneDestinationCategory(activeCategory)) {
       return destinationNumber.replace(/\D/g, '').length >= 8;
+    }
+    if (hasGenericDestination(activeCategory)) {
+      return destinationNumber.trim().length >= 3 && destinationNumber.trim().length <= 128;
     }
     if (activeCategory === 'game') {
       return /^[a-zA-Z0-9._-]{4,64}$/.test(gameUserId.trim());
@@ -686,22 +682,25 @@ export default function ProductCatalog({
         <h2 className="text-sm font-bold text-slate-800">{customCategories.find((item) => item.slug === activeCategory)?.name}</h2>
       )}
         {/* CASE 1: PULSA / DATA / VOUCHER */}
-        {(activeCategory === 'pulsa' || activeCategory === 'data' || activeCategory === 'voucher') && (
+        {!isPostpaidView && activeCategory !== 'ewallet' &&
+          (isPhoneDestinationCategory(activeCategory) || hasGenericDestination(activeCategory)) && (
           <div className="space-y-3">
             <div>
                 <Label htmlFor="telco-phone" className="text-xs uppercase text-slate-500 font-semibold mb-1 block">
-                Nomor Handphone Tujuan {activeCategory === 'voucher' ? '(Untuk Notifikasi SN Voucher)' : ''}
+                {hasGenericDestination(activeCategory)
+                  ? 'Nomor Tujuan'
+                  : `Nomor Handphone Tujuan ${activeCategory === 'voucher' ? '(Untuk Notifikasi SN Voucher)' : ''}`}
               </Label>
               <div className="relative">
                 <Input
                   id="telco-phone"
                   type="tel"
-                  placeholder="Contoh: 081234567890"
+                  placeholder={hasGenericDestination(activeCategory) ? 'Masukkan nomor tujuan' : 'Contoh: 081234567890'}
                   value={destinationNumber}
                   onChange={(e) => setDestinationNumber(e.target.value)}
-                  className="text-base font-medium tracking-wide h-11 pr-32"
+                  className={`text-base font-medium tracking-wide h-11 ${isPhoneDestinationCategory(activeCategory) ? 'pr-32' : ''}`}
                 />
-                {!promoOnly && detectedOperator && (
+                {!promoOnly && isPhoneDestinationCategory(activeCategory) && detectedOperator && (
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>{detectedOperator}</span>
@@ -785,25 +784,6 @@ export default function ProductCatalog({
                     )}
                   </button>
                 ))}
-              </div>
-            )}
-            {providerPresentation && (
-              <div
-                className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
-                style={providerPresentation.providerCoverUrl
-                  ? {
-                      backgroundImage: `linear-gradient(90deg, rgba(15,23,42,.88), rgba(15,23,42,.3)), url("${providerPresentation.providerCoverUrl}")`,
-                      backgroundSize: 'cover',
-                      backgroundPosition: 'center',
-                    }
-                  : undefined}
-              >
-                <div className={`p-3 text-xs ${providerPresentation.providerCoverUrl ? 'text-white' : 'text-slate-600'}`}>
-                  <p className="font-semibold">{activeProvider}</p>
-                  {providerPresentation.providerDescription && (
-                    <p className="mt-1">{providerPresentation.providerDescription}</p>
-                  )}
-                </div>
               </div>
             )}
           </div>

@@ -110,7 +110,7 @@ test('external API requests are identified from origin or referrer', () => {
   );
 });
 
-test('Better Auth verification links bypass frontend API secret guard only on GET', () => {
+test('Better Auth verification and password reset links bypass frontend API secret guard only on GET', () => {
   assert.equal(
     isFrontendApiSecretExemptRequest('GET', '/api/auth/callback/google'),
     true,
@@ -122,6 +122,22 @@ test('Better Auth verification links bypass frontend API secret guard only on GE
   assert.equal(
     isFrontendApiSecretExemptRequest('GET', '/api/auth/verify-email'),
     true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/reset-password/reset-token'),
+    true,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/reset-password/reset-token/extra'),
+    false,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('GET', '/api/auth/reset-password'),
+    false,
+  );
+  assert.equal(
+    isFrontendApiSecretExemptRequest('POST', '/api/auth/reset-password/reset-token'),
+    false,
   );
   assert.equal(
     isFrontendApiSecretExemptRequest('POST', '/api/auth/verify-email'),

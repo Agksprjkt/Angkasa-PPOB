@@ -11,9 +11,9 @@ function fixture(values = {}) {
   const dependencies = {
     ...validation, getAuth: () => ({ api: { getSession: async () => ({ user: { id: 'admin', role: 'admin' } }) } }),
     NextResponse: { json: (body, init) => Response.json(body, init) },
-    integrationSettingNames: ['whatsappProvider', 'whatsappBackupProvider', 'fonnteToken', 'gowaBaseUrl', 'gowaUsername', 'gowaPassword', 'gowaDeviceId', 'whatsappRevision'],
+    integrationSettingNames: ['whatsappProvider', 'whatsappBackupProvider', 'fonnteToken', 'gowaBaseUrl', 'gowaUsername', 'gowaPassword', 'gowaDeviceApiKey', 'gowaDeviceId', 'whatsappRevision'],
     isInternalIntegrationSetting: (name) => name === 'whatsappRevision',
-    isIntegrationSettingName: (name) => ['whatsappProvider', 'whatsappBackupProvider', 'fonnteToken'].includes(name),
+    isIntegrationSettingName: (name) => ['whatsappProvider', 'whatsappBackupProvider', 'fonnteToken', 'gowaDeviceApiKey'].includes(name),
     isIntegrationSettingEnvironmentOverridden: () => false,
     getIntegrationConfig: async () => ({ values: current }),
     saveIntegrationSettings: async (_actor, updates, clear) => { saved = { updates, clear }; Object.assign(current, updates); for (const name of clear) delete current[name]; },
@@ -36,11 +36,25 @@ test('primary switch retains credentials and previous primary; explicit backup c
   const g = fixture(values); assert.equal((await g.put({ whatsappProvider: 'gowa', whatsappBackupProvider: '' })).status, 200);
   assert.equal(g.current.whatsappBackupProvider, undefined);
 });
+test('GOWA Device API key can configure provider without Basic credentials', async () => {
+  const f = fixture({ whatsappProvider: 'fonnte', fonnteToken: 'token' });
+  const response = await f.put({
+    whatsappProvider: 'gowa',
+    gowaBaseUrl: 'https://gowa.example.com',
+    gowaDeviceApiKey: 'device-key',
+    gowaDeviceId: 'device',
+  });
+  assert.equal(response.status, 200);
+  assert.equal(f.saved().updates.gowaDeviceApiKey, 'device-key');
+  assert.equal(f.current.whatsappBackupProvider, 'fonnte');
+});
 test('rejects duplicate providers, incomplete backup, unsafe fields and internal state writes', async () => {
   const f = fixture({ whatsappProvider: 'fonnte', fonnteToken: 'token' });
   for (const values of [{ whatsappBackupProvider: 'fonnte' }, { whatsappBackupProvider: 'gowa' }, { gowaUsername: 'a:b' }, { fonnteToken: 'token\r\ninjected' }, { whatsappRevision: 'reset' }]) {
     assert.equal((await f.put(values)).status, 400);
   }
+  const keyedGowa = fixture({ whatsappProvider: 'gowa', gowaBaseUrl: 'https://gowa.example.com', gowaDeviceApiKey: 'valid-key', gowaDeviceId: 'device' });
+  assert.equal((await keyedGowa.put({ gowaDeviceApiKey: 'invalid key' })).status, 400);
 });
 
 test('connection test endpoint requires admin and uses saved settings only', async () => {

@@ -7,12 +7,12 @@ export const runtime = 'nodejs';
 export async function DELETE(request: NextRequest) {
   if (!(await isAdministrator(request.headers))) return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
   const filename = request.nextUrl.searchParams.get('filename') ?? '';
-  if (!/^[\\da-f-]{36}\\.(?:jpg|png|webp)$/i.test(filename)) return NextResponse.json({ error: 'IMAGE_NAME_INVALID' }, { status: 400 });
+  if (!/^[\da-f-]{36}\.(?:jpg|png|webp)$/i.test(filename)) return NextResponse.json({ error: 'IMAGE_NAME_INVALID' }, { status: 400 });
   try {
     const { getDatabase } = await import('@/lib/server/db/client');
     const { blogPosts } = await import('@/lib/server/db/schema');
-    const { eq } = await import('drizzle-orm');
-    const rows = await getDatabase().select({ id: blogPosts.id }).from(blogPosts).where(eq(blogPosts.coverFile, filename));
+    const { eq, like, or } = await import('drizzle-orm');
+    const rows = await getDatabase().select({ id: blogPosts.id }).from(blogPosts).where(or(eq(blogPosts.coverFile, filename), like(blogPosts.content, `%/api/blog-assets/${filename}%`)));
     if (rows.length) return NextResponse.json({ error: 'IMAGE_IN_USE' }, { status: 409 });
     await deleteUploadedImage('blog', filename);
     return NextResponse.json({ ok: true });

@@ -19,6 +19,7 @@ import {
 } from '@/lib/server/recovery-core';
 import { hashTransactionPin, isValidTransactionPin } from '@/lib/server/transaction-pin-core';
 import { sendWhatsAppRecoveryOtp } from '@/lib/server/whatsapp';
+import { isWhatsAppDeliveryUnconfirmed } from '@/lib/server/whatsapp-delivery';
 
 export type RecoveryResult<T> =
   | { ok: true; value: T }
@@ -75,6 +76,10 @@ export async function requestRecoveryOtp(
   try {
     await sendWhatsAppRecoveryOtp(purpose, phoneNumber, code);
   } catch (error) {
+    if (isWhatsAppDeliveryUnconfirmed(error)) {
+      console.warn('[RECOVERY_SEND_UNCONFIRMED]');
+      return { ok: true, value: { phoneNumber } };
+    }
     console.error(
       '[RECOVERY_SEND_FAILED]',
       error instanceof Error ? error.message : 'Unknown WhatsApp error',

@@ -12,6 +12,9 @@ test('encrypts and decrypts integration secrets with authenticated setting names
     const encrypted = encryptIntegrationSetting('fonnteToken', 'provider-secret');
     assert.notEqual(encrypted, 'provider-secret');
     assert.equal(decryptIntegrationSetting('fonnteToken', encrypted), 'provider-secret');
+    const deviceKey = encryptIntegrationSetting('gowaDeviceApiKey', 'device-secret');
+    assert.equal(decryptIntegrationSetting('gowaDeviceApiKey', deviceKey), 'device-secret');
+    assert.throws(() => decryptIntegrationSetting('gowaPassword', deviceKey));
     assert.throws(
       () => decryptIntegrationSetting('openwaApiKey', encrypted),
     );

@@ -6,6 +6,13 @@ const phoneDestinationCategories = new Set([
   'data',
   'voucher',
   'ewallet',
+  'masaaktif',
+]);
+
+const genericDestinationCategories = new Set([
+  'tv',
+  'televisi',
+  'tvkabel',
 ]);
 
 const phoneCategoryKeywords = [
@@ -18,10 +25,19 @@ const phoneCategoryKeywords = [
   'telpon',
 ];
 
-function isPhoneDestinationCategory(category: ProductCategory) {
-  const normalized = category.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]/g, '');
+function normalizeCategory(category: ProductCategory) {
+  return category.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]/g, '');
+}
+
+export function isPhoneDestinationCategory(category: ProductCategory) {
+  const normalized = normalizeCategory(category);
   return phoneDestinationCategories.has(normalized) ||
+    normalized.startsWith('masaaktif') ||
     phoneCategoryKeywords.some((keyword) => normalized.includes(keyword));
+}
+
+export function hasGenericDestination(category: ProductCategory) {
+  return genericDestinationCategories.has(normalizeCategory(category));
 }
 
 // Providers only understand the local `08…` form, so a phone destination is

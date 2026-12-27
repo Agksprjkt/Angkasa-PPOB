@@ -16,6 +16,7 @@ import {
 import { resolveTrustedOrigins } from '@/lib/frontend-integration';
 import { sendEmail } from './email-delivery';
 import { sendWhatsAppOtp, sendWhatsAppRecoveryOtp } from './whatsapp';
+import { isWhatsAppDeliveryUnconfirmed } from './whatsapp-delivery';
 import { DEFAULT_STORE_NAME } from '@/lib/store-branding';
 import { syntheticEmailForPhone } from '@/lib/synthetic-email';
 
@@ -34,11 +35,20 @@ const createAuth = (secret: string) => {
       getTempEmail: (phoneNumber) => syntheticEmailForPhone(phoneNumber),
       getTempName: () => `Pengguna ${DEFAULT_STORE_NAME}`,
     },
-    sendOTP: ({ phoneNumber, code }) =>
-      sendWhatsAppOtp(phoneNumber, code),
+    sendOTP: async ({ phoneNumber, code }) => {
+      try { await sendWhatsAppOtp(phoneNumber, code); }
+      catch (error) {
+        // The plugin already stored the code. Keep verification open without resending.
+        if (!isWhatsAppDeliveryUnconfirmed(error)) throw error;
+      }
+    },
     // Without this hook the plugin stores the reset code but never sends it.
-    sendPasswordResetOTP: ({ phoneNumber, code }) =>
-      sendWhatsAppRecoveryOtp('password', phoneNumber, code),
+    sendPasswordResetOTP: async ({ phoneNumber, code }) => {
+      try { await sendWhatsAppRecoveryOtp('password', phoneNumber, code); }
+      catch (error) {
+        if (!isWhatsAppDeliveryUnconfirmed(error)) throw error;
+      }
+    },
   });
   // Native clients (Android) cannot keep a cookie jar in sync with the API
   // host, so they send the session token as a bearer token instead. Web

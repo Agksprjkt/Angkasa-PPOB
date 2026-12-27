@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { detectMobileOperator, normalizeMobileNumber } from '../src/lib/phone.ts';
 import {
+  hasGenericDestination,
+  isPhoneDestinationCategory,
   normalizeOrderDestination,
   validateOrderDestination,
 } from '../src/lib/order-input-validation.ts';
@@ -34,6 +36,7 @@ test('only phone categories are rewritten; game and PLN ids stay verbatim', () =
   assert.equal(normalizeOrderDestination('game', '6288233600526'), '6288233600526');
   assert.equal(normalizeOrderDestination('Mobile Legends', '6288233600526'), '6288233600526');
   assert.equal(normalizeOrderDestination('pln', '51234567890'), '51234567890');
+  assert.equal(normalizeOrderDestination('Masa Aktif', '+6288233600526'), '088233600526');
   // An unusable phone value is left alone so validation can report it.
   assert.equal(normalizeOrderDestination('pulsa', '123'), '123');
 });
@@ -51,10 +54,22 @@ test('validates Indonesian phone numbers for known and dynamic phone categories'
     validateOrderDestination('Telepon Rumah', 'Provider', '123'),
     'INVALID_ORDER_DESTINATION',
   );
+  assert.equal(validateOrderDestination('Masa Aktif', 'AXIS', '+6288233600526'), null);
+  assert.equal(validateOrderDestination('TV', 'Provider TV', '12345678'), null);
+  assert.equal(validateOrderDestination('TV', 'Provider TV', '12'), 'INVALID_ORDER_DESTINATION');
   assert.equal(
     validateOrderDestination('Mobile Legends', 'Mobile Legends', '6288233600526'),
     null,
   );
+});
+
+test('destination input policies target only phone and supported generic-number categories', () => {
+  assert.equal(isPhoneDestinationCategory('Masa Aktif Kartu'), true);
+  assert.equal(isPhoneDestinationCategory('ewallet'), true);
+  assert.equal(hasGenericDestination('TV'), true);
+  assert.equal(hasGenericDestination('Televisi'), true);
+  assert.equal(hasGenericDestination('game'), false);
+  assert.equal(hasGenericDestination('tagihan'), false);
 });
 
 test('detects the operator from a normalized prefix', () => {

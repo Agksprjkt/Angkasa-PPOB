@@ -67,7 +67,7 @@ export function RecoveryFlow({ purpose }: { purpose: RecoveryPurpose }) {
       setStep('otp');
       setOtp('');
       setMessage(
-        `Bila nomor ${result.phoneNumber ?? phoneNumber} terdaftar, kode verifikasi sudah dikirim lewat WhatsApp.`,
+        `Jika nomor terdaftar, kode verifikasi mungkin sudah dikirim lewat WhatsApp. Periksa pesan masuk; jika belum diterima, kirim ulang kode.`,
       );
     } catch (requestError) {
       setError(requestError instanceof Error ? messageFor(requestError.message) : messageFor());

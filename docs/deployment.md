@@ -1,5 +1,23 @@
 # Deployment
 
+## Admin blog editor
+
+Select text before choosing Inter, Lora, or Merriweather, or a size from 14–40px.
+These Google Fonts are self-hosted by `next/font`; builds need access to Google's
+font service. Alignment applies to paragraphs; Hapus format clears selected text
+formatting, links, heading style, and alignment. Editor, preview, and public
+articles share typography. Pasted HTML uses strict font, size, alignment, link,
+and local-image allowlists; arbitrary CSS and remote images are removed.
+
+Draft autosave waits 1.2 seconds after edits, serializes saves, and preserves edits
+made during a request. Published/scheduled articles require explicit saving.
+Save manually to upload a selected cover; failed saves retain uploaded cover
+references for retry. Inline uploads retain insertion position and pause editing.
+Categories/tags are sent as arrays; stored JSON is decoded when reopening posts.
+The word count excludes markup and separates paragraphs. Navigation warns about
+unsaved changes; this is not offline draft storage, so resolve save errors before
+closing the editor.
+
 ## Supported database modes
 
 - Local Windows development uses SQLite (`DATABASE_PROVIDER=sqlite`) and

@@ -12,10 +12,13 @@ import ProfileOverlayProvider from '@/components/ProfileOverlayProvider';
 import { getStoreSettings, getStoreSocialLinks } from '@/lib/server/store-settings';
 import { getAuthSettings } from '@/lib/server/system-config';
 import { resolveSeo, storeAssetUrl } from '@/lib/seo';
-import { Geist } from "next/font/google";
+import { Geist, Inter, Lora, Merriweather } from "next/font/google";
 import { cn } from "@/lib/utils";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
+const blogInter = Inter({ subsets: ['latin'], variable: '--font-blog-inter', display: 'swap', preload: false });
+const blogLora = Lora({ subsets: ['latin'], variable: '--font-blog-lora', display: 'swap', preload: false });
+const blogMerriweather = Merriweather({ subsets: ['latin'], variable: '--font-blog-merriweather', display: 'swap', preload: false });
 
 export const dynamic = 'force-dynamic';
 const readStoreSettings = cache(getStoreSettings);
@@ -120,7 +123,7 @@ export default async function RootLayout({
     ],
   };
   return (
-    <html lang="id" className={cn("liquid-theme", "font-sans", geist.variable)} data-theme="light" suppressHydrationWarning>
+    <html lang="id" className={cn("liquid-theme", "font-sans", geist.variable, blogInter.variable, blogLora.variable, blogMerriweather.variable)} data-theme="light" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/api/manifest" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -294,6 +294,28 @@ on the separate GOWA server. Acceptance requires `code: SUCCESS` and nonempty
 `results.message_id`; this does not prove handset delivery. GOWA is unofficial
 and can cause account restrictions.
 
+Existing v10.8.0 Basic Auth needs no server update. Servers supporting Device API
+keys (upstream v10.10 contract) may instead use `GOWA_DEVICE_API_KEY`, or the
+optional encrypted Device API key field in Admin → Integrasi API. A configured
+key takes precedence over Basic Auth for both send and status requests; there
+is no fallback to Basic Auth on rejection. Grant `whatsapp:send` and
+`whatsapp:read`, and keep `GOWA_DEVICE_ID` matched to the key's device. Environment
+values override and lock dashboard values. Clear the key to restore Basic only
+when the external device permits it. No server upgrade or key provisioning is
+performed by this app. See the pinned [Device API contract](https://github.com/aldinokemal/go-whatsapp-web-multidevice/blob/4cc0851dd1e1aad343ec3370351c25f0d6f13fd6/docs/device-api.md).
+
+OpenWA send acceptance requires a JSON object with string `messageId` and finite
+numeric `timestamp`. An empty message ID is valid after engine acceptance;
+acceptance is not proof of handset delivery. Malformed 2xx responses and HTTP
+409 are unconfirmed, never automatically retried or failed over. See the pinned
+[send controller](https://github.com/rmyndharis/OpenWA/blob/c8f6cc97f43627a0296a45acd1230d46c313c501/src/modules/message/message.controller.ts).
+Registration and native phone-password reset keep the already-stored OTP usable
+when delivery is unconfirmed; confirmed rejection still returns an error.
+Better Auth's successful OTP response means the request was processed, not that
+WhatsApp arrived. Clients must keep code entry available and use qualified copy
+like the registration and custom recovery UI. Existing rate limits, OTP expiry,
+provider cooldown and OpenWA-only operation without a backup are unchanged.
+
 **Uji konfigurasi tersimpan** calls admin-only
 `POST /api/admin/settings/whatsapp-test` with only a provider ID. No customer
 phone/message is accepted. GOWA requires connected and logged-in device status.
