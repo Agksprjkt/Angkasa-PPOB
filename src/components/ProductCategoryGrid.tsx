@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Link from 'next/link';
 import { LayoutGrid } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
@@ -79,6 +80,7 @@ export default function ProductCategoryGrid({
   variant = 'index',
 }: ProductCategoryGridProps) {
   const { products } = usePPOB();
+  const [homeProductType, setHomeProductType] = useState<'prepaid' | 'postpaid'>('prepaid');
   const categories = [...new Set([
     ...PRODUCT_CATEGORY_ORDER,
     ...activeProductCategories(products),
@@ -96,7 +98,7 @@ export default function ProductCategoryGrid({
     postpaidGroups.set(key, group);
   }
   const postpaidProducts = [...postpaidGroups.entries()];
-  const postpaidCards = postpaidProducts.map(([key, group], index) => {
+  const postpaidCards = postpaidProducts.map(([key, group]) => {
     const product = group[0];
     const category = product.customCategorySlug || product.category;
     const providerName = resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup);
@@ -107,7 +109,7 @@ export default function ProductCategoryGrid({
       <Link
         key={key}
         href={`/checkout/${encodeURIComponent(category)}/${encodeURIComponent(providerName)}?from=${variant === 'home' ? 'home' : 'all'}`}
-        className={`storefront-category-tile storefront-interactive group flex min-h-[108px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 lg:min-h-[84px] lg:flex-row lg:justify-start lg:gap-3 lg:p-3 lg:text-left ${variant === 'home' && postpaidProducts.length > 12 && index >= 11 ? 'lg:hidden' : ''}`}
+        className="storefront-category-tile storefront-interactive group flex min-h-[108px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 lg:min-h-[84px] lg:flex-row lg:justify-start lg:gap-3 lg:p-3 lg:text-left"
       >
         <span className="storefront-category-icon flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-sky-100 text-sky-700 lg:h-11 lg:w-11">
           {imageUrl ? (
@@ -130,31 +132,44 @@ export default function ProductCategoryGrid({
   });
   const homeCategories = prioritizeHomeCategories(prepaid);
   if (variant === 'home') {
+    const showPostpaid = homeProductType === 'postpaid';
     return (
       <section id="product-catalog" className="space-y-3" aria-label="Katalog produk">
-        <Card
-          aria-labelledby="product-categories-heading"
-          className="rounded-2xl p-3 sm:p-4"
-        >
-          <h2 id="product-categories-heading" className="sr-only">Prabayar</h2>
-          <TileRow categories={homeCategories} origin="home" />
-        </Card>
-        {postpaidProducts.length > 0 && (
-          <Card className="space-y-3 rounded-2xl p-3 sm:p-4">
-            <div className="space-y-0.5">
+        <div className="home-product-switcher" role="group" aria-label="Jenis produk">
+          <button
+            type="button"
+            aria-pressed={!showPostpaid}
+            onClick={() => setHomeProductType('prepaid')}
+            className={`home-product-switcher-button ${!showPostpaid ? 'is-active' : ''}`}
+          >
+            Prabayar
+          </button>
+          <button
+            type="button"
+            aria-pressed={showPostpaid}
+            onClick={() => setHomeProductType('postpaid')}
+            className={`home-product-switcher-button ${showPostpaid ? 'is-active' : ''}`}
+          >
+            Pascabayar
+          </button>
+        </div>
+        <Card className="rounded-2xl p-3 sm:p-4">
+          {showPostpaid ? (
+            <div className="space-y-3" aria-labelledby="postpaid-products-heading">
               <h2 id="postpaid-products-heading" className="sr-only">Pascabayar</h2>
-              <p className="text-xs text-slate-500">Pilih provider untuk cek tagihan. Total tagihan ditampilkan setelah pengecekan.</p>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-3 lg:grid-cols-6 lg:gap-4">
-              {postpaidCards}
-              {postpaidProducts.length > 12 && (
-                <div className="hidden lg:block">
-                  <MoreTile />
-                </div>
+              {postpaidProducts.length > 0 ? (
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-3 lg:grid-cols-6 lg:gap-4">{postpaidCards}</div>
+              ) : (
+                <p className="py-5 text-center text-sm text-slate-500">Produk pascabayar belum tersedia.</p>
               )}
             </div>
-          </Card>
-        )}
+          ) : (
+            <div aria-labelledby="product-categories-heading">
+              <h2 id="product-categories-heading" className="sr-only">Prabayar</h2>
+              <TileRow categories={homeCategories} origin="home" />
+            </div>
+          )}
+        </Card>
       </section>
     );
   }

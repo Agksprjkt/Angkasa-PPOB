@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PHONE_PURCHASE_KEY, phoneProviders } from '@/lib/phone-purchase';
+import { resolveProviderName, sameProviderName } from '@/lib/provider-alias';
 
 type Validation = { number: string; operator: string | null };
 
@@ -106,20 +107,37 @@ export default function PhonePurchaseDrawer({ category }: { category: string }) 
           </DialogHeader>
           <form className="space-y-3 py-2" onSubmit={(event) => { event.preventDefault(); proceed(); }}>
             <Label htmlFor="purchase-phone">Nomor handphone tujuan</Label>
-            <Input id="purchase-phone" type="tel" inputMode="tel" autoFocus autoComplete="tel" maxLength={32}
-              placeholder="Contoh: 081234567890" value={phone}
-              onChange={(event) => {
-                setPhone(event.target.value);
-                setResult(null);
-                setSelected('');
-                setManualOverride(false);
-                setError('');
-                setPending(event.target.value.replace(/\D/g, '').length >= 9);
-              }} className="h-12 text-base" />
+            <div className="relative">
+              <Input id="purchase-phone" type="tel" inputMode="tel" autoFocus autoComplete="tel" maxLength={32}
+                placeholder="Contoh: 081234567890" value={phone}
+                onChange={(event) => {
+                  setPhone(event.target.value);
+                  setResult(null);
+                  setSelected('');
+                  setManualOverride(false);
+                  setError('');
+                  setPending(event.target.value.replace(/\D/g, '').length >= 9);
+                }} className={`h-12 text-base ${result?.operator ? 'pr-24' : ''}`} />
+              {result?.operator && (
+                <span className="pointer-events-none absolute right-2.5 top-1/2 inline-flex -translate-y-1/2 items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">
+                  {(() => {
+                    const providerProduct = products.find((item) =>
+                      item.status === 'active' && item.category === category &&
+                      sameProviderName(resolveProviderName(item.operator, item.providerAlias, item.storefrontGroup), result.operator!),
+                    );
+                    return providerProduct?.providerIconUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={providerProduct.providerIconUrl} alt="" className="h-4 w-4 rounded-full object-cover" />
+                    ) : null;
+                  })()}
+                  {result.operator}
+                </span>
+              )}
+            </div>
             {pending && <p role="status" className="text-sm text-slate-500">Memeriksa nomor...</p>}
             {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
             {result && <div className="space-y-3 text-sm">
-              <p role="status">Nomor: {result.number}{result.operator ? ` - ${result.operator}` : ''}</p>
+              <p role="status" className="sr-only">Nomor {result.number}{result.operator ? `, operator ${result.operator}` : ''}</p>
               {result.operator && matchingProviders.length === 1 && allProviders.length > 1 && (
                 <button
                   type="button"

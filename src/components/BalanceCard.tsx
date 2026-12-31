@@ -18,6 +18,8 @@ import UserAvatar from '@/components/UserAvatar';
 
 interface BalanceCardProps {
   userName: string;
+  greeting?: string;
+  compact?: boolean;
   onOpenDeposit: () => void;
 }
 
@@ -27,7 +29,7 @@ const roleLabels: Record<string, string> = {
   user: 'Pelanggan',
 };
 
-export default function BalanceCard({ userName, onOpenDeposit }: BalanceCardProps) {
+export default function BalanceCard({ userName, greeting, compact = false, onOpenDeposit }: BalanceCardProps) {
   const { balance, role, currentUser } = usePPOB();
   const [showBalance, setShowBalance] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -47,84 +49,117 @@ export default function BalanceCard({ userName, onOpenDeposit }: BalanceCardProp
   };
 
   return (
-    <section aria-label="Akun dan saldo" className="dashboard-hero rounded-2xl p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <UserAvatar
-            name={currentUser?.name || userName}
-            image={currentUser?.image}
-            size="lg"
-            className="h-11 w-11 ring-1 ring-white/30"
-            fallbackClassName="bg-white/15 text-white"
-            iconClassName="h-5 w-5"
-          />
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold sm:text-lg">
-              {currentUser?.name || userName}
-            </h2>
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
-              <span className="truncate">{accountNumber || 'Nomor belum tersedia'}</span>
-              {accountNumber && (
-                <button
-                  type="button"
-                  onClick={() => void copyAccountNumber()}
-                  aria-label="Salin nomor akun"
-                  title="Salin nomor akun"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                >
-                  {copied ? (
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
-              )}
-            </p>
-            {copied && (
-              <p role="status" className="mt-0.5 text-[11px] font-medium text-emerald-200">
-                Nomor tersalin
-              </p>
-            )}
+    <section
+      aria-label={compact ? 'Profil dan saldo akun' : 'Profil dan saldo akun'}
+      className={compact ? 'storefront-account-strip' : 'dashboard-hero rounded-[1.75rem] p-4 sm:rounded-2xl sm:p-6'}
+    >
+      {compact ? (
+        <div className="storefront-wallet-card">
+          <div className="storefront-wallet-card-head">
+            <div className="storefront-account-identity">
+              <span className="storefront-account-strip-icon" aria-hidden="true">
+                <UserAvatar
+                  name={currentUser?.name || userName}
+                  image={currentUser?.image}
+                  size="default"
+                  className="h-8 w-8 border-0 bg-transparent"
+                  fallbackClassName="bg-transparent text-white"
+                  iconClassName="h-4 w-4"
+                />
+              </span>
+              <div className="min-w-0">
+                <p className="storefront-account-greeting">{greeting} 👋</p>
+                <h2 className="truncate text-sm font-semibold" title={currentUser?.name || userName}>{currentUser?.name || userName}</h2>
+              </div>
+            </div>
+            <span className="storefront-wallet-mark" aria-hidden="true"><Wallet className="h-5 w-5" /></span>
+          </div>
+          <div className="storefront-wallet-card-footer">
+            <div className="storefront-wallet-balance-group">
+              <div className="min-w-0">
+                <p className="storefront-account-strip-label">Saldo tersedia</p>
+                <p className="storefront-account-strip-amount">
+                  {showBalance ? `Rp ${balance.toLocaleString('id-ID')}` : '••••••••'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBalance((visible) => !visible)}
+                aria-label={showBalance ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
+                aria-pressed={!showBalance}
+                className="storefront-wallet-visibility"
+              >
+                {showBalance ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            </div>
+            {accountNumber && <p className="storefront-wallet-account-id" title={`ID ${accountNumber}`}>ID {accountNumber}</p>}
           </div>
         </div>
-        <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-xs font-medium">
-          {roleLabels[role] ?? 'Pelanggan'}
-        </span>
-      </div>
-
-      <div className="mt-6 border-t border-white/20 pt-5">
-        <p className="text-xs font-medium uppercase tracking-wider text-slate-300">
-          Saldo tersedia
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <p className="min-w-0 break-all text-3xl font-semibold tracking-tight sm:text-4xl">
-            {showBalance ? `Rp ${balance.toLocaleString('id-ID')}` : '••••••••'}
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowBalance((visible) => !visible)}
-            aria-label={showBalance ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
-            aria-pressed={!showBalance}
-            className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            {showBalance ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onOpenDeposit}
-            className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Isi saldo
-          </button>
-        </div>
-      </div>
-
-      <QuickActions dashboardBase={dashboardBase} />
+      ) : (
+        <>
+          <div className="flex min-w-0 items-center gap-3">
+            <UserAvatar
+              name={currentUser?.name || userName}
+              image={currentUser?.image}
+              size="lg"
+              className="h-12 w-12 shrink-0 ring-1 ring-white/30"
+              fallbackClassName="bg-white/15 text-white"
+              iconClassName="h-5 w-5"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="min-w-0 truncate text-base font-semibold sm:text-lg">
+                  {currentUser?.name || userName}
+                </h2>
+                <span className="shrink-0 rounded-full border border-white/30 bg-white/10 px-2 py-0.5 text-[10px] font-medium sm:px-3 sm:py-1 sm:text-xs">
+                  {roleLabels[role] ?? 'Pelanggan'}
+                </span>
+              </div>
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-300">
+                <span className="shrink-0 font-medium text-white/65">ID</span>
+                <span className="truncate">{accountNumber || 'Nomor belum tersedia'}</span>
+                {accountNumber && (
+                  <button
+                    type="button"
+                    onClick={() => void copyAccountNumber()}
+                    aria-label="Salin nomor akun"
+                    title="Salin nomor akun"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </button>
+                )}
+              </p>
+              {copied && <p role="status" className="mt-0.5 text-[11px] font-medium text-emerald-200">Nomor tersalin</p>}
+            </div>
+          </div>
+          <div className="mt-4 border-t border-white/20 pt-3 sm:mt-6 sm:pt-5">
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Saldo tersedia</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="min-w-0 break-all text-3xl font-semibold tracking-tight sm:text-4xl">
+                {showBalance ? `Rp ${balance.toLocaleString('id-ID')}` : '••••••••'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowBalance((visible) => !visible)}
+                aria-label={showBalance ? 'Sembunyikan saldo' : 'Tampilkan saldo'}
+                aria-pressed={!showBalance}
+                className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                {showBalance ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDeposit}
+                className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" /> Isi saldo
+              </button>
+            </div>
+          </div>
+          <QuickActions dashboardBase={dashboardBase} />
+        </>
+      )}
     </section>
   );
 }

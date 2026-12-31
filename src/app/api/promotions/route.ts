@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/server/db/client';
 import {
@@ -7,7 +7,7 @@ import {
   catalogCacheTtlSeconds,
   readCachedCatalog,
 } from '@/lib/server/catalog-cache';
-import { promotionalBanners } from '@/lib/server/db/schema';
+import { promotionalBanners, vouchers } from '@/lib/server/db/schema';
 
 export const runtime = 'nodejs';
 
@@ -24,7 +24,8 @@ export async function GET() {
       });
     }
 
-    const banners = await getDatabase()
+    const db = getDatabase();
+    const banners = await db
       .select({
         id: promotionalBanners.id,
         title: promotionalBanners.title,
@@ -45,7 +46,26 @@ export async function GET() {
         or(isNull(promotionalBanners.endsAt), gt(promotionalBanners.endsAt, now)),
       ))
       .orderBy(asc(promotionalBanners.sortOrder), asc(promotionalBanners.createdAt));
-    const payload = { banners };
+    const activeVouchers = await db
+      .select({
+        id: vouchers.id,
+        code: vouchers.code,
+        description: vouchers.description,
+        discountType: vouchers.discountType,
+        discountValue: vouchers.discountValue,
+        maxDiscount: vouchers.maxDiscount,
+        minOrder: vouchers.minOrder,
+        endsAt: vouchers.endsAt,
+      })
+      .from(vouchers)
+      .where(and(
+        eq(vouchers.enabled, true),
+        or(isNull(vouchers.startsAt), lte(vouchers.startsAt, now)),
+        or(isNull(vouchers.endsAt), gt(vouchers.endsAt, now)),
+        or(isNull(vouchers.quotaLimit), gt(vouchers.quotaLimit, sql`${vouchers.quantityUsed}`)),
+      ))
+      .orderBy(asc(vouchers.endsAt), asc(vouchers.code));
+    const payload = { banners, vouchers: activeVouchers };
     await cacheCatalog(catalogCacheKeys.promotions, payload);
     return NextResponse.json(
       payload,

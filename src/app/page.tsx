@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { UserRound, Wallet } from 'lucide-react';
+import Link from 'next/link';
+import BalanceCard from '@/components/BalanceCard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePPOB } from '@/context/PPOBContext';
 import Header from '@/components/Header';
@@ -12,15 +13,18 @@ import PromoPopup from '@/components/PromoPopup';
 import StorefrontSections from '@/components/StorefrontSections';
 import FeaturedProductsSection from '@/components/FeaturedProductsSection';
 import ProductCategoryGrid from '@/components/ProductCategoryGrid';
+import StorefrontPromoRail from '@/components/StorefrontPromoRail';
 import { AuthModal, DepositModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
 import { PRODUCT_CATEGORY_ORDER } from '@/lib/product-categories';
+import { latestPublicArticles, type PublicBlogPost } from '@/lib/public-blog-api';
 import { consumeLoginWelcome, wibGreeting } from '@/lib/login-welcome';
 import type { ProductCategory } from '@/types/ppob';
 
 export default function HomePage() {
+  const [latestArticles, setLatestArticles] = useState<PublicBlogPost[]>([]);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isGuest, authPending, currentUser, balance } = usePPOB();
+  const { isGuest, authPending, currentUser } = usePPOB();
   const [greetingNow, setGreetingNow] = useState(() => new Date());
   const [welcomeActive, setWelcomeActive] = useState(false);
 
@@ -30,6 +34,18 @@ export default function HomePage() {
 
   const [isDepositModalOpen, setIsDepositModalOpen, depositVisited] = useDeferredModal();
   const [isAuthModalOpen, setIsAuthModalOpen, authVisited] = useDeferredModal();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void latestPublicArticles(controller.signal)
+      .then((articles) => {
+        if (!controller.signal.aborted) setLatestArticles(articles.slice(0, 2));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLatestArticles([]);
+      })
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (authPending) return;
@@ -110,36 +126,49 @@ export default function HomePage() {
                 <StorefrontSections />
               </div>
               <div className="space-y-3">
-                <section className="storefront-account-strip" aria-label="Informasi akun dan saldo" aria-busy={authPending}>
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="storefront-account-strip-icon" aria-hidden="true">
-                      <UserRound className="h-4 w-4" strokeWidth={1.7} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="storefront-account-strip-label">{authPending ? 'Akun' : accountGreeting}</p>
-                      <p className="truncate text-sm font-semibold" title={currentUser?.name}>
-                        {authPending ? 'Memuat akun...' : currentUser?.name || 'Pelanggan baru'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="storefront-account-strip-balance">
-                    {authPending ? (
-                      <span className="text-xs">Memuat saldo...</span>
-                    ) : currentUser ? (
-                      <>
-                        <p className="storefront-account-strip-label inline-flex items-center gap-1.5">
-                          <Wallet className="h-3 w-3" aria-hidden="true" /> Sisa saldo
-                        </p>
-                        <p className="storefront-account-strip-amount">Rp {balance.toLocaleString('id-ID')}</p>
-                      </>
-                    ) : (
-                      <button type="button" onClick={() => setIsAuthModalOpen(true)} className="storefront-account-strip-login">
-                        Masuk akun
-                      </button>
-                    )}
-                  </div>
-                </section>
+                {!authPending && !isGuest && currentUser && (
+                  <section aria-label="Akun dan saldo">
+                    <BalanceCard
+                      userName={currentUser.name}
+                      greeting={accountGreeting}
+                      compact
+                      onOpenDeposit={() => setIsDepositModalOpen(true)}
+                    />
+                  </section>
+                )}
                 <ProductCategoryGrid variant="home" />
+                <StorefrontPromoRail />
+                {latestArticles.length > 0 && (
+                  <section className="storefront-latest-articles" aria-labelledby="latest-articles-heading">
+                    <div className="storefront-latest-articles-heading">
+                      <h2 id="latest-articles-heading">Artikel terbaru</h2>
+                      <Link href="/blog">Lihat semua</Link>
+                    </div>
+                    <div className="storefront-latest-articles-grid">
+                      {latestArticles.map((article) => (
+                        <article key={article.id} className="storefront-latest-article-card">
+                          {article.coverFile && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={`/api/blog-assets/${encodeURIComponent(article.coverFile)}`}
+                              alt={article.coverAlt}
+                              className="storefront-latest-article-image"
+                              loading="lazy"
+                            />
+                          )}
+                          <div className="storefront-latest-article-copy">
+                            <h3>
+                              <Link href={`/blog/${encodeURIComponent(article.slug)}`}>
+                                {article.title}
+                              </Link>
+                            </h3>
+                            <p>{article.excerpt}</p>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </div>
           </div>
         </main>
