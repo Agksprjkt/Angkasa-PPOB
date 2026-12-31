@@ -1068,6 +1068,77 @@
   background-color: var(--muted);
 }
 
+.liquid-theme[data-theme="dark"] .storefront-category-tile {
+  border: 1px solid #3f3f46;
+  background-color: #18181b;
+  box-shadow: none;
+  color: #f4f4f5;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile:hover {
+  border-color: #52525b;
+  background-color: #27272a;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-icon {
+  background-color: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile:hover .storefront-category-icon {
+  background-color: rgba(59, 130, 246, 0.26);
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-label {
+  color: #f4f4f5;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-trigger {
+  border-color: #3f3f46;
+  background-color: #18181b;
+  color: #fafafa;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-trigger:hover {
+  border-color: #52525b;
+  background-color: #27272a;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-trigger:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-chevron {
+  color: #a1a1aa;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-popup {
+  border-color: #3f3f46;
+  background-color: #18181b;
+  color: #f4f4f5;
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8);
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-item {
+  color: #d4d4d8;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-item[data-highlighted] {
+  background-color: #27272a;
+  color: #fafafa;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-item[data-selected] {
+  background-color: rgba(37, 99, 235, 0.28);
+  color: #bfdbfe;
+}
+
+.liquid-theme[data-theme="dark"] .bill-product-select-item[data-selected][data-highlighted] {
+  background-color: rgba(37, 99, 235, 0.4);
+  color: #ffffff;
+}
+
 .liquid-theme[data-theme="dark"] .liquid-glass-nav-accent {
   border-color: rgba(255, 255, 255, 0.24);
   color: #ffffff;
@@ -1294,6 +1365,103 @@ body {
   animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.storefront-account-strip {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 10px 16px;
+  overflow: hidden;
+  border: 1px solid rgba(14, 165, 233, 0.24);
+  border-radius: 16px;
+  color: #0f172a;
+  background: linear-gradient(110deg, #ffffff 35%, #edf9ff);
+  box-shadow: 0 4px 18px rgba(14, 116, 144, 0.06);
+}
+
+.storefront-account-strip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-linear-gradient(120deg, transparent 0 18px, rgba(14, 165, 233, 0.045) 18px 19px);
+  mask-image: linear-gradient(to right, transparent 40%, #000);
+}
+
+.storefront-account-strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 20px;
+  width: 64px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+}
+
+.storefront-account-strip-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(14, 165, 233, 0.25);
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.08);
+  color: #0284c7;
+}
+
+.storefront-account-strip-label {
+  font-size: 10px;
+  line-height: 16px;
+  color: #475569;
+}
+
+.storefront-account-strip-balance {
+  flex-shrink: 0;
+  max-width: 58%;
+  padding-left: 12px;
+  border-left: 1px solid rgba(14, 165, 233, 0.2);
+  text-align: right;
+}
+
+.storefront-account-strip-amount {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #0369a1;
+}
+
+.storefront-account-strip-login {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #0284c7;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 160ms, transform 160ms;
+}
+
+.storefront-account-strip-login:hover { background: #0369a1; }
+.storefront-account-strip-login:active { transform: scale(0.98); }
+.storefront-account-strip-login:focus-visible { outline: 2px solid #38bdf8; outline-offset: 3px; }
+
+.liquid-theme[data-theme="dark"] .storefront-account-strip {
+  color: #f4f4f5;
+  border-color: rgba(56, 189, 248, 0.25);
+  background: linear-gradient(110deg, #18181b 35%, #102633);
+  box-shadow: none;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-account-strip-label { color: #a1a1aa; }
+.liquid-theme[data-theme="dark"] .storefront-account-strip-amount,
+.liquid-theme[data-theme="dark"] .storefront-account-strip-icon { color: #7dd3fc; }
+
 .storefront-interactive {
   transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 160ms ease;
 }
@@ -1306,6 +1474,141 @@ body {
 
 .storefront-interactive:active {
   transform: scale(0.985);
+}
+
+.storefront-category-tile {
+  border-color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.72);
+  color: #475569;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.storefront-category-tile:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.storefront-category-tile-active {
+  border-width: 1.5px;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.12);
+}
+
+.storefront-category-icon {
+  background: rgba(248, 250, 252, 0.9);
+}
+
+.storefront-category-tile-active .storefront-category-icon {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.storefront-category-label {
+  color: inherit;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile:not(.storefront-category-tile-active) {
+  border-color: #3f3f46;
+  background: #18181b;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile:not(.storefront-category-tile-active):hover {
+  border-color: #52525b;
+  background: #27272a;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-icon {
+  background: rgba(39, 39, 42, 0.9);
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active .storefront-category-icon {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active[class*="border-sky"] {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active[class*="border-cyan"] {
+  border-color: rgba(34, 211, 238, 0.72);
+  background: rgba(6, 182, 212, 0.16);
+  color: #a5f3fc;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active[class*="border-emerald"] {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active[class*="border-blue"] {
+  border-color: rgba(96, 165, 250, 0.72);
+  background: rgba(59, 130, 246, 0.16);
+  color: #bfdbfe;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active[class*="border-amber"] {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.liquid-theme[data-theme="dark"] .storefront-category-tile-active[class*="border-rose"] {
+  border-color: rgba(251, 113, 133, 0.72);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+}
+
+.product-card-selected {
+  animation: product-card-selected-pop 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, box-shadow;
+}
+
+.product-card-selected-badge {
+  animation: product-card-selected-badge-enter 320ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: right top;
+}
+
+.product-card-selected-check {
+  animation: product-card-selected-check-pop 360ms 140ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes product-card-selected-pop {
+  0% {
+    transform: scale(0.985);
+  }
+  55% {
+    transform: scale(1.025);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes product-card-selected-badge-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes product-card-selected-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.35) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
 }
 
 .storefront-notification-stack {
@@ -1383,6 +1686,9 @@ body {
   .storefront-notification-enter,
   .payment-result-backdrop,
   .payment-result-card,
+  .product-card-selected,
+  .product-card-selected-badge,
+  .product-card-selected-check,
   .payment-result-draw {
     animation: none;
     transition: none;

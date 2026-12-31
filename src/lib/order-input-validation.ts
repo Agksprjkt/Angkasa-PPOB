@@ -37,7 +37,13 @@ export function isPhoneDestinationCategory(category: ProductCategory) {
 }
 
 export function hasGenericDestination(category: ProductCategory) {
-  return genericDestinationCategories.has(normalizeCategory(category));
+  const normalized = normalizeCategory(category);
+  if (!normalized) return false;
+  return genericDestinationCategories.has(normalized) ||
+    (!isPhoneDestinationCategory(category) &&
+      normalized !== 'game' &&
+      normalized !== 'pln' &&
+      normalized !== 'tagihan');
 }
 
 // Providers only understand the local `08…` form, so a phone destination is

@@ -328,7 +328,6 @@ export default function DepositModal({ open, onOpenChange }: {
         drawer
         className="max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] rounded-t-3xl rounded-b-none bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:rounded-2xl sm:p-6"
       >
-        <div data-drawer-handle aria-hidden="true" className="mx-auto mb-3 h-4 w-12 shrink-0 touch-none cursor-grab rounded-full before:mx-auto before:mt-1.5 before:block before:h-1.5 before:w-10 before:rounded-full before:bg-slate-300 sm:hidden" />
         <DialogHeader className="mb-4">
           <DialogTitle>Isi saldo</DialogTitle>
           <DialogDescription>
@@ -504,9 +503,13 @@ export default function DepositModal({ open, onOpenChange }: {
                           onChange={() => setSelectedPaymentOption(`manual:${method.id}`)}
                           disabled={isSubmitting}
                         />
-                        <span className="text-sm font-medium">{method.label}</span>
+                        <span className="text-sm font-medium">
+                          {method.type === 'static_qris' ? method.label : method.bankName || method.label}
+                        </span>
                       </span>
-                      <Badge variant="outline">MANUAL</Badge>
+                      <Badge variant="outline">
+                        {method.type === 'bank_transfer' ? 'TRANSFER BANK' : method.type === 'ewallet' ? 'E-WALLET' : 'QRIS'}
+                      </Badge>
                     </label>
                   ))}
                   {listenerQrisAvailable && (

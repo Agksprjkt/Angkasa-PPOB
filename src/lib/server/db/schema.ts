@@ -12,6 +12,9 @@ const activeSchema = databaseMode === 'postgres'
 const schema = activeSchema as unknown as typeof sqliteSchema;
 
 export const {
+  telegramJobs,
+  telegramActions,
+  telegramRuntime,
   users,
   pushSubscriptions,
   pushCampaigns,

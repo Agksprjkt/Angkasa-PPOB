@@ -295,6 +295,27 @@
       "when": 1798050000000,
       "tag": "0041_blog_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798050000001,
+      "tag": "0042_telegram_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798050000002,
+      "tag": "0043_variant_product_pricing_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798050000003,
+      "tag": "0044_session_last_activity",
+      "breakpoints": true
     }
   ]
 }

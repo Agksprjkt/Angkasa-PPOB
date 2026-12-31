@@ -72,3 +72,17 @@ export async function sendTelegramMessage(message: string) {
   }
   return true;
 }
+
+export class TelegramDeliveryError extends Error {
+  constructor(public readonly status: number, public readonly retryAfter: number = 0) { super('TELEGRAM_DELIVERY_FAILED'); }
+}
+export async function telegramApi(method: 'sendMessage' | 'answerCallbackQuery' | 'getWebhookInfo' | 'setWebhook', body: Record<string, unknown>) {
+  const config = await getTelegramConfig();
+  if (!config.botToken) throw new TelegramDeliveryError(400);
+  const response = await fetchTelegram('https://api.telegram.org/bot' + encodeURIComponent(config.botToken) + '/' + method, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const result = await response.json() as { ok?: boolean; result?: { message_id?: number; url?: string; pending_update_count?: number }; parameters?: { retry_after?: number } };
+  if (!response.ok || !result.ok) throw new TelegramDeliveryError(response.status, Math.min(86400, Math.max(0, result.parameters?.retry_after ?? 0)));
+  return result.result;
+}

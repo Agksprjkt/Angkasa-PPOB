@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { UserRound, Wallet } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePPOB } from '@/context/PPOBContext';
 import Header from '@/components/Header';
@@ -13,12 +14,15 @@ import FeaturedProductsSection from '@/components/FeaturedProductsSection';
 import ProductCategoryGrid from '@/components/ProductCategoryGrid';
 import { AuthModal, DepositModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
 import { PRODUCT_CATEGORY_ORDER } from '@/lib/product-categories';
+import { consumeLoginWelcome, wibGreeting } from '@/lib/login-welcome';
 import type { ProductCategory } from '@/types/ppob';
 
 export default function HomePage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isGuest, authPending } = usePPOB();
+  const { isGuest, authPending, currentUser, balance } = usePPOB();
+  const [greetingNow, setGreetingNow] = useState(() => new Date());
+  const [welcomeActive, setWelcomeActive] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'home' | 'promo' | 'orders' | 'account'>('home');
   const requestedCategory = searchParams.get('category');
@@ -26,6 +30,37 @@ export default function HomePage() {
 
   const [isDepositModalOpen, setIsDepositModalOpen, depositVisited] = useDeferredModal();
   const [isAuthModalOpen, setIsAuthModalOpen, authVisited] = useDeferredModal();
+
+  useEffect(() => {
+    if (authPending) return;
+    let active = true;
+    const checkTimer = window.setTimeout(() => {
+      if (!active) return;
+      const showWelcome = Boolean(currentUser) && consumeLoginWelcome();
+      setWelcomeActive(showWelcome);
+      setGreetingNow(new Date());
+      if (showWelcome) {
+        window.setTimeout(() => {
+          if (active) setWelcomeActive(false);
+        }, 10_000);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(checkTimer);
+    };
+  }, [authPending, currentUser]);
+
+  useEffect(() => {
+    if (authPending || !currentUser) return;
+    const timer = window.setInterval(() => setGreetingNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [authPending, currentUser]);
+  const accountGreeting = !currentUser
+    ? 'Selamat datang'
+    : welcomeActive
+      ? 'Selamat datang'
+      : wibGreeting(greetingNow);
 
   useEffect(() => {
     if (!requestedCategory || !PRODUCT_CATEGORY_ORDER.includes(requestedCategory as ProductCategory)) {
@@ -74,7 +109,38 @@ export default function HomePage() {
               <div className="mx-auto max-w-6xl">
                 <StorefrontSections />
               </div>
-              <ProductCategoryGrid variant="home" />
+              <div className="space-y-3">
+                <section className="storefront-account-strip" aria-label="Informasi akun dan saldo" aria-busy={authPending}>
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="storefront-account-strip-icon" aria-hidden="true">
+                      <UserRound className="h-4 w-4" strokeWidth={1.7} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="storefront-account-strip-label">{authPending ? 'Akun' : accountGreeting}</p>
+                      <p className="truncate text-sm font-semibold" title={currentUser?.name}>
+                        {authPending ? 'Memuat akun...' : currentUser?.name || 'Pelanggan baru'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="storefront-account-strip-balance">
+                    {authPending ? (
+                      <span className="text-xs">Memuat saldo...</span>
+                    ) : currentUser ? (
+                      <>
+                        <p className="storefront-account-strip-label inline-flex items-center gap-1.5">
+                          <Wallet className="h-3 w-3" aria-hidden="true" /> Sisa saldo
+                        </p>
+                        <p className="storefront-account-strip-amount">Rp {balance.toLocaleString('id-ID')}</p>
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => setIsAuthModalOpen(true)} className="storefront-account-strip-login">
+                        Masuk akun
+                      </button>
+                    )}
+                  </div>
+                </section>
+                <ProductCategoryGrid variant="home" />
+              </div>
           </div>
         </main>
 

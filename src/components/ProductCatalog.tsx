@@ -13,6 +13,8 @@ import {
   sameProviderName,
 } from '@/lib/provider-alias';
 import { Card, CardContent } from '@/components/ui/card';
+import PhonePurchaseDrawer from '@/components/PhonePurchaseDrawer';
+import { PHONE_PURCHASE_KEY, phoneProviders, readPurchasePhone } from '@/lib/phone-purchase';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,12 +25,13 @@ import {
   isPhoneDestinationCategory,
   normalizeOrderDestination,
 } from '@/lib/order-input-validation';
-import { detectMobileOperator } from '@/lib/phone';
+import { detectMobileOperator, normalizeMobileNumber } from '@/lib/phone';
 import { resolveStoredVariant } from '@/lib/product-variant';
 import ProductTypeFilters from '@/components/ProductTypeFilters';
 import { getGameProductGroup, buildGameProductGroups } from '@/lib/game-product-group';
 import { sortStorefrontProducts } from '@/lib/storefront-product-order';
-import { categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
+import { groupAndSortDataProducts, parseDataProduct } from '@/lib/data-product-order';
+import { activeProductCategories, categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
 import { isPostpaidCategory, isPostpaidProduct, postpaidCategoriesOf } from '@/lib/product-kind';
 import { discountPercent } from '@/lib/product-pricing';
 import BillInquiryFlow from '@/components/BillInquiryFlow';
@@ -63,6 +66,7 @@ interface ProductCatalogProps {
     customerName?: string,
     serverZoneId?: string
   ) => void;
+  selectedProductId?: string;
 }
 
 const categoryLabels: Record<string, string> = {
@@ -136,6 +140,7 @@ export default function ProductCatalog({
   onCategoryChange,
   onRequireAuth,
   onSelectProduct,
+  selectedProductId,
 }: ProductCatalogProps) {
   const { products, role, catalogPending } = usePPOB();
   const router = useRouter();
@@ -152,10 +157,20 @@ export default function ProductCatalog({
   }, []);
   const availableCategories = useMemo(() => [...new Set([
     ...categoryOrder,
-    ...products.filter((product) => !product.customCategoryId).map((product) => product.category),
-    ...customCategories.map((category) => category.slug),
-  ])], [products, customCategories]);
+    ...activeProductCategories(products),
+  ])], [products]);
   const [destinationNumber, setDestinationNumber] = useState('');
+  useEffect(() => {
+    if (view !== 'provider' || !initialOperator || !['pulsa', 'data'].includes(initialCategory)) return;
+    try {
+      const number = readPurchasePhone(sessionStorage.getItem(PHONE_PURCHASE_KEY), initialCategory, initialOperator);
+      // Hydrate tab-local checkout data only after mounting, never during SSR.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (number) setDestinationNumber(number);
+    } catch {
+      // Direct checkout remains usable when browser storage is unavailable.
+    }
+  }, [view, initialCategory, initialOperator]);
   const [selectedOperator, setSelectedOperator] = useState<string>(initialOperator ?? 'All');
 
   // Game Specific Inputs
@@ -234,9 +249,9 @@ export default function ProductCatalog({
     )].sort((a, b) => a.localeCompare(b, 'id')),
     [products, activeCategory],
   );
-  const detectedOperator = availableOperators.find(
-    (operator) => operator.toLowerCase() === detectedOperatorFromNumber?.toLowerCase(),
-  ) ?? null;
+  const detectedProviders = detectedOperatorFromNumber
+    ? phoneProviders(products, activeCategory, detectedOperatorFromNumber) : [];
+  const detectedOperator = detectedProviders.length === 1 ? detectedProviders[0] : null;
   // Only warn when the buyer has effectively chosen a provider: an untouched
   // "All" filter is not a choice, and the mismatch is already visible in the pills.
   const operatorMismatch = (() => {
@@ -441,7 +456,10 @@ export default function ProductCatalog({
 
       return true;
     });
-    return sortStorefrontProducts(filtered, role === 'agent');
+    const sorted = sortStorefrontProducts(filtered, role === 'agent');
+    return activeCategory === 'data'
+      ? groupAndSortDataProducts(sorted, role === 'agent').flatMap(({ products: groupProducts }) => groupProducts)
+      : sorted;
   }, [
     products,
     role,
@@ -457,9 +475,12 @@ export default function ProductCatalog({
     initialOperator,
   ]);
 
+  const normalizedPhoneNumber = isPhoneDestinationCategory(activeCategory)
+    ? normalizeMobileNumber(destinationNumber)
+    : null;
   const isTargetReady = (() => {
     if (isPhoneDestinationCategory(activeCategory)) {
-      return destinationNumber.replace(/\D/g, '').length >= 8;
+      return Boolean(normalizedPhoneNumber);
     }
     if (hasGenericDestination(activeCategory)) {
       return destinationNumber.trim().length >= 3 && destinationNumber.trim().length <= 128;
@@ -519,6 +540,19 @@ export default function ProductCatalog({
   }, [products, activeCategory, productSearch, isPostpaidView]);
 
   if (view === 'browse') {
+    if (!showCategoryPicker && !promoOnly && ['pulsa', 'data'].includes(activeCategory)) {
+      return (
+        <Card className="overflow-hidden border-slate-200/80 shadow-sm">
+          <CardContent className="min-h-32 p-4 sm:p-6">
+            <p className="text-sm text-slate-600">
+              Masukkan nomor tujuan untuk membuka pilihan produk.
+            </p>
+            <PhonePurchaseDrawer key={activeCategory} category={activeCategory} />
+          </CardContent>
+        </Card>
+      );
+    }
+
     return (
       <Card className="overflow-hidden border-slate-200/80 shadow-sm">
         {showCategoryPicker && (
@@ -537,16 +571,16 @@ export default function ProductCatalog({
                     onCategoryChange?.(category);
                   }}
                   aria-pressed={isActive}
-                  className={`storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
+                  className={`storefront-category-tile storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
                     isActive
-                      ? (categoryStyles[category]?.active ?? "border-slate-200 bg-slate-100 text-slate-700")
-                      : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      ? `storefront-category-tile-active ${categoryStyles[category]?.active ?? "border-slate-200 bg-slate-100 text-slate-700"}`
+                      : 'border-slate-200/70 bg-white/60 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  <span className={`flex h-8 w-8 items-center justify-center ${(categoryStyles[category]?.icon ?? "text-slate-600")}`}>
+                  <span className={`storefront-category-icon flex h-8 w-8 items-center justify-center rounded-xl ${(categoryStyles[category]?.icon ?? "text-slate-600")}`}>
                     <Icon className="h-5 w-5" />
                   </span>
-                  <span>{categoryLabels[category] ?? dynamicCategoryLabel(category)}</span>
+                  <span className="storefront-category-label">{categoryLabels[category] ?? dynamicCategoryLabel(category)}</span>
                 </button>
               );
             })}
@@ -660,16 +694,16 @@ export default function ProductCatalog({
                 setSelectedOperator('All');
                 setSelectedVariant('Semua');
               }}
-              className={`storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
+              className={`storefront-category-tile storefront-interactive flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2 text-xs font-semibold transition-colors ${
                 isActive
-                  ? (categoryStyles[category]?.active ?? "border-slate-200 bg-slate-100 text-slate-700")
-                  : 'border-transparent bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  ? `storefront-category-tile-active ${categoryStyles[category]?.active ?? "border-slate-200 bg-slate-100 text-slate-700"}`
+                  : 'border-slate-200/70 bg-white/60 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
-              <span className={`flex h-8 w-8 items-center justify-center ${(categoryStyles[category]?.icon ?? "text-slate-600")}`}>
+              <span className={`storefront-category-icon flex h-8 w-8 items-center justify-center rounded-xl ${(categoryStyles[category]?.icon ?? "text-slate-600")}`}>
                 <Icon className="h-5 w-5" />
               </span>
-              <span>{categoryLabels[category] ?? dynamicCategoryLabel(category)}</span>
+              <span className="storefront-category-label">{categoryLabels[category] ?? dynamicCategoryLabel(category)}</span>
             </button>
           );
         })}
@@ -694,10 +728,13 @@ export default function ProductCatalog({
               <div className="relative">
                 <Input
                   id="telco-phone"
-                  type="tel"
-                  placeholder={hasGenericDestination(activeCategory) ? 'Masukkan nomor tujuan' : 'Contoh: 081234567890'}
+                  type={hasGenericDestination(activeCategory) ? 'text' : 'tel'}
+                  maxLength={hasGenericDestination(activeCategory) ? 128 : 32}
+                  placeholder={hasGenericDestination(activeCategory) ? 'Masukkan ID / nomor tujuan' : 'Contoh: 081234567890'}
                   value={destinationNumber}
-                  onChange={(e) => setDestinationNumber(e.target.value)}
+                  onChange={(e) => {
+                    setDestinationNumber(e.target.value);
+                  }}
                   className={`text-base font-medium tracking-wide h-11 ${isPhoneDestinationCategory(activeCategory) ? 'pr-32' : ''}`}
                 />
                 {!promoOnly && isPhoneDestinationCategory(activeCategory) && detectedOperator && (
@@ -720,6 +757,14 @@ export default function ProductCatalog({
                     type="button"
                     onClick={() => {
                       if (view === 'provider') {
+                        try {
+                          sessionStorage.setItem(PHONE_PURCHASE_KEY, JSON.stringify({
+                            number: normalizedPhoneNumber, category: activeCategory,
+                            provider: operatorMismatch.detected, createdAt: Date.now(),
+                          }));
+                        } catch {
+                          // The destination can still be entered on the provider page.
+                        }
                         router.push(
                           `/checkout/${encodeURIComponent(activeCategory)}/${encodeURIComponent(operatorMismatch.detected)}`,
                         );
@@ -1021,10 +1066,17 @@ export default function ProductCatalog({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
-              {[...filteredProducts, ...(isPostpaidView ? regularBillProducts : []).filter((product) =>
-            !filteredProducts.some((item) => item.id === product.id),
-          )].map((product) => {
+            <>
+            {(activeCategory === 'data'
+              ? groupAndSortDataProducts(filteredProducts, role === 'agent')
+              : [{ group: '', products: [...filteredProducts, ...(isPostpaidView ? regularBillProducts : []).filter((product) =>
+                  !filteredProducts.some((item) => item.id === product.id))] }]
+            ).map(({ group, products: groupProducts }) => (
+              <section key={group} aria-label={group ? `Paket ${group.toLocaleLowerCase('id-ID')}` : undefined} className="mb-4 last:mb-0">
+                {group && <h3 className="mb-2 border-b border-slate-200 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">{group}</h3>}
+                <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+                  {groupProducts.map((product) => {
+                const { duration, quota } = parseDataProduct(product);
                 const userPrice = product.sellPriceUser;
                 const memberPrice = product.sellPriceAgent ?? userPrice;
                 const activePrice = role === 'agent' ? memberPrice : userPrice;
@@ -1034,6 +1086,7 @@ export default function ProductCatalog({
                   gameRequiresServerZone(product.operator);
                 const validGameInput = /^[a-zA-Z0-9._-]{4,64}$/.test(gameUserId.trim()) &&
                   (!requiresZone || /^\d{1,10}$/.test(gameZoneId.trim()));
+                const isSelected = selectedProductId === product.id;
 
                 return (
                   <button
@@ -1043,6 +1096,7 @@ export default function ProductCatalog({
                     aria-label={`Pilih ${product.name}${
                       product.promoBadge?.trim() ? `, badge ${product.promoBadge.trim()}` : ''
                     }${discount ? `, diskon ${discount} persen` : ''}, ${activePrice.toLocaleString('id-ID')} rupiah`}
+                    aria-pressed={isSelected}
                     onClick={() => {
                       let dest = destinationNumber;
                       let cust: string | undefined;
@@ -1075,8 +1129,28 @@ export default function ProductCatalog({
                         zone,
                       );
                     }}
-                    className="storefront-interactive liquid-product-card group flex min-h-28 min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white/60 p-3 text-left transition-all hover:border-blue-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55 sm:p-3.5"
+                    className={`storefront-interactive liquid-product-card group relative flex min-h-28 min-w-0 flex-col justify-between rounded-xl border p-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55 sm:p-3.5 ${
+                      isSelected
+                        ? 'product-card-selected border-sky-500 bg-sky-50/80 ring-2 ring-sky-500/20 shadow-[0_8px_24px_rgba(14,165,233,0.14)]'
+                        : 'border-slate-200 bg-white/60 hover:border-blue-300 hover:shadow-sm'
+                    }`}
                   >
+                    {isSelected && (
+                      <span className="product-card-selected-badge absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-sky-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-sm">
+                        <span aria-hidden="true" className="product-card-selected-check flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white text-sky-700">
+                          ✓
+                        </span>
+                        Dipilih
+                      </span>
+                    )}
+                    {isSelected && (
+                      <span className="sr-only">Produk terpilih</span>
+                    )}
+                    {activeCategory === 'data' && (
+                      <p className="mb-1 text-[10px] font-semibold text-slate-500">
+                        {duration ? `${duration} hari` : 'Masa aktif tidak diketahui'}{quota ? ` / ${quota} GB` : ''}
+                      </p>
+                    )}
                     {(discount || product.promoBadge?.trim()) && (
                       <div className="mb-2 flex min-w-0 items-start justify-between gap-1.5">
                         {product.promoBadge?.trim() ? (
@@ -1132,6 +1206,9 @@ export default function ProductCatalog({
                 );
               })}
             </div>
+              </section>
+            ))}
+            </>
           )}
         </div>
         )}
@@ -1143,23 +1220,23 @@ export default function ProductCatalog({
             <h3 className="text-sm font-semibold text-slate-800">{billProducts.length === 1 ? 'Cek tagihan' : 'Pilih produk pascabayar'}</h3>
             {billProducts.length === 0 ? (
               <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">Belum ada produk pascabayar aktif. Aktifkan produk di dashboard lalu muat ulang halaman.</p>
+            ) : billProducts.length === 1 ? (
+              <article className="rounded-xl border border-slate-200 bg-white p-4">
+                <h4 className="font-semibold text-slate-900">{billProducts[0].name}</h4>
+                {billProducts[0].description.trim() && (
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{billProducts[0].description}</p>
+                )}
+                <BillInquiryFlow
+                  products={billProducts}
+                  selectedProductId={billProducts[0].id}
+                  onRequireAuth={() => onRequireAuth?.()}
+                />
+              </article>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {billProducts.map((billProduct) => (
-                  <article key={billProduct.id} className="rounded-xl border border-slate-200 bg-white p-4">
-                    <h4 className="font-semibold text-slate-900">{billProduct.name}</h4>
-                    {billProduct.description.trim() && (
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{billProduct.description}</p>
-                    )}
-                    <BillInquiryFlow
-                      key={billProduct.id}
-                      products={[billProduct]}
-                      selectedProductId={billProduct.id}
-                      onRequireAuth={() => onRequireAuth?.()}
-                    />
-                  </article>
-                ))}
-              </div>
+              <BillInquiryFlow
+                products={billProducts}
+                onRequireAuth={() => onRequireAuth?.()}
+              />
             )}
           </section>
         )}

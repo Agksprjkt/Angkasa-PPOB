@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
   const transaction = await db
     .select({
       id: transactions.id,
+      referenceId: transactions.referenceId,
       status: transactions.status,
       paymentMethod: transactions.paymentMethod,
       invoiceId: transactions.invoiceId,
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (response) {
-      await applyDigiflazzTransactionStatus(transaction.id, response);
+      await applyDigiflazzTransactionStatus(transaction.id, response, transaction.referenceId);
     } else if (transaction.paymentMethod === 'balance' && transaction.productVendorCode) {
       // No usable payload status: fall back to a provider re-query.
       const config = await getDigiflazzConfig();

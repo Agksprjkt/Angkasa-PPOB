@@ -66,7 +66,7 @@ export default function CheckoutModal({
 
   return (
     <Drawer open onOpenChange={(open) => { if (!open && !isLoading) onClose(); }} modal={false} swipeDirection="down">
-      <DrawerContent side="bottom" showBackdrop={false} className="max-h-[92dvh] overflow-hidden rounded-t-2xl p-0">
+      <DrawerContent side="bottom" className="max-h-[92dvh] overflow-hidden rounded-t-2xl p-0">
         <DrawerTitle className="sr-only">Checkout pesanan</DrawerTitle>
         <DrawerDescription className="sr-only">Periksa ringkasan, isi kontak, lalu pilih cara pembayaran.</DrawerDescription>
         <div className="bg-white rounded-2xl max-w-md w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden max-h-[92dvh] flex flex-col">
@@ -114,6 +114,17 @@ export default function CheckoutModal({
               <div className="text-xs text-slate-600 flex justify-between">
                 <span>Nama Terdaftar:</span>
                 <span className="font-semibold text-slate-900">{customerName}</span>
+              </div>
+            )}
+
+            {product.description.trim() && (
+              <div className="pt-2 border-t border-slate-200">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Deskripsi / instruksi transaksi
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-slate-600">
+                  {product.description}
+                </p>
               </div>
             )}
           </div>

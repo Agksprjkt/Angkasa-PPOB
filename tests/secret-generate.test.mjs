@@ -30,6 +30,7 @@ test('webhook secrets are hex so the vendor panel accepts them', () => {
   assert.equal(isStrongSecret(secret), true);
   assert.equal(webhookSecretProblem('digiflazzWebhookSecret', secret), null);
   assert.equal(generateSecretFor('digiflazzWebhookSecret', randomBytes).length, 64);
+  assert.equal(generateSecretFor('telegramWebhookSecret', randomBytes).length, 64);
   assert.equal(generateSecretFor('listenerWebhookSecret', randomBytes).length, 64);
   // Non-webhook secrets keep the shorter base64url form.
   assert.equal(generateSecretFor('frontendApiSecret', randomBytes).length, 43);
@@ -54,6 +55,7 @@ test('only known targets are accepted', () => {
 test('the auth secret is never stored by the dashboard', () => {
   assert.equal(isStoredSecretTarget('betterAuthSecret'), false);
   assert.equal(isStoredSecretTarget('digiflazzWebhookSecret'), true);
+  assert.equal(isStoredSecretTarget('telegramWebhookSecret'), true);
   assert.equal(isStoredSecretTarget('listenerWebhookSecret'), true);
   assert.equal(isStoredSecretTarget('frontendApiSecret'), true);
 });

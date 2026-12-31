@@ -109,6 +109,7 @@ export const sessions = sqliteTable('session', {
   ipAddress: text('ipAddress'),
   userAgent: text('userAgent'),
   deviceId: text('deviceId'),
+  lastActivityAt: integer('lastActivityAt', { mode: 'timestamp_ms' }),
   userId: text('userId')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
@@ -306,6 +307,7 @@ export const productProviderSettings = sqliteTable(
     pricingValue: integer('pricingValue').notNull().default(0),
     memberPricingType: text('memberPricingType').$type<'fixed' | 'percent'>().notNull().default('fixed'),
     memberPricingValue: integer('memberPricingValue').notNull().default(0),
+    variantPricingRules: text('variantPricingRules').notNull().default('[]'),
     // Another operator name this one is shown as, so multiple source operators
     // for the same brand can be presented as one card.
     aliasOf: text('aliasOf'),
@@ -839,3 +841,26 @@ export const orderLookupGrants = sqliteTable(
     ),
   ],
 );
+
+export const telegramJobs = sqliteTable('telegram_jobs', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  payload: text('payload').notNull(),
+  status: text('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  availableAt: integer('availableAt', { mode: 'timestamp_ms' }).notNull(),
+  leaseUntil: integer('leaseUntil', { mode: 'timestamp_ms' }),
+  leaseToken: text('leaseToken'),
+  messageId: text('messageId'),
+  lastError: text('lastError'),
+  createdAt: createdAt(),
+});
+export const telegramActions = sqliteTable('telegram_actions', {
+  id: text('id').primaryKey(), actorId: text('actorId').notNull(), chatId: text('chatId').notNull(),
+  action: text('action').notNull(), payload: text('payload').notNull(),
+  expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+  consumedAt: integer('consumedAt', { mode: 'timestamp_ms' }),
+});
+export const telegramRuntime = sqliteTable('telegram_runtime', {
+  id: text('id').primaryKey(), channelId: text('channelId').notNull(),
+});

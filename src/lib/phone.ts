@@ -27,6 +27,7 @@ export function normalizeMobileNumber(value: string): string | null {
 const operatorPrefixes: [string, string[]][] = [
   ['Telkomsel', ['0811', '0812', '0813', '0821', '0822', '0823', '0851', '0852', '0853']],
   ['Indosat', ['0814', '0815', '0816', '0855', '0856', '0857', '0858']],
+  ['AXIS', ['0831', '0832', '0833', '0838']],
   ['XL', ['0817', '0818', '0819', '0859', '0877', '0878']],
   ['Tri', ['0895', '0896', '0897', '0898', '0899']],
   ['Smartfren', ['0881', '0882', '0883', '0884', '0885', '0886', '0887', '0888', '0889']],
@@ -34,10 +35,11 @@ const operatorPrefixes: [string, string[]][] = [
 
 // Best effort only: number portability means a prefix is a hint, never proof.
 export function detectMobileOperator(value: string): string | null {
-  // Deliberately tolerant of a partially typed number: the badge should appear
-  // as soon as the first four digits identify the operator.
   const local = toLocalDigits(value);
   if (local.length < 4) return null;
+  if (local.startsWith('08515') || local.startsWith('08517')) return 'by.U';
+  // 0851 is shared by Telkomsel and by.U; wait for the fifth digit.
+  if (local === '0851') return null;
   const prefix = local.slice(0, 4);
   for (const [operator, prefixes] of operatorPrefixes) {
     if (prefixes.includes(prefix)) return operator;

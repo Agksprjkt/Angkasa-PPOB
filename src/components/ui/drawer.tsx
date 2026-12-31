@@ -4,7 +4,23 @@ import * as React from 'react';
 import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer';
 import { cn } from '@/lib/utils';
 
-const Drawer = DrawerPrimitive.Root;
+type DrawerRootProps = React.ComponentProps<typeof DrawerPrimitive.Root>;
+
+const Drawer: React.FC<DrawerRootProps> = ({
+  snapPoints,
+  defaultSnapPoint,
+  snapToSequentialPoints,
+  swipeDirection,
+  ...props
+}) => (
+  <DrawerPrimitive.Root
+    {...props}
+    swipeDirection={swipeDirection}
+    snapPoints={swipeDirection === 'right' ? snapPoints : snapPoints ?? [0.55, 0.92]}
+    defaultSnapPoint={swipeDirection === 'right' ? defaultSnapPoint : defaultSnapPoint ?? 0.55}
+    snapToSequentialPoints={swipeDirection === 'right' ? snapToSequentialPoints : snapToSequentialPoints ?? false}
+  />
+);
 const DrawerTrigger = DrawerPrimitive.Trigger;
 const DrawerClose = DrawerPrimitive.Close;
 
@@ -30,20 +46,20 @@ function DrawerContent({
 
   return (
     <DrawerPrimitive.Portal keepMounted>
-      {showBackdrop && <DrawerPrimitive.Backdrop className="pointer-events-auto fixed inset-0 z-[70] bg-slate-950/40 transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0" />}
+      {showBackdrop && <DrawerPrimitive.Backdrop className="pointer-events-auto fixed inset-0 z-[70] bg-slate-950/45 backdrop-blur-sm transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0" />}
       <DrawerPrimitive.Viewport className={viewportClass}>
         <DrawerPrimitive.Popup
           className={cn(positionClass, 'pointer-events-auto', className)}
           {...props}
         >
           {side === 'bottom' && (
-            <div
+            <DrawerPrimitive.SwipeArea
+              swipeDirection="up"
               aria-hidden="true"
-              className="mx-auto mt-2 flex h-8 w-16 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
-              data-base-ui-swipe-ignore="y"
+              className="mx-auto mt-2 flex h-8 w-16 shrink-0 cursor-grab touch-none items-center justify-center rounded-full active:cursor-grabbing"
             >
               <span className="h-1.5 w-10 rounded-full bg-slate-300" />
-            </div>
+            </DrawerPrimitive.SwipeArea>
           )}
           {children}
         </DrawerPrimitive.Popup>

@@ -1,9 +1,13 @@
 import {
+  Clock3,
+  Droplet,
   FileText,
   Gamepad2,
   LayoutGrid,
+  ShieldCheck,
   Smartphone,
   Ticket,
+  Tv,
   Wallet,
   Wifi,
   Zap,
@@ -20,6 +24,29 @@ export const PRODUCT_CATEGORY_ORDER: ProductCategory[] = [
   'pln',
   'tagihan',
 ];
+
+const homeCategoryPriority = [
+  ['pulsa'],
+  ['data'],
+  ['pln', 'tokenpln'],
+  ['pdam'],
+  ['bpjs'],
+  ['tv', 'tvkabel', 'televisi'],
+  ['ewallet'],
+];
+
+const dynamicCategoryIcons: Record<string, LucideIcon> = {
+  aktivasiperdana: Smartphone,
+  bpjs: ShieldCheck,
+  lainnya: LayoutGrid,
+  masaaktif: Clock3,
+  paketsmstelpon: Smartphone,
+  pdam: Droplet,
+  tokenpln: Zap,
+  televisi: Tv,
+  tv: Tv,
+  tvkabel: Tv,
+};
 
 export const PRODUCT_CATEGORY_ITEMS: Partial<Record<
   ProductCategory,
@@ -81,9 +108,42 @@ export function decodeRouteCategory(value: string) {
 }
 
 export function productCategoryItem(category: ProductCategory) {
-  return PRODUCT_CATEGORY_ITEMS[category] ?? {
-    label: categoryLabel(category), icon: LayoutGrid, iconClass: 'text-slate-600', tileClass: 'bg-slate-100',
+  const item = PRODUCT_CATEGORY_ITEMS[category];
+  if (item) return item;
+  const normalizedCategory = category.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]/g, '');
+  const icon = dynamicCategoryIcons[normalizedCategory] ?? LayoutGrid;
+  return {
+    label: categoryLabel(category),
+    icon,
+    iconClass: 'text-slate-900',
+    tileClass: 'bg-lime-100',
   };
+}
+
+export function prioritizeHomeCategories(categories: readonly string[]) {
+  const rank = (category: string) => {
+    const normalized = category.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]/g, '');
+    const index = homeCategoryPriority.findIndex((aliases) =>
+      aliases.some((alias) => normalized === alias || normalized.includes(alias)),
+    );
+    return index < 0 ? homeCategoryPriority.length : index;
+  };
+  return [...categories].sort((a, b) => rank(a) - rank(b));
+}
+
+export function activeProductCategories(products: readonly {
+  status: string;
+  category: ProductCategory;
+  customCategoryId?: string | null;
+  customCategorySlug?: string | null;
+}[]) {
+  const categories = new Set<string>();
+  for (const product of products) {
+    if (product.status !== 'active') continue;
+    if (!product.customCategoryId && product.category) categories.add(product.category);
+    if (product.customCategorySlug) categories.add(product.customCategorySlug);
+  }
+  return [...categories];
 }
 
 export function categoryLabel(category: string) {

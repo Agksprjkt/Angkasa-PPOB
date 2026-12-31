@@ -20,6 +20,7 @@ import { sendOrderStatusPush } from '@/lib/server/web-push';
 export async function applyDigiflazzTransactionStatus(
   transactionId: string,
   response: DigiflazzTransactionResponse,
+  expectedReferenceId?: string,
 ) {
   const status = mapDigiflazzStatus(response.status, response.rc);
   return applyProviderTransactionStatus(transactionId, {
@@ -29,6 +30,7 @@ export async function applyDigiflazzTransactionStatus(
     sn: response.sn,
     trxId: response.trxId,
     vendorLabel: 'Digiflazz',
+    expectedReferenceId,
   });
 }
 
@@ -41,6 +43,7 @@ async function applyProviderTransactionStatus(
     sn?: string | null;
     trxId?: string;
     vendorLabel: string;
+    expectedReferenceId?: string;
   },
 ) {
   const { status } = response;
@@ -87,6 +90,7 @@ async function applyProviderTransactionStatus(
       .where(and(
         eq(transactions.id, transactionId),
         eq(transactions.status, 'pending'),
+        ...(response.expectedReferenceId ? [eq(transactions.referenceId, response.expectedReferenceId)] : []),
       ))
       .returning({
         id: transactions.id,

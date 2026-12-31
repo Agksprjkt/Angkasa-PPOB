@@ -32,8 +32,7 @@ interface OrderSummary {
   expiresAt: string | null;
 }
 
-// The grant only exists for a code lookup; it is what lets the invoice page show
-// the SN and receipt without asking the buyer to type the code again.
+// Public lookup returns masked status only; private details require owner access.
 const lookupGrantKey = 'payku:order-lookup-grant';
 
 function readStoredLookupGrant() {

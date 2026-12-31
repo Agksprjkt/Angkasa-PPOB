@@ -6,6 +6,11 @@ import { invalidateCatalog } from '@/lib/server/catalog-cache';
 import { getDatabase } from '@/lib/server/db/client';
 import { productProviderSettings, products } from '@/lib/server/db/schema';
 import type { ProductCategory } from '@/types/ppob';
+import {
+  parseVariantPricingRules,
+  resolvePricingValues,
+  type VariantPricingRule,
+} from '@/lib/product-pricing-rules';
 
 export const runtime = 'nodejs';
 
@@ -20,6 +25,35 @@ function isProviderInput(value: unknown): value is {
     typeof input.operator === 'string' &&
     input.operator.trim().length > 0 &&
     input.operator.length <= 200;
+}
+
+function normalizeVariantPricingRules(value: unknown): VariantPricingRule[] | null {
+  if (!Array.isArray(value)) return null;
+  const normalized: VariantPricingRule[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null;
+    const rule = item as Record<string, unknown>;
+    const variant = typeof rule.variant === 'string' ? rule.variant.trim() : '';
+    if (!variant || variant.length > 80) return null;
+    if (rule.pricingType !== 'fixed' && rule.pricingType !== 'percent') return null;
+    if (rule.memberPricingType !== 'fixed' && rule.memberPricingType !== 'percent') return null;
+    if (!Number.isSafeInteger(rule.pricingValue) || Number(rule.pricingValue) < 0) return null;
+    if (!Number.isSafeInteger(rule.memberPricingValue) || Number(rule.memberPricingValue) < 0) return null;
+    if (rule.pricingType === 'percent' && Number(rule.pricingValue) > 100) return null;
+    if (rule.memberPricingType === 'percent' && Number(rule.memberPricingValue) > 100) return null;
+    if (rule.pricingType === 'fixed' && Number(rule.pricingValue) > 1_000_000) return null;
+    if (rule.memberPricingType === 'fixed' && Number(rule.memberPricingValue) > 1_000_000) return null;
+    const key = variant.toLocaleLowerCase('id-ID');
+    if (normalized.some((current) => current.variant.toLocaleLowerCase('id-ID') === key)) return null;
+    normalized.push({
+      variant,
+      pricingType: rule.pricingType,
+      pricingValue: Number(rule.pricingValue),
+      memberPricingType: rule.memberPricingType,
+      memberPricingValue: Number(rule.memberPricingValue),
+    });
+  }
+  return normalized;
 }
 
 export async function GET(request: NextRequest) {
@@ -43,7 +77,10 @@ export async function GET(request: NextRequest) {
     ))
     .limit(1);
   return NextResponse.json({
-    settings: settings ?? {
+    settings: settings ? {
+      ...settings,
+      variantPricingRules: parseVariantPricingRules(settings.variantPricingRules),
+    } : {
       id: null,
       category: providerCategory,
       operator: providerName,
@@ -54,6 +91,7 @@ export async function GET(request: NextRequest) {
       pricingValue: 0,
       memberPricingType: 'fixed',
       memberPricingValue: 0,
+      variantPricingRules: [],
       aliasOf: null,
     },
   });
@@ -81,6 +119,7 @@ export async function PUT(request: NextRequest) {
   const pricingValue = body.pricingValue;
   const memberPricingType = body.memberPricingType ?? pricingType;
   const memberPricingValue = body.memberPricingValue ?? pricingValue;
+  const variantPricingRules = normalizeVariantPricingRules(body.variantPricingRules ?? []);
   const applyPrices = body.applyPrices === true;
   // Empty or missing alias means "stand alone"; anything else points at another
   // operator in the same category so both vendors share one storefront card.
@@ -109,6 +148,7 @@ export async function PUT(request: NextRequest) {
     Number(memberPricingValue) < 0 ||
     (memberPricingType === 'percent' && Number(memberPricingValue) > 100) ||
     (memberPricingType === 'fixed' && Number(memberPricingValue) > 1_000_000)
+    || variantPricingRules === null
   ) {
     return NextResponse.json({ error: 'INVALID_PROVIDER_SETTINGS' }, { status: 400 });
   }
@@ -130,6 +170,7 @@ export async function PUT(request: NextRequest) {
           pricingValue: Number(pricingValue),
           memberPricingType,
           memberPricingValue: Number(memberPricingValue),
+          variantPricingRules: JSON.stringify(variantPricingRules),
           aliasOf,
         })
         .onConflictDoUpdate({
@@ -142,6 +183,7 @@ export async function PUT(request: NextRequest) {
             pricingValue: Number(pricingValue),
             memberPricingType,
             memberPricingValue: Number(memberPricingValue),
+            variantPricingRules: JSON.stringify(variantPricingRules),
             aliasOf,
             updatedAt: new Date(),
           },
@@ -156,17 +198,22 @@ export async function PUT(request: NextRequest) {
             eq(products.operator, normalizedOperator),
           ));
         for (const product of providerProducts) {
-          const markup = pricingType === 'percent'
-            ? Math.round(product.basePrice * Number(pricingValue) / 100)
-            : Number(pricingValue);
-          const memberMarkup = memberPricingType === 'percent'
-            ? Math.round(product.basePrice * Number(memberPricingValue) / 100)
-            : Number(memberPricingValue);
+          const prices = resolvePricingValues(
+            product.basePrice,
+            product.variant,
+            variantPricingRules,
+            {
+              pricingType,
+              pricingValue: Number(pricingValue),
+              memberPricingType,
+              memberPricingValue: Number(memberPricingValue),
+            },
+          );
           await tx
             .update(products)
             .set({
-              sellPriceUser: product.basePrice + markup,
-              sellPriceAgent: product.basePrice + memberMarkup,
+              sellPriceUser: prices.sellPriceUser,
+              sellPriceAgent: prices.sellPriceAgent,
               pricingSource: 'sync',
               updatedAt: new Date(),
             })
@@ -185,7 +232,12 @@ export async function PUT(request: NextRequest) {
     });
 
     await invalidateCatalog();
-    return NextResponse.json({ settings: savedSettings });
+    return NextResponse.json({
+      settings: savedSettings ? {
+        ...savedSettings,
+        variantPricingRules: parseVariantPricingRules(savedSettings.variantPricingRules),
+      } : savedSettings,
+    });
   } catch (error) {
     console.error(
       '[ADMIN_PRODUCT_PROVIDER_UPDATE_FAILED]',

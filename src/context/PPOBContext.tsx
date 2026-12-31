@@ -194,6 +194,40 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
   const sessionUser = authSession?.user;
   const sessionUserId = sessionUser?.id ?? null;
   const sessionRole = sessionUser?.role ?? 'guest';
+  const lastActivitySentAt = useRef(0);
+
+  useEffect(() => {
+    if (authPending || !sessionUserId) return;
+    let inFlight = false;
+    const sendActivity = () => {
+      if (document.visibilityState !== 'visible' || inFlight) return;
+      const now = Date.now();
+      if (now - lastActivitySentAt.current < 5 * 60 * 1000) return;
+      lastActivitySentAt.current = now;
+      inFlight = true;
+      void fetch('/api/session/activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+      }).then((response) => {
+        if (response.status === 401) void authClient.getSession();
+      }).catch((error: unknown) => {
+        console.error('[SESSION_ACTIVITY_UPDATE_FAILED]', error);
+      }).finally(() => {
+        inFlight = false;
+      });
+    };
+
+    const handleActivity = () => sendActivity();
+    document.addEventListener('pointerdown', handleActivity, { passive: true });
+    document.addEventListener('keydown', handleActivity);
+    window.addEventListener('popstate', handleActivity);
+    return () => {
+      document.removeEventListener('pointerdown', handleActivity);
+      document.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('popstate', handleActivity);
+    };
+  }, [authPending, sessionUserId]);
   const catalogReady = Boolean(
     catalog && catalog.userId === sessionUserId && catalog.role === sessionRole,
   );

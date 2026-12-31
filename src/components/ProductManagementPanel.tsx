@@ -9,6 +9,7 @@ import {
 } from '@/lib/client-image-compression';
 import { vendorLabelOf } from '@/lib/vendor-registry';
 import { resolveStoredVariant } from '@/lib/product-variant';
+import type { VariantPricingRule } from '@/lib/product-pricing-rules';
 import {
   getStorefrontGroupOptions,
   providerGroupKey,
@@ -102,6 +103,11 @@ const categoryIcons: Record<ProductCategory, typeof Smartphone> = {
 const formatRupiah = (value: number) =>
   `Rp ${value.toLocaleString('id-ID')}`;
 
+const normalizeIntegerInput = (input: HTMLInputElement) => {
+  input.value = input.value.replace(/^0+(?=\d)/, '');
+  return Number(input.value) || 0;
+};
+
 interface ProviderGroup {
   key: string;
   category: ProductCategory;
@@ -120,6 +126,7 @@ interface ProviderSettings {
   pricingValue: number;
   memberPricingType: 'fixed' | 'percent';
   memberPricingValue: number;
+  variantPricingRules: VariantPricingRule[];
   aliasOf: string | null;
 }
 
@@ -168,7 +175,7 @@ function ProviderDetailPanel({
     sourceOperators.find((source) => sameProviderName(source.operator, group.operator))?.operator ??
     sourceOperators[0]?.operator ??
     group.operator;
-  const [selectedSourceOperator, setSelectedSourceOperator] = useState(defaultSourceOperator);
+  const [selectedSourceOperator] = useState(defaultSourceOperator);
   const [selectedVendor, setSelectedVendor] = useState<'all' | Product['vendor']>('all');
   const sourceProducts = useMemo(
     () => group.allProducts.filter((product) =>
@@ -202,7 +209,15 @@ function ProviderDetailPanel({
     pricingValue: 0,
     memberPricingType: 'fixed',
     memberPricingValue: 0,
+    variantPricingRules: [],
     aliasOf: null,
+  });
+  const [variantRuleDraft, setVariantRuleDraft] = useState<VariantPricingRule>({
+    variant: '',
+    pricingType: 'fixed',
+    pricingValue: 0,
+    memberPricingType: 'fixed',
+    memberPricingValue: 0,
   });
   const [query, setQuery] = useState('');
   const [productPage, setProductPage] = useState(0);
@@ -340,27 +355,12 @@ function ProviderDetailPanel({
   const storefrontOperator = !isLoadingSettings && !settingsLoadError && settings.aliasOf?.trim()
     ? settings.aliasOf.trim()
     : selectedSourceOperator;
-  const groupHasManualName = group.allProducts.some((product) => product.storefrontGroup?.trim());
-  const displayedGroupName = groupHasManualName ? group.operator : storefrontOperator;
-  const previewProducts = allProducts.filter((product) => {
-    if (product.category !== group.category || product.status !== 'active') return false;
-    const aliasOf = sameProviderName(product.operator, selectedSourceOperator)
-      ? settings.aliasOf
-      : product.providerAlias;
-    const mappedOperator = resolveProviderName(
-      product.operator,
-      aliasOf,
-      product.storefrontGroup,
-    );
-    return sameProviderName(mappedOperator, displayedGroupName);
-  });
-  const previewVendorSummary = [...new Set(previewProducts.map((product) => product.vendor))]
-    .map((vendor) => ({
-      vendor,
-      count: previewProducts.filter((product) => product.vendor === vendor).length,
-    }));
 
-  const saveSettings = async (applyPrices: boolean) => {
+  const saveSettings = async (
+    applyPrices: boolean,
+    settingsOverride?: ProviderSettings,
+  ) => {
+    const settingsToSave = settingsOverride ?? settings;
     setIsSavingSettings(true);
     try {
       const response = await fetch('/api/admin/product-providers', {
@@ -369,7 +369,7 @@ function ProviderDetailPanel({
         body: JSON.stringify({
           category: group.category,
           operator: selectedSourceOperator,
-          ...settings,
+          ...settingsToSave,
           applyPrices,
         }),
       });
@@ -400,6 +400,45 @@ function ProviderDetailPanel({
     } finally {
       setIsSavingSettings(false);
     }
+  };
+
+  const selectVariantRule = (variant: string) => {
+    const existing = settings.variantPricingRules.find((rule) =>
+      rule.variant.toLocaleLowerCase('id-ID') === variant.toLocaleLowerCase('id-ID'),
+    );
+    setVariantRuleDraft(existing ?? {
+      variant,
+      pricingType: 'fixed',
+      pricingValue: 0,
+      memberPricingType: 'fixed',
+      memberPricingValue: 0,
+    });
+  };
+
+  const saveVariantRule = async () => {
+    const variant = variantRuleDraft.variant.trim();
+    if (!variant) {
+      addToast('Tipe produk diperlukan', 'Pilih tipe produk sebelum menyimpan aturan.', 'error');
+      return;
+    }
+    const nextRules = settings.variantPricingRules.filter((rule) =>
+      rule.variant.toLocaleLowerCase('id-ID') !== variant.toLocaleLowerCase('id-ID'),
+    );
+    nextRules.push({ ...variantRuleDraft, variant });
+    const nextSettings = { ...settings, variantPricingRules: nextRules };
+    setSettings(nextSettings);
+    await saveSettings(false, nextSettings);
+  };
+
+  const removeVariantRule = async (variant: string) => {
+    const nextSettings = {
+      ...settings,
+      variantPricingRules: settings.variantPricingRules.filter((rule) =>
+        rule.variant.toLocaleLowerCase('id-ID') !== variant.toLocaleLowerCase('id-ID'),
+      ),
+    };
+    setSettings(nextSettings);
+    await saveSettings(false, nextSettings);
   };
 
   const uploadAsset = async (kind: 'icon' | 'cover', file?: File) => {
@@ -616,86 +655,6 @@ function ProviderDetailPanel({
         <ArrowLeft aria-hidden="true" className="h-5 w-5" />
         Kembali ke {(categoryLabels[group.category] ?? group.category)} {group.operator}
       </button>
-
-      <section className="grid gap-4 rounded-xl border border-border border-l-4 border-l-sky-500 bg-card p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <div className="space-y-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-              Pratinjau etalase · {(categoryLabels[group.category] ?? group.category)}
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-slate-950">{displayedGroupName}</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {previewProducts.length} produk aktif akan tampil dalam kelompok ini.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {previewVendorSummary.map(({ vendor, count }) => (
-              <span
-                key={vendor}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1.5 text-xs text-slate-700"
-              >
-                <span className="font-semibold">{vendor}</span>
-                <span className="text-slate-500">{count} produk tampil</span>
-              </span>
-            ))}
-          </div>
-          {previewProducts.length > 0 ? (
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-              {previewProducts.slice(0, 4).map((product) => (
-                <li key={product.id}>
-                  {product.name} <span className="text-slate-400">· {vendorLabelOf(product)}</span>
-                </li>
-              ))}
-              {previewProducts.length > 4 && (
-                <li className="font-medium text-slate-700">+{previewProducts.length - 4} produk lain</li>
-              )}
-            </ul>
-          ) : (
-            <p className="text-xs text-slate-500">Belum ada produk yang akan tampil di etalase.</p>
-          )}
-        </div>
-
-        <div className="space-y-2 border-t border-border pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-          <div>
-            <p className="text-sm font-semibold text-slate-900">Pilih sumber operator</p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Atur nama etalase dan produk aktif per sumber; provider lain tidak ikut berubah.
-            </p>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            {sourceOperators.map((source) => {
-              const sourceActiveCount = source.products.filter((product) => product.status === 'active').length;
-              const isSelected = sameProviderName(source.operator, selectedSourceOperator);
-              return (
-                <button
-                  key={source.operator}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setSelectedSourceOperator(source.operator);
-                    setSelectedVendor('all');
-                    setProductPage(0);
-                    setQuery('');
-                  }}
-                  className={`flex min-h-11 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
-                    isSelected
-                      ? 'border-sky-500 bg-muted text-slate-950'
-                      : 'border-border bg-card text-slate-700 hover:border-sky-400 hover:bg-muted'
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{source.operator}</span>
-                    <span className="block truncate text-[11px] text-slate-500">{source.vendors.join(' · ')}</span>
-                  </span>
-                  <span className="shrink-0 text-xs tabular-nums text-slate-500">
-                    {sourceActiveCount}/{source.products.length} tampil
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
 
       <details open className="rounded-xl border border-slate-200 bg-white">
         <summary className="cursor-pointer list-none border-b border-slate-200 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
@@ -945,9 +904,12 @@ function ProviderDetailPanel({
                     max={pricing.type === 'percent' ? 100 : 1000000}
                     step={1}
                     value={pricing.value}
-                    onChange={(event) => setSettings((current) => isMember
-                      ? { ...current, memberPricingValue: Number(event.target.value) || 0 }
-                      : { ...current, pricingValue: Number(event.target.value) || 0 })}
+                    onChange={(event) => {
+                      const value = normalizeIntegerInput(event.currentTarget);
+                      setSettings((current) => isMember
+                        ? { ...current, memberPricingValue: value }
+                        : { ...current, pricingValue: value });
+                    }}
                     className="h-9"
                   />
                 </label>
@@ -959,6 +921,126 @@ function ProviderDetailPanel({
               </div>
             );
           })}
+        </div>
+        <div className="grid gap-4 border-b border-slate-100 p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="space-y-3">
+            <div>
+              <h3 className="font-semibold text-slate-900">Aturan per tipe produk</h3>
+              <p className="text-xs text-slate-500">
+                Pilih tipe untuk memberi margin berbeda. Tipe tanpa aturan memakai aturan provider di atas.
+              </p>
+            </div>
+            <label className="space-y-1.5 text-xs font-medium text-slate-600">
+              Tipe produk
+              <select
+                value={variantRuleDraft.variant}
+                onChange={(event) => selectVariantRule(event.target.value)}
+                className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
+              >
+                <option value="">Pilih tipe produk</option>
+                {variantOptions.map((variant) => (
+                  <option key={variant} value={variant}>{variant}</option>
+                ))}
+              </select>
+            </label>
+            {variantRuleDraft.variant && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {([
+                  {
+                    key: 'public',
+                    title: 'Harga jual',
+                    type: variantRuleDraft.pricingType,
+                    value: variantRuleDraft.pricingValue,
+                  },
+                  {
+                    key: 'member',
+                    title: 'Harga member',
+                    type: variantRuleDraft.memberPricingType,
+                    value: variantRuleDraft.memberPricingValue,
+                  },
+                ] as const).map((pricing) => {
+                  const isMember = pricing.key === 'member';
+                  return (
+                    <div key={pricing.key} className="grid gap-2">
+                      <label className="space-y-1 text-xs font-medium text-slate-600">
+                        {pricing.title}
+                        <select
+                          value={pricing.type}
+                          onChange={(event) => setVariantRuleDraft((current) => isMember
+                            ? { ...current, memberPricingType: event.target.value as VariantPricingRule['memberPricingType'] }
+                            : { ...current, pricingType: event.target.value as VariantPricingRule['pricingType'] })}
+                          className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
+                        >
+                          <option value="fixed">Markup nominal rupiah</option>
+                          <option value="percent">Markup persentase</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-xs font-medium text-slate-600">
+                        Nilai
+                        <Input
+                          type="number"
+                          min={0}
+                          max={pricing.type === 'percent' ? 100 : 1000000}
+                          step={1}
+                          value={pricing.value}
+                          onChange={(event) => {
+                            const value = normalizeIntegerInput(event.currentTarget);
+                            setVariantRuleDraft((current) => isMember
+                              ? { ...current, memberPricingValue: value }
+                              : { ...current, pricingValue: value });
+                          }}
+                          className="h-9"
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void saveVariantRule()}
+                  disabled={isSavingSettings}
+                  className="sm:col-span-2"
+                >
+                  Simpan Aturan Tipe
+                </Button>
+              </div>
+            )}
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-slate-600">Aturan tersimpan</p>
+            {settings.variantPricingRules.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">
+                Belum ada aturan tipe. Semua produk memakai aturan provider.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {settings.variantPricingRules.map((rule) => (
+                  <div key={rule.variant} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3">
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">{rule.variant}</p>
+                      <p className="text-xs text-slate-500">
+                        Publik: {rule.pricingType === 'percent'
+                          ? `${rule.pricingValue}%`
+                          : `Rp ${rule.pricingValue.toLocaleString('id-ID')}`}
+                        {' · '}Member: {rule.memberPricingType === 'percent'
+                          ? `${rule.memberPricingValue}%`
+                          : `Rp ${rule.memberPricingValue.toLocaleString('id-ID')}`}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={() => selectVariantRule(rule.variant)}>
+                        Edit
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void removeVariantRule(rule.variant)}>
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left text-sm">
@@ -1223,9 +1305,12 @@ function ProviderDetailPanel({
                             min={product.basePrice}
                             step={1}
                             value={productDraft.sellPriceUser}
-                            onChange={(event) => setProductDraft((current) => current
-                              ? { ...current, sellPriceUser: Number(event.target.value) || 0 }
-                              : current)}
+                            onChange={(event) => {
+                              const value = normalizeIntegerInput(event.currentTarget);
+                              setProductDraft((current) => current
+                                ? { ...current, sellPriceUser: value }
+                                : current);
+                            }}
                             className="h-9 text-right"
                           />
                           <Input
@@ -1234,12 +1319,15 @@ function ProviderDetailPanel({
                               min={0}
                               step={1}
                               value={productDraft.sellPriceUser - product.basePrice}
-                              onChange={(event) => setProductDraft((current) => current
-                                ? {
-                                    ...current,
-                                    sellPriceUser: product.basePrice + (Number(event.target.value) || 0),
-                                  }
-                                : current)}
+                              onChange={(event) => {
+                                const value = normalizeIntegerInput(event.currentTarget);
+                                setProductDraft((current) => current
+                                  ? {
+                                      ...current,
+                                      sellPriceUser: product.basePrice + value,
+                                    }
+                                  : current);
+                              }}
                               className="h-8 text-right text-xs"
                           />
                           <span className="block text-right text-[11px] text-slate-500">Markup jual</span>
@@ -1261,12 +1349,12 @@ function ProviderDetailPanel({
                           min={productDraft.sellPriceUser + 1}
                           step={1}
                           value={productDraft.compareAtPrice ?? ''}
-                          onChange={(event) => setProductDraft((current) => current
-                            ? {
-                                ...current,
-                                compareAtPrice: event.target.value ? Number(event.target.value) || 0 : null,
-                              }
-                            : current)}
+                          onChange={(event) => {
+                            const value = normalizeIntegerInput(event.currentTarget);
+                            setProductDraft((current) => current
+                              ? { ...current, compareAtPrice: event.target.value ? value : null }
+                              : current);
+                          }}
                           className="ml-auto h-9 w-32 text-right"
                         />
                       ) : (
@@ -1282,9 +1370,12 @@ function ProviderDetailPanel({
                             min={product.basePrice}
                             step={1}
                             value={productDraft.sellPriceAgent}
-                            onChange={(event) => setProductDraft((current) => current
-                              ? { ...current, sellPriceAgent: Number(event.target.value) || 0 }
-                              : current)}
+                            onChange={(event) => {
+                              const value = normalizeIntegerInput(event.currentTarget);
+                              setProductDraft((current) => current
+                                ? { ...current, sellPriceAgent: value }
+                                : current);
+                            }}
                             className="h-9 text-right"
                           />
                           <Input
@@ -1293,12 +1384,15 @@ function ProviderDetailPanel({
                               min={0}
                               step={1}
                               value={productDraft.sellPriceAgent - product.basePrice}
-                              onChange={(event) => setProductDraft((current) => current
-                                ? {
-                                    ...current,
-                                    sellPriceAgent: product.basePrice + (Number(event.target.value) || 0),
-                                  }
-                                : current)}
+                              onChange={(event) => {
+                                const value = normalizeIntegerInput(event.currentTarget);
+                                setProductDraft((current) => current
+                                  ? {
+                                      ...current,
+                                      sellPriceAgent: product.basePrice + value,
+                                    }
+                                  : current);
+                              }}
                               className="h-8 text-right text-xs"
                           />
                           <span className="block text-right text-[11px] font-normal text-slate-500">Markup member</span>

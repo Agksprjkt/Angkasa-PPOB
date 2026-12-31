@@ -80,7 +80,9 @@ export default function ProductCategoryPage() {
               <p className="text-xs font-medium text-blue-700">Kategori layanan</p>
               <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{label}</h1>
               <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                {provider ? `Pilih produk ${provider} untuk cek tagihan.` : 'Pilih provider untuk melihat produk yang tersedia.'}
+                {category === 'pulsa' || category === 'data'
+                  ? 'Masukkan nomor tujuan, periksa operator, lalu pilih produk.'
+                  : provider ? `Pilih produk ${provider} untuk cek tagihan.` : 'Pilih provider untuk melihat produk yang tersedia.'}
               </p>
             </div>
           </div>

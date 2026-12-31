@@ -143,7 +143,9 @@ export async function POST(request: NextRequest) {
           payableAmount: amount + randomInt(1, 1_000),
           type: method.type,
           paymentMethodId: method.id,
-          paymentMethodLabel: method.label,
+          paymentMethodLabel: method.type === 'static_qris'
+            ? method.label
+            : method.bankName || method.label,
           targetBank: method.bankName,
           proofUrl: '',
           idempotencyKey,

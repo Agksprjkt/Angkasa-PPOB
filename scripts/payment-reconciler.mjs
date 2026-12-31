@@ -14,6 +14,7 @@ if (!secret || Buffer.byteLength(secret) < 32) {
 
 while (true) {
   for (const [label, url] of [
+    ['Telegram operations', process.env.TELEGRAM_WORKER_URL ?? 'http://app:3000/api/internal/telegram-worker'],
     ['Payment reconciliation', endpoint],
     ['Digiflazz product sync check', productSyncEndpoint],
     ['Push campaign scheduler', pushCampaignEndpoint],

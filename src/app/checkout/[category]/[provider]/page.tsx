@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import ProductCatalog from '@/components/ProductCatalog';
+import PhonePurchaseDrawer from '@/components/PhonePurchaseDrawer';
 import BottomNav from '@/components/BottomNav';
 import { AuthModal, DepositModal, DirectOrderModal, useDeferredModal } from '@/components/DeferredStorefrontModals';
 import Header from '@/components/Header';
@@ -23,6 +24,7 @@ import { usePPOB } from '@/context/PPOBContext';
 import { resolveProviderName, sameProviderName } from '@/lib/provider-alias';
 import { decodeRouteCategory, categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
 import type { Product, ProductCategory } from '@/types/ppob';
+import { PHONE_PURCHASE_KEY, readPurchasePhone } from '@/lib/phone-purchase';
 
 const categories = new Set<ProductCategory>([
   'pulsa',
@@ -139,6 +141,29 @@ export default function ProviderCheckoutPage() {
   const categoryName = category ? categoryLabels[category] ?? dynamicCategoryLabel(category) : '';
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [destination, setDestination] = useState('');
+  const phoneCategory = category === 'pulsa' || category === 'data';
+  const phonePurchaseKey = `${category ?? ''}:${providerName}`;
+  const [verifiedPhonePurchase, setVerifiedPhonePurchase] = useState<{ key: string; number: string } | null>(null);
+  useEffect(() => {
+    if (!phoneCategory || !category) return;
+    let savedNumber = '';
+    try {
+      savedNumber = readPurchasePhone(
+        sessionStorage.getItem(PHONE_PURCHASE_KEY),
+        category,
+        providerName,
+      );
+    } catch {
+      savedNumber = '';
+    }
+    // Direct navigation must remain behind the phone gate until the tab-local
+    // handoff is verified on the client.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDestination(savedNumber);
+    setVerifiedPhonePurchase({ key: phonePurchaseKey, number: savedNumber });
+  }, [category, phoneCategory, phonePurchaseKey, providerName]);
+  const phonePurchaseReady = !phoneCategory ||
+    (verifiedPhonePurchase?.key === phonePurchaseKey && Boolean(verifiedPhonePurchase.number));
   const [customerName, setCustomerName] = useState<string | undefined>();
   const [serverZoneId, setServerZoneId] = useState<string | undefined>();
   const [orderOpen, setOrderOpen, orderVisited] = useDeferredModal();
@@ -199,6 +224,28 @@ export default function ProviderCheckoutPage() {
           Kembali ke katalog
         </Link>
       </main>
+    );
+  }
+
+  if (phoneCategory && !phonePurchaseReady) {
+    return (
+      <div className="min-h-screen bg-slate-50/60 font-sans text-slate-900">
+        <Header
+          activeTab="home"
+          onOpenAuth={() => setIsAuthOpen(true)}
+          onOpenOrders={() => router.push('/cek-pesanan')}
+          onOpenDeposit={() => setIsDepositOpen(true)}
+          mobileBack
+          onBack={returnTo ? () => router.push(returnTo) : undefined}
+          backFallback={returnTo ?? `/produk/${encodeURIComponent(category)}`}
+        />
+        <main className="mx-auto w-full max-w-xl px-4 py-8">
+          <h1 className="mb-4 text-xl font-bold text-slate-900">Masukkan nomor tujuan</h1>
+          <PhonePurchaseDrawer category={category} />
+        </main>
+        <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />
+        <DepositModal open={isDepositOpen} onOpenChange={setIsDepositOpen} />
+      </div>
     );
   }
 
@@ -370,6 +417,7 @@ export default function ProviderCheckoutPage() {
                 initialSearch={initialSearch}
                 onRequireAuth={() => setIsAuthOpen(true)}
                 onSelectProduct={handleSelectProduct}
+                selectedProductId={selectedProduct?.id}
               />
             )}
           </div>

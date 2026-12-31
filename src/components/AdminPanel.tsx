@@ -1870,6 +1870,10 @@ export default function AdminPanel() {
                 <article key={u.id} className="space-y-3 rounded-xl border border-slate-200 p-4">
                   <div>
                     <h3 className="font-semibold text-slate-900">{u.name}</h3>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-slate-500">ID Akun:</span>
+                      <code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{u.id}</code>
+                    </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span className="break-all text-xs text-slate-600">{u.email}</span>
                       <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="text-[11px]">
@@ -1970,6 +1974,7 @@ export default function AdminPanel() {
                 <thead className="bg-slate-50 text-slate-500 uppercase font-semibold text-[11px] border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">Nama Pengguna</th>
+                    <th className="py-2.5 px-3">ID Akun</th>
                     <th className="py-2.5 px-3">Email & No HP</th>
                     <th className="py-2.5 px-3">Peran (Role)</th>
                     <th className="py-2.5 px-3 text-right">Saldo Deposit</th>
@@ -1979,7 +1984,7 @@ export default function AdminPanel() {
                 <tbody className="divide-y divide-slate-100">
                   {users.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
+                      <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
                         Belum ada akun terdaftar.
                       </td>
                     </tr>
@@ -1987,6 +1992,9 @@ export default function AdminPanel() {
                   {users.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{u.name}</td>
+                      <td className="max-w-48 py-2.5 px-3">
+                        <code className="break-all font-mono text-[11px] text-slate-500">{u.id}</code>
+                      </td>
                       <td className="py-2.5 px-3">
                         <div className="flex flex-wrap items-center gap-1.5">{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="text-[11px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></div>
                         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400">{u.phone} <Badge variant={u.phoneNumberVerified ? 'success' : 'secondary'} className="text-[11px]">{u.phoneNumberVerified ? 'WA terverifikasi' : 'WA belum terverifikasi'}</Badge></div>

@@ -1,3 +1,7 @@
+import { parseTelegramMappings } from '@/lib/telegram-operations';
+import { getDatabase } from '@/lib/server/db/client';
+import { users } from '@/lib/server/db/schema';
+import { eq } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { getAuthSettings } from '@/lib/server/system-config';
@@ -69,7 +73,7 @@ function snapshotResponse(
       gowaPassword: status('gowaPassword'), gowaDeviceApiKey: status('gowaDeviceApiKey'), gowaDeviceId: values.gowaDeviceId ?? '',
       gowaDeviceIdSource: sources.gowaDeviceId, gowaDeviceIdEditable: sources.gowaDeviceId !== 'environment',
     },
-    telegram: { botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
+    telegram: { commandsEnabled: values.telegramCommandsEnabled === 'true', adminMappings: values.telegramAdminMappings ?? '{}', successEnabled: values.telegramSuccessEnabled === 'true', successChatId: values.telegramSuccessChatId ?? '', webhookSecret: status('telegramWebhookSecret'), botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
     digiflazz: {
       username: values.digiflazzUsername ?? '', usernameSource: sources.digiflazzUsername,
       usernameEditable: sources.digiflazzUsername !== 'environment', apiKey: status('digiflazzApiKey'),
@@ -269,6 +273,18 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    if (['telegramCommandsEnabled', 'telegramSuccessEnabled'].includes(name) && !['true', 'false'].includes(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_FLAG' }, { status: 400 });
+    if (name === 'telegramWebhookSecret' && !/^[A-Za-z0-9_-]{32,256}$/.test(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_SECRET' }, { status: 400 });
+    if (name === 'telegramSuccessChatId' && !/^(?:-100\d{5,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_CHANNEL' }, { status: 400 });
+    if (name === 'telegramAdminMappings') {
+      try {
+        const mappings = parseTelegramMappings(value);
+        for (const id of Object.values(mappings)) {
+          const [admin] = await getDatabase().select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1);
+          if (admin?.role !== 'admin') throw new Error();
+        }
+      } catch { return NextResponse.json({ error: 'INVALID_TELEGRAM_ADMIN_MAPPING' }, { status: 400 }); }
+    }
     updates[name] = value;
   }
 
@@ -301,6 +317,8 @@ export async function PUT(request: NextRequest) {
     }
     const effective = { ...current.values, ...updates };
     for (const name of clear) delete effective[name];
+    if (effective.telegramCommandsEnabled === 'true' && (!effective.telegramBotToken || !effective.telegramWebhookSecret || Object.keys(parseTelegramMappings(effective.telegramAdminMappings ?? '{}')).length === 0)) return NextResponse.json({ error: 'TELEGRAM_COMMANDS_REQUIRE_CONFIGURATION' }, { status: 400 });
+    if (effective.telegramSuccessEnabled === 'true' && (!effective.telegramBotToken || !effective.telegramSuccessChatId || effective.telegramSuccessChatId === effective.telegramChatId)) return NextResponse.json({ error: 'TELEGRAM_SUCCESS_REQUIRES_SEPARATE_CHANNEL' }, { status: 400 });
     const configured = (provider: string | undefined) => provider === 'fonnte'
       ? Boolean(effective.fonnteToken)
       : provider === 'openwa'

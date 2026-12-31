@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
+import { markLoginWelcome } from '@/lib/login-welcome';
 
 interface AuthModalProps {
   open: boolean;
@@ -321,6 +322,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         return;
       }
 
+      markLoginWelcome();
       onOpenChange(false);
     } catch (error) {
       setErrorMessage(
@@ -349,7 +351,10 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         setErrorMessage(getSocialErrorMessage(error));
         return;
       }
-      if (data?.url) window.location.assign(data.url);
+      if (data?.url) {
+        markLoginWelcome();
+        window.location.assign(data.url);
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Login Google tidak dapat dimulai.');
     } finally {
@@ -455,6 +460,7 @@ export default function AuthModal({ open, onOpenChange }: AuthModalProps) {
         return;
       }
 
+      markLoginWelcome();
       clearRegistrationState();
       setActiveTab('login');
       onOpenChange(false);

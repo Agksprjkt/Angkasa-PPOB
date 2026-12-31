@@ -18,7 +18,7 @@ import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { LoadingState } from '@/components/ui/crystal-loader';
 import { usePPOB } from '@/context/PPOBContext';
 import IntegrationSettingsPanel from '@/components/IntegrationSettingsPanel';
-import { Banknote, Plus, QrCode, Trash2, Wallet } from 'lucide-react';
+import { Banknote, Pencil, Plus, QrCode, Trash2, Wallet } from 'lucide-react';
 
 type AdminPaymentMethod = ManualPaymentMethod & { qrImageFile: string | null };
 type MethodType = AdminPaymentMethod['type'];
@@ -116,6 +116,12 @@ export default function PaymentMethodsPanel() {
     setIsDialogOpen(true);
   };
 
+  const openEdit = (method: AdminPaymentMethod) => {
+    setDraft({ ...method });
+    setDraftError('');
+    setIsDialogOpen(true);
+  };
+
   const closeDialog = () => {
     if (isSaving || uploadingQr) return;
     setIsDialogOpen(false);
@@ -187,7 +193,13 @@ export default function PaymentMethodsPanel() {
         throw new Error(body.error ?? 'Metode pembayaran gagal disimpan.');
       }
       setMethods(body.methods as AdminPaymentMethod[]);
-      addToast('Metode ditambahkan', `${label} sekarang tampil di daftar.`, 'success');
+      addToast(
+        isEditingMethod ? 'Metode diperbarui' : 'Metode ditambahkan',
+        isEditingMethod
+          ? `Perubahan ${label} berhasil disimpan.`
+          : `${label} sekarang tampil di daftar.`,
+        'success',
+      );
       setIsDialogOpen(false);
       setDraft(null);
     } catch (cause) {
@@ -249,6 +261,7 @@ export default function PaymentMethodsPanel() {
 
   const activeCount = methods.filter((method) => method.enabled).length;
   const isQris = draft?.type === 'static_qris';
+  const isEditingMethod = Boolean(draft && methods.some((method) => method.id === draft.id));
 
   return (
     <div className="space-y-4">
@@ -305,6 +318,15 @@ export default function PaymentMethodsPanel() {
                         ) : null}
                       </div>
                       <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Edit ${method.label}`}
+                          onClick={() => openEdit(method)}
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </Button>
                         <button
                           type="button"
                           role="switch"
@@ -393,7 +415,9 @@ export default function PaymentMethodsPanel() {
       <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!open) closeDialog(); }}>
         <DialogContent onClose={closeDialog}>
           <DialogHeader>
-            <DialogTitle>Tambah metode pembayaran</DialogTitle>
+            <DialogTitle>{isEditingMethod
+              ? 'Edit metode pembayaran'
+              : 'Tambah metode pembayaran'}</DialogTitle>
             <DialogDescription>
               Data tersimpan setelah tombol simpan ditekan.
             </DialogDescription>
@@ -569,7 +593,9 @@ export default function PaymentMethodsPanel() {
                   onClick={() => void saveDraft()}
                   disabled={isSaving || uploadingQr}
                 >
-                  {isSaving ? 'Menyimpan...' : 'Simpan metode'}
+                  {isSaving ? 'Menyimpan...' : isEditingMethod
+                    ? 'Simpan perubahan'
+                    : 'Simpan metode'}
                 </Button>
               </div>
             </div>

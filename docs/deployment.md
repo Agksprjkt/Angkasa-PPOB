@@ -1,5 +1,24 @@
 # Deployment
 
+## Phone-first storefront checkout
+
+Pulsa and Paket Data category pages open a dismissible phone drawer; the
+"Masukkan nomor tujuan" button reopens it. POST /api/orders/validate-phone
+normalizes Indonesian mobile numbers and returns a best-effort prefix operator.
+Unknown prefixes require an explicit provider choice. Recognized operators with
+no active prepaid products cannot continue; aliases and storefront groups are
+resolved against the active catalog. Multiple matching groups require a choice.
+Validation errors can be retried; editing or closing cancels stale requests.
+
+The destination is handed to matching provider checkout through tab-local
+sessionStorage, never a URL parameter, and expires after 30 minutes. If storage
+is blocked, the drawer reports it rather than silently losing the number.
+Direct provider checkout still accepts manual entry. Product selection does not
+submit a purchase. Data packages retain shared promo, discount and vendor badges;
+duration/quota groups are inferred from product names/descriptions, with unknown
+values in Lainnya. No database override or migration is required.
+
+
 ## Admin blog editor
 
 Select text before choosing Inter, Lora, or Merriweather, or a size from 14–40px.
@@ -17,6 +36,11 @@ Categories/tags are sent as arrays; stored JSON is decoded when reopening posts.
 The word count excludes markup and separates paragraphs. Navigation warns about
 unsaved changes; this is not offline draft storage, so resolve save errors before
 closing the editor.
+
+In development, the layout unregisters this app's service worker and clears only
+`payku-static-*` caches so stale development bundles cannot cause hydration
+mismatches. Reload an already controlled tab after cleanup. Production keeps
+the existing PWA registration; cookies and authentication storage are untouched.
 
 ## Supported database modes
 
@@ -472,6 +496,46 @@ Create the bot with `@BotFather`, send it a message, then read the chat id from
 save the bot token and chat id under **Telegram gangguan produk**. Values are
 encrypted in `integration_settings`; VPS scripts call the internal app endpoint,
 which decrypts and sends without exposing the token to host processes.
+
+### Telegram admin commands and success channel
+
+The same bot can accept admin commands in private chats and publish new successful
+transactions to a separate channel. Keep the operations chat ID for product
+outages and admin replies. Add the bot as an administrator of the success channel
+with permission to post messages, then save that channel's `-100...` ID (or
+`@channelname`) separately in **Channel sukses**. The dashboard's test buttons
+send only a fixed test message.
+
+For command access, map each Telegram numeric user ID to an existing PPOB account
+ID in **Pemetaan admin**, for example
+`{"123456789":"<admin-account-id>"}`. The account must currently have the admin
+role. Commands are accepted only in that user's private chat; groups and channels
+cannot issue commands. Set a random webhook secret of at least 32 characters,
+save settings, enable admin commands, and explicitly press **Daftarkan webhook
+tersimpan**. The app must have a public HTTPS `BETTER_AUTH_URL`. The reconciler
+worker processes queued bot actions and messages; keep its
+`PAYMENT_RECONCILER_SECRET` the same as the app's and verify its logs after
+registration. Webhook registration and test-message actions make external
+Telegram API calls, so run them only when intentionally configuring the bot.
+
+`/help` shows available commands. `/sync` presents separate prepaid and
+postpaid actions and returns the actual sync counts. `/pesanan <kode>` or **Cek
+pesanan** shows a local order status; **Perbarui status vendor** queries the
+existing provider status flow and does not submit a new purchase. A retry action
+is only offered for eligible failed Digiflazz wallet orders. It requires a
+second confirmation and debits the customer's wallet again; first verify that
+the earlier refund is recorded. Never retry an order with an ambiguous provider
+outcome; reconcile its current reference first.
+
+The public success channel contains only new success events. It shows the full
+order code, product, total and time, while masking the destination and hiding
+the serial number and customer email. Public order codes no longer issue a
+private-detail access grant; existing unexpired grants are preserved. Telegram
+delivery is queued separately from fulfillment, so an unavailable bot does not
+change an order result. Network timeouts can still make Telegram delivery
+ambiguous, and the system does not promise exactly-once display. Keep success
+publishing disabled until the bot's channel permission and masking are verified
+with a test message.
 
 The cron still needs `PAYMENT_RECONCILER_SECRET` from the protected `/opt/ppob/.env`
 to authenticate to the app. Do not put the Telegram token in a VPS secret file,

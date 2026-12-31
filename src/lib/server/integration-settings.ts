@@ -6,7 +6,7 @@ import type { ListenerEnvironment } from '@/lib/listener-protocol';
 import { decryptIntegrationSetting, encryptIntegrationSetting } from './integration-settings-crypto';
 import { resolveIntegrationSetting } from './integration-settings-resolver';
 import { getDatabase } from './db/client';
-import { integrationSettings } from './db/schema';
+import { integrationSettings, telegramRuntime } from './db/schema';
 import {
   resolveProductSyncInterval,
   type ProductSyncInterval,
@@ -27,6 +27,11 @@ const settingNames = [
   'gowaDeviceId',
   'telegramBotToken',
   'telegramChatId',
+  'telegramCommandsEnabled',
+  'telegramAdminMappings',
+  'telegramSuccessEnabled',
+  'telegramSuccessChatId',
+  'telegramWebhookSecret',
   'digiflazzUsername',
   'digiflazzApiKey',
   'digiflazzMode',
@@ -87,6 +92,11 @@ export const integrationSettingEnvironmentNames: Record<
   gowaDeviceId: 'GOWA_DEVICE_ID',
   telegramBotToken: null,
   telegramChatId: null,
+  telegramCommandsEnabled: null,
+  telegramAdminMappings: null,
+  telegramSuccessEnabled: null,
+  telegramSuccessChatId: null,
+  telegramWebhookSecret: null,
   digiflazzUsername: 'DIGIFLAZZ_USERNAME',
   digiflazzApiKey: 'DIGIFLAZZ_API_KEY',
   digiflazzMode: 'DIGIFLAZZ_MODE',
@@ -161,6 +171,15 @@ export async function saveIntegrationSettings(
   }
   const db = getDatabase();
   await db.transaction(async (tx) => {
+    if ('telegramSuccessEnabled' in updates || 'telegramSuccessChatId' in updates || clear.some((name) => name === 'telegramSuccessEnabled' || name === 'telegramSuccessChatId')) {
+      const rows = await tx.select().from(integrationSettings);
+      const value = (name: IntegrationSettingName) => { const row = rows.find((entry) => entry.name === name); return row ? decryptIntegrationSetting(name, row.encryptedValue) : undefined; };
+      const current = { successEnabled: value('telegramSuccessEnabled') === 'true', successChatId: value('telegramSuccessChatId') };
+      const enabled = clear.includes('telegramSuccessEnabled') ? false : updates.telegramSuccessEnabled === undefined ? current.successEnabled : updates.telegramSuccessEnabled === 'true';
+      const channelId = clear.includes('telegramSuccessChatId') ? '' : updates.telegramSuccessChatId ?? current.successChatId;
+      await tx.delete(telegramRuntime).where(eq(telegramRuntime.id, 'success'));
+      if (enabled && channelId) await tx.insert(telegramRuntime).values({ id: 'success', channelId });
+    }
     for (const name of clear) {
       await tx.delete(integrationSettings).where(eq(integrationSettings.name, name));
     }
@@ -395,6 +414,11 @@ export async function getTelegramConfig() {
   return {
     botToken: values.telegramBotToken,
     chatId: values.telegramChatId,
+    commandsEnabled: values.telegramCommandsEnabled === 'true',
+    adminMappings: values.telegramAdminMappings ?? '{}',
+    successEnabled: values.telegramSuccessEnabled === 'true',
+    successChatId: values.telegramSuccessChatId,
+    webhookSecret: values.telegramWebhookSecret,
   };
 }
 

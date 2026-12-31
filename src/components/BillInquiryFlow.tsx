@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Receipt, Search, ShieldCheck } from 'lucide-react';
+import { Select } from '@base-ui/react/select';
+import { AlertCircle, Check, CheckCircle2, ChevronDown, Receipt, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -186,23 +187,47 @@ export default function BillInquiryFlow({
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className={`grid gap-3 ${selectedProductId ? '' : 'sm:grid-cols-2'}`}>
           {!selectedProductId && <div>
-            <Label htmlFor="bill-product" className="mb-1 block text-xs font-semibold uppercase text-slate-500">
-              Jenis tagihan
-            </Label>
-            <select
-              id="bill-product"
+            <Select.Root
               value={product?.id ?? ''}
-              onChange={(event) => {
-                setProductId(event.target.value);
+              items={products.map((row) => ({ value: row.id, label: row.name }))}
+              onValueChange={(value) => {
+                if (typeof value !== 'string') return;
+                setProductId(value);
                 setInquiry(null);
                 setError('');
               }}
-              className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
             >
-              {products.map((row) => (
-                <option key={row.id} value={row.id}>{row.name}</option>
-              ))}
-            </select>
+              <Select.Label className="mb-1 block text-xs font-semibold uppercase text-slate-500">
+                Produk pascabayar
+              </Select.Label>
+              <Select.Trigger
+                id="bill-product"
+                className="bill-product-select-trigger flex h-11 w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-1 text-left text-sm text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <Select.Value className="min-w-0 flex-1 truncate" />
+                <ChevronDown aria-hidden="true" className="bill-product-select-chevron h-4 w-4 shrink-0 text-slate-500 transition-transform" />
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Positioner sideOffset={6} alignItemWithTrigger={false} className="z-50 outline-none">
+                  <Select.Popup className="bill-product-select-popup min-w-[var(--anchor-width)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl outline-none">
+                    <Select.List className="max-h-60 overflow-y-auto">
+                      {products.map((row) => (
+                        <Select.Item
+                          key={row.id}
+                          value={row.id}
+                          className="bill-product-select-item relative flex min-h-11 cursor-pointer select-none items-center rounded-lg py-2 pl-3 pr-9 text-sm text-slate-700 outline-none data-[highlighted]:bg-sky-50 data-[selected]:font-semibold data-[selected]:text-sky-700"
+                        >
+                          <Select.ItemText className="min-w-0 break-words">{row.name}</Select.ItemText>
+                          <Select.ItemIndicator className="absolute right-3 flex items-center">
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                          </Select.ItemIndicator>
+                        </Select.Item>
+                      ))}
+                    </Select.List>
+                  </Select.Popup>
+                </Select.Positioner>
+              </Select.Portal>
+            </Select.Root>
           </div>}
           <div>
             <Label htmlFor={destinationId} className="mb-1 block text-xs font-semibold uppercase text-slate-500">

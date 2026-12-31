@@ -180,7 +180,7 @@ export default async function RootLayout({
         {/* PWA Service Worker Registration Script */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `
+            __html: process.env.NODE_ENV === 'production' ? `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
                   navigator.serviceWorker.register('/sw.js').then(
@@ -192,6 +192,22 @@ export default async function RootLayout({
                     }
                   );
                 });
+              }
+            ` : `
+              if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(function(registrations) {
+                  return Promise.all(registrations.filter(function(registration) {
+                    var worker = registration.active || registration.waiting || registration.installing;
+                    return worker && new URL(worker.scriptURL).pathname === '/sw.js';
+                  }).map(function(registration) { return registration.unregister(); }));
+                }).catch(function() {});
+              }
+              if ('caches' in window) {
+                caches.keys().then(function(names) {
+                  return Promise.all(names.filter(function(name) {
+                    return name.startsWith('payku-static-');
+                  }).map(function(name) { return caches.delete(name); }));
+                }).catch(function() {});
               }
             `,
           }}

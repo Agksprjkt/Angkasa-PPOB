@@ -95,6 +95,7 @@ export default function DirectOrderModal({
   const router = useRouter();
   const { currentUser, role, balance, buyProductWithBalance, addToast } = usePPOB();
   const [isProcessing, setIsProcessing] = useState(false);
+  const [drawerSnapPoint, setDrawerSnapPoint] = useState<number>(0.65);
   const [editableDestination, setEditableDestination] = useState(destination);
   const orderDestination = destinationEditable ? editableDestination : destination;
   const cutoff = useOrderCutoff(open && Boolean(product));
@@ -201,6 +202,7 @@ export default function DirectOrderModal({
 
   const setDrawerOpen = (nextOpen: boolean) => {
     if (!nextOpen) {
+      setDrawerSnapPoint(0.65);
       setStatusError('');
       setContactName('');
       setCustomerPhone('');
@@ -462,7 +464,7 @@ export default function DirectOrderModal({
       if (!stored) {
         addToast(
           'Akses invoice disimpan terbatas',
-          `Penyimpanan browser diblokir. Buka invoice lewat Cek Pesanan dengan kode ${access.lookupCode}.`,
+          `Penyimpanan browser diblokir. Cek status dengan kode ${access.lookupCode}; detail privat memerlukan akses pembeli.`,
           'warning',
         );
       }
@@ -524,11 +526,34 @@ export default function DirectOrderModal({
 
   return (
     <>
-      <DrawerPrimitive.Root open={open} snapPoints={[0.65, 0.92]} defaultSnapPoint={0.65} snapToSequentialPoints onSnapPointChange={() => undefined} onOpenChange={(nextOpen) => { if (nextOpen) setDrawerOpen(true); else requestClose(); }} modal={false} swipeDirection="down">
+      <DrawerPrimitive.Root
+        open={open}
+        snapPoints={[0.65, 0.92]}
+        snapPoint={drawerSnapPoint}
+        snapToSequentialPoints={false}
+        onSnapPointChange={(snapPoint) => {
+          if (typeof snapPoint === 'number') setDrawerSnapPoint(snapPoint);
+        }}
+        onOpenChange={(nextOpen) => { if (nextOpen) setDrawerOpen(true); else requestClose(); }}
+        modal={false}
+        swipeDirection="down"
+      >
         <DrawerPrimitive.Portal>
+          <DrawerPrimitive.Backdrop className="pointer-events-auto fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-sm transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0" />
           <DrawerPrimitive.Viewport className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center">
-          <DrawerPrimitive.Popup className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none [transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y)))] data-ending-style:[transform:translateY(100%)]">
-          <DrawerPrimitive.SwipeArea className="flex h-8 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing" swipeDirection="up" aria-label="Geser untuk mengubah tinggi checkout">
+          <DrawerPrimitive.Popup className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-2xl animate-slideUp flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl outline-none [transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y)))] data-ending-style:[transform:translateY(100%)] isolate">
+          <DrawerPrimitive.SwipeArea
+            className="flex h-8 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+            swipeDirection="up"
+            aria-label="Geser untuk mengubah tinggi checkout atau ketuk untuk memperluas/menutup"
+            onClick={() => {
+              if (drawerSnapPoint >= 0.92) {
+                requestClose();
+              } else {
+                setDrawerSnapPoint(0.92);
+              }
+            }}
+          >
             <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-slate-300" />
           </DrawerPrimitive.SwipeArea>
           <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 pb-4 pt-3 sm:px-7">
@@ -589,6 +614,14 @@ export default function DirectOrderModal({
                   <div className="flex justify-between gap-4">
                     <dt className="text-slate-500">Nama pelanggan</dt>
                     <dd className="text-right font-medium text-slate-900">{customerName}</dd>
+                  </div>
+                )}
+                {product.description.trim() && (
+                  <div className="border-t border-slate-200 pt-3">
+                    <dt className="text-slate-500">Deskripsi / instruksi transaksi</dt>
+                    <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-slate-700">
+                      {product.description}
+                    </dd>
                   </div>
                 )}
                 <div className="flex justify-between gap-4 border-t border-slate-200 pt-3">

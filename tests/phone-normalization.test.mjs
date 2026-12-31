@@ -75,6 +75,13 @@ test('destination input policies target only phone and supported generic-number 
 test('detects the operator from a normalized prefix', () => {
   assert.equal(detectMobileOperator('088233600526'), 'Smartfren');
   assert.equal(detectMobileOperator('+62-812-3456-7890'), 'Telkomsel');
+  assert.equal(detectMobileOperator('085151234567'), 'by.U');
+  assert.equal(detectMobileOperator('6285151234567'), 'by.U');
+  assert.equal(detectMobileOperator('+62 8515 123 4567'), 'by.U');
+  assert.equal(detectMobileOperator('085171140818'), 'by.U');
+  assert.equal(detectMobileOperator('0851'), null);
+  assert.equal(detectMobileOperator('085123456789'), 'Telkomsel');
+  assert.equal(detectMobileOperator('085212345678'), 'Telkomsel');
   assert.equal(detectMobileOperator('0817'), 'XL');
   assert.equal(detectMobileOperator('0895'), 'Tri');
   assert.equal(detectMobileOperator('0814'), 'Indosat');

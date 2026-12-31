@@ -88,6 +88,11 @@ type SettingsSnapshot = {
     gowaDeviceIdEditable: boolean;
   };
   telegram: {
+    commandsEnabled: boolean;
+    adminMappings: string;
+    successEnabled: boolean;
+    successChatId: string;
+    webhookSecret: SettingStatus;
     botToken: SettingStatus;
     chatId: string;
     chatIdSource: SettingStatus['source'];
@@ -159,6 +164,18 @@ function integrationErrorText(code?: string) {
     INVALID_SETTING_VALUE: 'Nilai pengaturan tidak valid.',
     LISTENER_REQUIRES_COMPLETE_CONFIGURATION: 'AutoMutasi membutuhkan HTTPS origin, API key sesuai environment, dan webhook secret minimal 32 byte.',
     LISTENER_REQUIRES_CREDENTIALS: 'AutoMutasi membutuhkan origin HTTPS dan API key sesuai environment.',
+    TELEGRAM_COMMANDS_REQUIRE_CONFIGURATION:
+      'Aktifkan perintah setelah bot token, webhook secret, dan minimal satu pemetaan admin sudah tersimpan.',
+    INVALID_TELEGRAM_SECRET:
+      'Webhook secret harus 32-256 karakter dan hanya boleh huruf, angka, "-" atau "_".',
+    INVALID_TELEGRAM_ADMIN_MAPPING:
+      'Pemetaan admin tidak valid atau akun tujuan tidak memiliki role admin.',
+    TELEGRAM_SUCCESS_REQUIRES_SEPARATE_CHANNEL:
+      'Channel sukses harus berbeda dari chat operasional.',
+    HTTPS_AND_SECRET_REQUIRED:
+      'Pendaftaran webhook membutuhkan HTTPS, perintah aktif, dan webhook secret minimal 32 karakter.',
+    TELEGRAM_BOT_TOKEN_INVALID:
+      'Bot token ditolak Telegram. Buat ulang token dari @BotFather lalu simpan kembali.',
   };
   return (code && messages[code]) ?? code ?? 'Pengaturan integrasi tidak dapat disimpan.';
 }
@@ -187,7 +204,7 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
     'gowaDeviceApiKey',
     'gowaDeviceId',
   ],
-  telegram: ['telegramBotToken', 'telegramChatId'],
+  telegram: ['telegramBotToken', 'telegramChatId', 'telegramCommandsEnabled', 'telegramAdminMappings', 'telegramSuccessEnabled', 'telegramSuccessChatId', 'telegramWebhookSecret'],
   digiflazz: [
     'digiflazzUsername',
     'digiflazzApiKey',
@@ -469,6 +486,24 @@ export default function IntegrationSettingsPanel({
   const [gowaDeviceId, setGowaDeviceId] = useState('');
   const [telegramBotToken, setTelegramBotToken] = useState('');
   const [telegramChatId, setTelegramChatId] = useState('');
+  const [telegramCommandsEnabled, setTelegramCommandsEnabled] = useState(false);
+  const [telegramAdminMappings, setTelegramAdminMappings] = useState('{}');
+  const [telegramSuccessEnabled, setTelegramSuccessEnabled] = useState(false);
+  const [telegramSuccessChatId, setTelegramSuccessChatId] = useState('');
+  const [telegramWebhookSecret, setTelegramWebhookSecret] = useState('');
+  const [telegramWebhookUrl, setTelegramWebhookUrl] = useState('');
+  const [telegramActionResult, setTelegramActionResult] = useState('');
+  const [telegramActionBusy, setTelegramActionBusy] = useState(false);
+  async function telegramAction(action: string) {
+    setTelegramActionBusy(true);
+    try {
+      const response = await fetch('/api/admin/settings/telegram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+      const result = await response.json();
+      if (typeof result.webhookUrl === 'string') setTelegramWebhookUrl(result.webhookUrl);
+      setTelegramActionResult(response.ok ? action === 'status' ? 'Webhook: ' + (result.url || 'belum terdaftar') + '; antrean: ' + result.pending : 'Berhasil.' : result.error || 'Permintaan gagal.');
+    } catch { setTelegramActionResult('Koneksi gagal.'); }
+    finally { setTelegramActionBusy(false); }
+  }
   const [digiflazzUsername, setDigiflazzUsername] = useState('');
   const [digiflazzApiKey, setDigiflazzApiKey] = useState('');
   const [digiflazzWebhookSecret, setDigiflazzWebhookSecret] = useState('');
@@ -532,6 +567,10 @@ export default function IntegrationSettingsPanel({
         setGowaUsername(body.whatsapp.gowaUsername);
         setGowaDeviceId(body.whatsapp.gowaDeviceId);
         setTelegramChatId(body.telegram.chatId);
+        setTelegramCommandsEnabled(body.telegram.commandsEnabled);
+        setTelegramAdminMappings(body.telegram.adminMappings);
+        setTelegramSuccessEnabled(body.telegram.successEnabled);
+        setTelegramSuccessChatId(body.telegram.successChatId);
         setDigiflazzUsername(body.digiflazz.username);
         setDigiflazzMode(body.digiflazz.mode || 'sandbox');
         setEnableRealTransactions(body.digiflazz.enableRealTransactions);
@@ -702,6 +741,11 @@ export default function IntegrationSettingsPanel({
     } else if (section === 'telegram') {
       if (telegramBotToken) values.telegramBotToken = telegramBotToken;
       values.telegramChatId = telegramChatId;
+      values.telegramCommandsEnabled = String(telegramCommandsEnabled);
+      values.telegramAdminMappings = telegramAdminMappings;
+      values.telegramSuccessEnabled = String(telegramSuccessEnabled);
+      values.telegramSuccessChatId = telegramSuccessChatId;
+      if (telegramWebhookSecret) values.telegramWebhookSecret = telegramWebhookSecret;
     } else if (section === 'digiflazz') {
       if (snapshot.digiflazz.usernameEditable) {
         values.digiflazzUsername = digiflazzUsername;
@@ -1089,7 +1133,7 @@ export default function IntegrationSettingsPanel({
       <Card>
         <details className="group">
           <IntegrationSummary
-            title="Telegram gangguan produk"
+            title="Telegram operasional dan channel sukses"
             status={vendorStatus({ enabled: true, configured: snapshot.telegram.botToken.configured && Boolean(snapshot.telegram.chatId.trim()) })}
           />
           <form onSubmit={handleSave('telegram')} className="space-y-5 border-t border-slate-200 p-5">
@@ -1110,6 +1154,39 @@ export default function IntegrationSettingsPanel({
               </div>
               <Input id="telegram-chat-id" value={telegramChatId} onChange={(event) => setTelegramChatId(event.target.value)} disabled={!snapshot.telegram.chatIdEditable} maxLength={200} />
             </div>
+            <div className="flex items-center justify-between gap-3"><Label htmlFor="telegram-commands">Perintah admin di chat pribadi</Label><Switch id="telegram-commands" checked={telegramCommandsEnabled} onCheckedChange={setTelegramCommandsEnabled} /></div>
+            <div className="space-y-1.5"><Label htmlFor="telegram-admins">Pemetaan admin (JSON: ID Telegram ke ID akun admin)</Label><Input id="telegram-admins" value={telegramAdminMappings} onChange={(event) => setTelegramAdminMappings(event.target.value)} maxLength={4096} /><p className="text-xs text-slate-500">Contoh: {'{"123456789":"id-akun-admin"}'}. Akun harus memiliki role admin.</p></div>
+            <div className="space-y-2">
+              <SecretField id="telegram-webhook-secret" label="Webhook secret (32-256 karakter)" status={snapshot.telegram.webhookSecret} value={telegramWebhookSecret} onChange={setTelegramWebhookSecret} clear={clearSettings.includes('telegramWebhookSecret')} onClearChange={(checked) => toggleClear('telegramWebhookSecret', checked)} />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={generatingSecret === 'telegramWebhookSecret'}
+                onClick={async () => {
+                  const value = await generateSecretFor('telegramWebhookSecret');
+                  if (value) setTelegramWebhookSecret(value);
+                }}
+              >
+                {generatingSecret === 'telegramWebhookSecret' ? 'Membuat...' : 'Generate webhook secret'}
+              </Button>
+            </div>
+            {telegramWebhookUrl && (
+              <div className="space-y-1.5">
+                <Label htmlFor="telegram-webhook-url">URL webhook dinamis</Label>
+                <Input id="telegram-webhook-url" value={telegramWebhookUrl} readOnly onFocus={(event) => event.currentTarget.select()} />
+                <p className="text-xs text-slate-500">URL ini mengikuti domain/BASE_URL aplikasi dan digunakan saat tombol Daftarkan webhook ditekan.</p>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3"><Label htmlFor="telegram-success">Publikasikan sukses baru</Label><Switch id="telegram-success" checked={telegramSuccessEnabled} onCheckedChange={setTelegramSuccessEnabled} /></div>
+            <div className="space-y-1.5"><Label htmlFor="telegram-success-channel">Channel sukses terpisah (-100... atau @channel)</Label><Input id="telegram-success-channel" value={telegramSuccessChatId} onChange={(event) => setTelegramSuccessChatId(event.target.value)} maxLength={100} /><p className="text-xs text-slate-500">Kode pesanan ditampilkan penuh. Tujuan dan SN disamarkan. Tidak mengirim riwayat lama.</p></div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={telegramActionBusy} onClick={() => telegramAction('status')}>Cek webhook</Button>
+              <Button type="button" variant="outline" disabled={telegramActionBusy} onClick={() => telegramAction('register')}>Daftarkan webhook tersimpan</Button>
+              <Button type="button" variant="outline" disabled={telegramActionBusy} onClick={() => telegramAction('test-operations')}>Kirim tes operasional</Button>
+              <Button type="button" variant="outline" disabled={telegramActionBusy} onClick={() => telegramAction('test-success')}>Kirim tes channel sukses</Button>
+            </div>
+            <p role="status" className="text-sm text-slate-500">{telegramActionResult}</p>
             <Button type="submit" disabled={savingSections.includes('telegram')}>
               {savingSections.includes('telegram') ? 'Menyimpan…' : 'Simpan Telegram'}
             </Button>

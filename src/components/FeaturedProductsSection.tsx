@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, FileText, Flame, Gamepad2, Smartphone, Ticket, Wallet, Wifi, Zap } from 'lucide-react';
+import { ChevronRight, FileText, Flame, Gamepad2, LayoutGrid, Smartphone, Ticket, Wallet, Wifi, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import { Card } from '@/components/ui/card';
@@ -29,7 +29,7 @@ const categoryOrder: ProductCategory[] = [
   'tagihan',
 ];
 
-const categoryIcons: Record<ProductCategory, LucideIcon> = {
+const categoryIcons: Partial<Record<ProductCategory, LucideIcon>> = {
   pulsa: Smartphone,
   data: Wifi,
   voucher: Ticket,
@@ -38,6 +38,11 @@ const categoryIcons: Record<ProductCategory, LucideIcon> = {
   pln: Zap,
   tagihan: FileText,
 };
+
+function categoryRank(category: ProductCategory) {
+  const index = categoryOrder.indexOf(category);
+  return index === -1 ? categoryOrder.length : index;
+}
 
 function formatCurrency(amount: number) {
   return `Rp ${amount.toLocaleString('id-ID')}`;
@@ -116,7 +121,7 @@ export default function FeaturedProductsSection() {
     const all = [...grouped.values()];
     const ranked = all
       .sort((a, b) =>
-        categoryOrder.indexOf(a.category) - categoryOrder.indexOf(b.category) ||
+        categoryRank(a.category) - categoryRank(b.category) ||
         b.productCount - a.productCount ||
         a.operator.localeCompare(b.operator, 'id'),
     );
@@ -193,80 +198,82 @@ export default function FeaturedProductsSection() {
           />
         </Card>
       )}
-      {!hideFeatured && <Card className="rounded-2xl p-3 sm:p-4">
-      <section aria-labelledby="popular-products-heading" className="space-y-4">
-        <div>
-          <div className="flex items-center gap-2 text-orange-600">
-            <Flame className="h-4 w-4" aria-hidden="true" />
-            <h2
-              id="popular-products-heading"
-              className="text-sm font-bold uppercase tracking-[0.16em] text-slate-800"
-            >
-              Produk Populer
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Sorotan layanan dari katalog aktif.
-          </p>
-        </div>
-
-        {featured === 'error' ? (
-          <p role="status" className="text-sm text-slate-500">Produk populer gagal dimuat.</p>
-        ) : catalogPending || !featured ? (
-          <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:gap-3">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div
-                key={index}
-                className="liquid-surface flex min-h-[7.5rem] flex-col items-start justify-between gap-2 rounded-2xl border border-white/80 bg-white/55 p-3 sm:min-h-[5.5rem] sm:flex-row sm:items-center sm:gap-3"
-              >
-                <Skeleton className="h-11 w-11 rounded-xl sm:h-14 sm:w-14" />
-                <div className="w-full space-y-2">
-                  <Skeleton className="h-3.5 w-3/4" />
-                  <Skeleton className="h-3 w-1/2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : featuredProviders.length ? (
-          <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:gap-3">
-            {featuredProviders.map(({ category, operator, product, productCount, fromPrice }) => {
-              const Icon = categoryIcons[category];
-                            const imageUrl = product.providerIconUrl;
-              return (
-                <button
-                  key={`${category}:${operator}`}
-                  type="button"
-                  onClick={() => openProvider(category, operator)}
-                  className="liquid-surface group flex min-h-[7.5rem] w-full min-w-0 flex-col items-start justify-between gap-2 rounded-2xl border border-white/80 bg-white/55 p-3 text-left shadow-[0_12px_35px_-25px_rgba(56,189,248,0.22)] backdrop-blur-xl transition hover:border-blue-200 hover:bg-white/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:min-h-[5.5rem] sm:flex-row sm:items-center sm:gap-3"
+      {!hideFeatured && (
+        <Card className="rounded-2xl p-3 sm:p-4">
+          <section aria-labelledby="popular-products-heading" className="space-y-3">
+            <div>
+              <div className="flex items-center gap-2 text-orange-600">
+                <Flame className="h-4 w-4" aria-hidden="true" />
+                <h2
+                id="popular-products-heading"
+                className="text-sm font-bold uppercase tracking-[0.16em] text-slate-800"
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-cyan-700 sm:h-14 sm:w-14">
-                    {imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={imageUrl} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <Icon className="h-6 w-6" aria-hidden="true" />
-                    )}
-                  </span>
-                  <span className="min-w-0 w-full flex-1">
-                    <span className="block truncate text-sm font-semibold text-slate-900">
-                      {operator}
-                    </span>
-                    <span className="mt-1 block text-[11px] leading-snug text-slate-500">
-                      {productCount} pilihan · mulai {formatCurrency(fromPrice)}
-                    </span>
-                  </span>
-                  <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600 sm:block" aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="liquid-surface rounded-2xl border border-dashed border-white/80 bg-white/45 p-6 text-center text-sm text-slate-500">
-            Produk populer akan tampil setelah layanan aktif tersedia.
-          </div>
-        )}
-      </section>
-    </Card>}
+                Produk Populer
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Sorotan layanan dari katalog aktif.
+              </p>
+            </div>
+
+            {featured === 'error' ? (
+              <p role="status" className="text-sm text-slate-500">Produk populer gagal dimuat.</p>
+            ) : catalogPending || !featured ? (
+              <div className="grid auto-rows-fr grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-5">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className={`liquid-surface flex min-h-[112px] flex-col items-center justify-center gap-1 rounded-2xl border border-white/80 bg-white/55 p-2 text-center sm:min-h-[5.5rem] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-3 sm:text-left ${index >= 5 ? 'lg:hidden' : ''}`}
+                  >
+                    <Skeleton className="h-9 w-9 rounded-xl sm:h-14 sm:w-14" />
+                    <div className="w-full space-y-2">
+                      <Skeleton className="h-3.5 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : featuredProviders.length ? (
+              <div className="grid auto-rows-fr grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-5">
+                {featuredProviders.map(({ category, operator, product, productCount, fromPrice }, index) => {
+                  const Icon = categoryIcons[category] ?? LayoutGrid;
+                  const imageUrl = product.providerIconUrl;
+                  return (
+                    <button
+                      key={`${category}:${operator}`}
+                      type="button"
+                      onClick={() => openProvider(category, operator)}
+                      className={`liquid-surface group flex min-h-[112px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border border-white/80 bg-white/55 p-2 text-center shadow-[0_12px_35px_-25px_rgba(56,189,248,0.22)] backdrop-blur-xl transition hover:border-blue-200 hover:bg-white/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:min-h-[5.5rem] sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-3 sm:text-left ${index >= 5 ? 'lg:hidden' : ''}`}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-cyan-700 sm:h-14 sm:w-14">
+                        {imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={imageUrl} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <Icon className="h-6 w-6" aria-hidden="true" />
+                        )}
+                      </span>
+                      <span className="min-w-0 w-full flex-1">
+                        <span className="block truncate text-[11px] font-semibold text-slate-900 sm:text-sm">
+                          {operator}
+                        </span>
+                        <span className="mt-1 block text-[10px] leading-snug text-slate-500 sm:text-[11px]">
+                          {productCount} pilihan · mulai {formatCurrency(fromPrice)}
+                        </span>
+                      </span>
+                      <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600 sm:block" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="liquid-surface rounded-2xl border border-dashed border-white/80 bg-white/45 p-6 text-center text-sm text-slate-500">
+                Produk populer akan tampil setelah layanan aktif tersedia.
+              </div>
+            )}
+          </section>
+        </Card>
+      )}
     </div>
   );
 }

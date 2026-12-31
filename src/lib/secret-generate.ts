@@ -4,6 +4,7 @@ export const generatedSecretBytes = 32;
 
 export const secretTargets = [
   'digiflazzWebhookSecret',
+  'telegramWebhookSecret',
   'listenerWebhookSecret',
   'frontendApiSecret',
   'betterAuthSecret',
@@ -15,6 +16,7 @@ export type SecretTarget = (typeof secretTargets)[number];
 // The auth secret lives in the environment, so it is never stored here.
 export const storedSecretTargets: readonly SecretTarget[] = [
   'digiflazzWebhookSecret',
+  'telegramWebhookSecret',
   'listenerWebhookSecret',
   'frontendApiSecret',
 ];

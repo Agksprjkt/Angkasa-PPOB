@@ -157,9 +157,16 @@ const createAuth = (secret: string) => {
       },
     }),
     session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      disableSessionRefresh: true,
       additionalFields: {
         deviceId: {
           type: 'string',
+          required: false,
+          input: false,
+        },
+        lastActivityAt: {
+          type: 'number',
           required: false,
           input: false,
         },
