@@ -69,7 +69,7 @@ export default function BalanceCard({ userName, greeting, compact = false, onOpe
               </span>
               <div className="min-w-0">
                 <p className="storefront-account-greeting">{greeting} 👋</p>
-                <h2 className="truncate text-sm font-semibold" title={currentUser?.name || userName}>{currentUser?.name || userName}</h2>
+                <h2 className="truncate font-sans text-sm font-semibold" title={currentUser?.name || userName}>{(currentUser?.name || userName).toLocaleUpperCase('id-ID')}</h2>
               </div>
             </div>
             <span className="storefront-wallet-mark" aria-hidden="true"><Wallet className="h-5 w-5" /></span>

@@ -26,6 +26,9 @@
   --color-ring: var(--ring);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  /* Accent for text and icons. --primary is a fill colour and fails 4.5:1 as
+     text on dark surfaces, so anything that renders as a glyph uses this. */
+  --color-primary-text: var(--primary-text);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -66,6 +69,7 @@
   --ring: oklch(0.708 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
+  --primary-text: #2563eb;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -105,6 +109,7 @@
   --ring: #2563eb;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
+  --primary-text: #2563eb;
   --dashboard-background: var(--background);
   --dashboard-surface: var(--card);
   --dashboard-foreground: var(--foreground);
@@ -136,6 +141,7 @@
   --ring: #3b82f6;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
+  --primary-text: #60a5fa;
   --dashboard-secondary: #e4e4e7;
   --dashboard-subtle: #a1a1aa;
   --dashboard-sidebar-hover: #27272a;
@@ -367,7 +373,7 @@
 }
 
 .dashboard-nav-item[aria-current='page'] .dashboard-nav-icon {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .dashboard-toolbar button {
@@ -893,10 +899,15 @@
   --card-foreground: #fafafa;
   --muted: #27272a;
   --muted-foreground: #a1a1aa;
-  --border: #27272a;
+  /* Hairline for decorative dividers and card edges. */
+  --border: #35353b;
+  /* Form controls need 3:1 against every surface they sit on (WCAG 1.4.11),
+     which a 10% white hairline cannot reach; this is the control outline. */
+  --input: #71717a;
   --ring: #3b82f6;
   --primary: #2563eb;
   --primary-foreground: #ffffff;
+  --primary-text: #60a5fa;
   color-scheme: dark;
 }
 
@@ -1021,7 +1032,7 @@
 }
 
 .liquid-theme[data-theme="dark"] .liquid-glass-nav-item[aria-current="page"] {
-  color: #60a5fa;
+  color: var(--primary-text);
   background-color: #27272a;
   box-shadow: none;
 }
@@ -1058,6 +1069,12 @@
 
 .liquid-theme[data-theme="dark"] :is(.border-slate-100, .border-slate-200, .border-slate-300, [class~="border-slate-200/80"], [class~="border-white/80"], [class~="border-white/70"]) {
   border-color: var(--border);
+}
+
+/* Form controls are the one place a hairline is not enough: their outline is the
+   only thing that says "you can type here", so it takes the 3:1 control colour. */
+.liquid-theme[data-theme="dark"] :is(input, select, textarea):is(.border-slate-200, .border-slate-300, [class~="border-slate-200/80"]) {
+  border-color: var(--input);
 }
 
 .liquid-theme[data-theme="dark"] .divide-slate-100 > :not(:last-child) {
@@ -2375,7 +2392,7 @@ body {
 }
 
 .fsz-judul span {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .fsz-waktu {
@@ -2523,7 +2540,7 @@ body {
 }
 
 .fsz-kartu:hover .fsz-nama {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .fsz-baris {
@@ -2536,7 +2553,7 @@ body {
 .fsz-harga {
   font-size: 11px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .fsz-coret {
@@ -2571,7 +2588,7 @@ body {
 }
 
 .liquid-theme[data-theme="dark"] .fsz-harga {
-  color: color-mix(in srgb, var(--primary) 65%, #ffffff);
+  color: var(--primary-text);
 }
 
 @media (max-width: 575px) {

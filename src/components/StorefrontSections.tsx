@@ -223,7 +223,7 @@ export default function StorefrontSections() {
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={imageUrl} alt="" width={44} height={44} loading="lazy" decoding="async" />
                           ) : (
-                            <span className="flex h-full w-full items-center justify-center text-primary">
+                            <span className="flex h-full w-full items-center justify-center text-primary-text">
                               <Icon className="h-5 w-5" aria-hidden="true" />
                             </span>
                           )}

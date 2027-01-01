@@ -116,60 +116,62 @@ export default function HomePage() {
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-8 animate-fadeIn">
-              <div className="mx-auto max-w-7xl">
-                <PromotionSlider />
-              </div>
-              <div className="mx-auto max-w-6xl">
-                <FeaturedProductsSection />
-              </div>
-              <div className="mx-auto max-w-6xl">
-                <StorefrontSections />
-              </div>
-              <div className="space-y-3">
-                {!authPending && !isGuest && currentUser && (
-                  <section aria-label="Akun dan saldo">
-                    <BalanceCard
-                      userName={currentUser.name}
-                      greeting={accountGreeting}
-                      compact
-                      onOpenDeposit={() => setIsDepositModalOpen(true)}
-                    />
-                  </section>
-                )}
-                <ProductCategoryGrid variant="home" />
-                <StorefrontPromoRail />
-                {latestArticles.length > 0 && (
-                  <section className="storefront-latest-articles" aria-labelledby="latest-articles-heading">
-                    <div className="storefront-latest-articles-heading">
-                      <h2 id="latest-articles-heading">Artikel terbaru</h2>
-                      <Link href="/blog">Lihat semua</Link>
-                    </div>
-                    <div className="storefront-latest-articles-grid">
-                      {latestArticles.map((article) => (
-                        <article key={article.id} className="storefront-latest-article-card">
-                          {article.coverFile && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={`/api/blog-assets/${encodeURIComponent(article.coverFile)}`}
-                              alt={article.coverAlt}
-                              className="storefront-latest-article-image"
-                              loading="lazy"
-                            />
-                          )}
-                          <div className="storefront-latest-article-copy">
-                            <h3>
-                              <Link href={`/blog/${encodeURIComponent(article.slug)}`}>
-                                {article.title}
-                              </Link>
-                            </h3>
-                            <p>{article.excerpt}</p>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
+            <div className="mx-auto max-w-7xl">
+              <PromotionSlider />
+            </div>
+            <div className="space-y-3">
+              {!authPending && !isGuest && currentUser && (
+                <section aria-label="Akun dan saldo">
+                  <BalanceCard
+                    userName={currentUser.name}
+                    greeting={accountGreeting}
+                    compact
+                    onOpenDeposit={() => setIsDepositModalOpen(true)}
+                  />
+                </section>
+              )}
+              <ProductCategoryGrid variant="home" />
+            </div>
+            <div className="mx-auto max-w-6xl">
+              <FeaturedProductsSection />
+            </div>
+            <div className="mx-auto max-w-6xl">
+              <StorefrontSections />
+            </div>
+            <div className="space-y-3">
+              <StorefrontPromoRail />
+              {latestArticles.length > 0 && (
+                <section className="storefront-latest-articles" aria-labelledby="latest-articles-heading">
+                  <div className="storefront-latest-articles-heading">
+                    <h2 id="latest-articles-heading">Artikel terbaru</h2>
+                    <Link href="/blog">Lihat semua</Link>
+                  </div>
+                  <div className="storefront-latest-articles-grid">
+                    {latestArticles.map((article) => (
+                      <article key={article.id} className="storefront-latest-article-card">
+                        {article.coverFile && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={`/api/blog-assets/${encodeURIComponent(article.coverFile)}`}
+                            alt={article.coverAlt}
+                            className="storefront-latest-article-image"
+                            loading="lazy"
+                          />
+                        )}
+                        <div className="storefront-latest-article-copy">
+                          <h3>
+                            <Link href={`/blog/${encodeURIComponent(article.slug)}`}>
+                              {article.title}
+                            </Link>
+                          </h3>
+                          <p>{article.excerpt}</p>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
           </div>
         </main>
 
