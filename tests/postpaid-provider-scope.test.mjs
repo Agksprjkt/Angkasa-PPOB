@@ -3,10 +3,12 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { resolveProviderName, sameProviderName, providerGroupKey } from '../src/lib/provider-alias.ts';
 import { createRequire } from 'node:module';
+import * as react from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { isPostpaidProduct, isPostpaidCategory, postpaidCategoriesOf } from '../src/lib/product-kind.ts';
+import { activeProductCategories } from '../src/lib/product-categories.ts';
 
 const source = await readFile(new URL('../src/components/ProductCatalog.tsx', import.meta.url), 'utf8');
 const predicate = source.match(/const billProducts = useMemo\(\s*\(\) => products\.filter\(([\s\S]*?)\),\s*\[products, activeCategory, view, initialOperator\]/)?.[1];
@@ -37,8 +39,13 @@ function renderGrid(products, variant = 'home', role = 'user') {
     '@/components/ui/card': { Card: ({ children, ...props }) => createElement('div', props, children) },
     '@/components/ProviderCard': (props) => createElement('a', { href: props.href, 'data-count': props.count, 'data-price': props.fromPrice },
       props.imageUrl && createElement('img', { src: props.imageUrl, alt: '' }), props.name),
+    // The shelf opens on prepaid and only reveals the postpaid cards on its
+    // Pascabayar tab, so the tab state has to be forced to render them here.
+    react: { ...react, useState: (initial) => react.useState(initial === 'prepaid' ? 'postpaid' : initial) },
     '@/lib/product-categories': {
       PRODUCT_CATEGORY_ORDER: ['pulsa', 'tagihan'], PRODUCT_CATEGORY_GROUPS: [],
+      activeProductCategories,
+      prioritizeHomeCategories: (categories) => [...categories],
       productCategoryItem: (category) => ({ label: category, icon: () => null }),
     },
     '@/lib/product-kind': { isPostpaidProduct, isPostpaidCategory, postpaidCategoriesOf },
@@ -61,16 +68,20 @@ test('postpaid shelf renders logo cards linked straight to scoped checkout from 
   for (const variant of ['home', 'index']) {
     const html = renderGrid(products, variant);
     assert.ok(html.includes(`/checkout/tagihan/by.U?from=${variant === 'home' ? 'home' : 'all'}`));
-    assert.match(html, /data-count="2" data-price="Rp 500"/);
+    // The card shows the provider's product count; the old flat shelf rendered a
+    // price from ProviderCard, which this shelf no longer uses.
+    assert.match(html, /2 produk/);
     assert.match(html, /src="\/byu.png"/);
     assert.match(html, /\/checkout\/air%20%26%20listrik\/by.U/);
     assert.doesNotMatch(html, /\?provider=|\/checkout\/pulsa/);
   }
-  assert.match(renderGrid(products, 'home', 'agent'), /data-price="Rp 400"/);
   assert.doesNotMatch(renderGrid([]), /\/checkout\//);
 });
 
 test('inquiry fields render without an intermediate selection button', () => {
   assert.doesNotMatch(source, /selectedBillProductId/);
-  assert.match(source, /products=\{\[billProduct\]\}/);
+  // A scoped provider passes its whole product list and pins the chosen id,
+  // which hides the in-flow product selector instead of adding a choose step.
+  assert.match(source, /products=\{billProducts\}/);
+  assert.match(source, /selectedProductId=\{billProducts\[0\]\.id\}/);
 });
