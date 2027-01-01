@@ -67,9 +67,14 @@ test('webhook parser rejects group/channel, spoofed sender, bots and malformed c
   assert.equal(parseTelegramUpdate({ ...update, callback_query: { from: update.message.from, message: update.message, id: 'x', data: 'retry:order' } }), null);
   assert.throws(() => parseTelegramMappings('{"123":""}'));
 });
-test('public success hides voucher, URL, destination and SN while preserving full order code', () => {
-  const text = formatTelegramSuccess({ referenceId: 'PAY-FULL-CODE', productName: 'Test', destination: '081234567890', amount: 10000, updatedAt: new Date('2026-01-01T00:00:00Z'), sn: 'https://secret/voucher' }, 'Store');
-  assert.match(text, /PAY-FULL-CODE/); assert.match(text, /081\*\*\*\*90/); assert.doesNotMatch(text, /081234567890|https:|voucher/);
+test('public success decorates a transaction, names the payment method and partially hides destination and SN', () => {
+  const text = formatTelegramSuccess({ referenceId: 'PAY-FULL-CODE', productName: 'Test', destination: '081234567890', amount: 10000, paymentMethod: 'balance', sn: '1234567890123456', updatedAt: new Date('2026-01-01T00:00:00Z') }, 'Store');
+  assert.match(text, /TRANSAKSI BERHASIL/);
+  assert.match(text, /PAY-FULL-CODE/);
+  assert.match(text, /Metode bayar: Saldo/);
+  assert.match(text, /081\*\*\*\*90/);
+  assert.match(text, /1234\*{9}456/);
+  assert.doesNotMatch(text, /081234567890|1234567890123456/);
   assert.equal(maskTelegramDestination('user@example.com'), '[disamarkan]');
 });
 test('allowlist requires current application admin and constant-time webhook secret match', async () => {

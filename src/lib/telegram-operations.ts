@@ -24,7 +24,48 @@ export function maskTelegramDestination(value: string) {
   const digits = value.replace(/\D/g, '');
   return /^\+?[\d -]+$/.test(value) && digits.length >= 8 ? `${digits.slice(0, 3)}****${digits.slice(-2)}` : '[disamarkan]';
 }
-export function formatTelegramSuccess(order: { referenceId: string; productName: string; destination: string; amount: number; updatedAt: Date }, storeName: string) {
+
+export function maskTelegramSerial(value: string) {
+  const serial = value.replace(/[\r\n\u0000-\u001f]/g, '').trim();
+  if (!serial) return '[tidak tersedia]';
+  if (serial.length <= 6) return '*'.repeat(serial.length);
+  const prefixLength = Math.min(4, Math.ceil(serial.length / 4));
+  const suffixLength = Math.min(3, Math.ceil(serial.length / 5));
+  return `${serial.slice(0, prefixLength)}${'*'.repeat(Math.max(3, serial.length - prefixLength - suffixLength))}${serial.slice(-suffixLength)}`;
+}
+
+const telegramPaymentMethodLabels: Record<string, string> = {
+  balance: 'Saldo',
+  midtrans: 'Midtrans',
+  xendit: 'Xendit',
+  doku: 'Doku',
+  listener: 'AutoMutasi',
+  manual_bank: 'Transfer Bank',
+  static_qris: 'QRIS Statis',
+};
+
+export function formatTelegramSuccess(order: {
+  referenceId: string;
+  productName: string;
+  destination: string;
+  amount: number;
+  paymentMethod: string;
+  sn?: string | null;
+  updatedAt: Date;
+}, storeName: string) {
   const safe = (text: string) => text.replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 160);
-  return `SUKSES\n${safe(storeName)}\nPesanan: ${safe(order.referenceId)}\nProduk: ${safe(order.productName)}\nTujuan: ${maskTelegramDestination(order.destination)}\nTotal: Rp ${order.amount.toLocaleString('id-ID')}\nSN: [disamarkan]\nWaktu: ${order.updatedAt.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB`;
+  const serial = order.sn?.trim() ? maskTelegramSerial(order.sn) : '[tidak tersedia]';
+  const paymentMethod = telegramPaymentMethodLabels[order.paymentMethod] ?? order.paymentMethod.replaceAll('_', ' ');
+  return [
+    '✅ TRANSAKSI BERHASIL',
+    `🏪 ${safe(storeName)}`,
+    '━━━━━━━━━━━━',
+    `🧾 Pesanan: ${safe(order.referenceId)}`,
+    `📦 Produk: ${safe(order.productName)}`,
+    `💳 Metode bayar: ${safe(paymentMethod)}`,
+    `🎯 Tujuan: ${maskTelegramDestination(order.destination)}`,
+    `💰 Total: Rp ${order.amount.toLocaleString('id-ID')}`,
+    `🔐 SN: ${serial}`,
+    `🕐 ${order.updatedAt.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB`,
+  ].join('\n');
 }
