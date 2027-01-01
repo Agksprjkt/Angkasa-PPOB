@@ -12,47 +12,52 @@ export async function POST(request: NextRequest) {
   try {
     const webhookUrl = new URL('/api/telegram/webhook', getAuthSettings().baseUrl).href;
     if (body?.action === 'discover-destination') {
-      if (typeof body.chatId !== 'string') return NextResponse.json({ error: 'INVALID_TELEGRAM_CHAT_ID' }, { status: 400 });
-      const suppliedId = body.chatId.trim();
-      const linkMatch = /^https?:\/\/(?:www\.)?t\.me\/c\/(\d{5,30})\/(\d+)(?:\?.*)?$/.exec(suppliedId);
-      const chatId = linkMatch ? `-100${linkMatch[1]}` : suppliedId;
-      if (!/^-?\d{5,30}$/.test(chatId)) return NextResponse.json({ error: 'INVALID_TELEGRAM_CHAT_ID' }, { status: 400 });
-      const updatesResponse = await fetch(`https://api.telegram.org/bot${encodeURIComponent(config.botToken ?? '')}/getUpdates`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ limit: 100 }), signal: AbortSignal.timeout(10000) });
-      const updatesBody = await updatesResponse.json() as { ok?: boolean; result?: unknown };
-      if (!updatesResponse.ok || !updatesBody.ok || !Array.isArray(updatesBody.result)) throw new TelegramDeliveryError(updatesResponse.status);
-      const updates = updatesBody.result as Array<Record<string, unknown>>;
-      type TelegramChat = { id: number | string; type: string; title?: string };
-      type TelegramMessage = { chat?: TelegramChat; message_thread_id?: number; message_id?: number; forum_topic_created?: object; forum_topic_edited?: object };
-      type TelegramUpdate = { message?: TelegramMessage; channel_post?: TelegramMessage; my_chat_member?: { chat?: TelegramChat } };
-      const chats = new Map<string, { id: string; title: string; type: string; threadIds: number[] }>();
-      const addThreadId = (threadIds: number[], threadId: unknown) => {
-        if (typeof threadId === 'number' && Number.isInteger(threadId) && !threadIds.includes(threadId)) threadIds.push(threadId);
-      };
-      for (const rawUpdate of updates ?? []) {
-        const update = rawUpdate as TelegramUpdate;
-        const message = update.message ?? update.channel_post;
-        const chat = message?.chat ?? update.my_chat_member?.chat ?? update.channel_post?.chat;
-        if (chat && String(chat.id) === chatId && ['group', 'supergroup', 'channel'].includes(chat.type)) {
-          const existing = chats.get(String(chat.id)) ?? { id: String(chat.id), title: chat.title ?? String(chat.id), type: chat.type, threadIds: [] };
-          addThreadId(existing.threadIds, message?.message_thread_id);
-          chats.set(String(chat.id), existing);
-        }
-        const topicMessage = update.message;
-        const topic = topicMessage?.forum_topic_created ?? topicMessage?.forum_topic_edited;
-        const topicChat = topicMessage?.chat;
-        if (topic && topicMessage && topicChat && String(topicChat.id) === chatId && topicChat.type === 'supergroup') {
-          const existing = chats.get(String(topicChat.id)) ?? { id: String(topicChat.id), title: topicChat.title ?? String(topicChat.id), type: topicChat.type, threadIds: [] };
-          const threadId = topicMessage.message_thread_id ?? topicMessage.message_id;
-          addThreadId(existing.threadIds, threadId);
-          chats.set(String(topicChat.id), existing);
+      const input = typeof body.chatId === 'string' ? body.chatId.trim() : '';
+      const link = /^(?:https?:\/\/)?(?:www\.)?t\.me\/(c\/[1-9]\d{4,19}|[a-z][a-z0-9_]{4,31})(?:\/([1-9]\d{0,9})(?:\/([1-9]\d{0,9}))?)?\/?(?:\?[^#]*)?$/i.exec(input);
+      const target = link?.[1];
+      const chatId = target
+        ? (target.toLowerCase().startsWith('c/') ? '-100' + target.slice(2) : '@' + target)
+        : input;
+      if (!/^(?:-?\d{5,30}|@[a-z][a-z0-9_]{4,31})$/i.test(chatId)) {
+        return NextResponse.json({ error: 'INVALID_TELEGRAM_CHAT_ID' }, { status: 400 });
+      }
+      if (!config.botToken) return NextResponse.json({ error: 'TELEGRAM_TOKEN_REQUIRED' }, { status: 400 });
+      const chat = await telegramApi('getChat', { chat_id: chatId });
+      if (!chat?.id || !chat.type || !['group', 'supergroup', 'channel'].includes(chat.type)) {
+        return NextResponse.json({ error: 'TELEGRAM_GROUP_REQUIRED' }, { status: 400 });
+      }
+
+      // A single trailing number is a message ID, not proof of a forum topic.
+      const threadIds = new Set<number>();
+      if (chat.is_forum && link?.[3]) {
+        threadIds.add(Number(link[2]));
+      } else if (chat.is_forum) {
+        // Topic discovery is optional. Never interrupt an active webhook to poll for messages.
+        try {
+          const info = await telegramApi('getWebhookInfo', {});
+          if (info?.url === '') {
+            const response = await fetch('https://api.telegram.org/bot' + encodeURIComponent(config.botToken) + '/getUpdates', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ limit: 100 }), signal: AbortSignal.timeout(10000),
+            });
+            if (response.ok) {
+              type Update = { message?: { chat: { id: number }; message_id: number; message_thread_id?: number; forum_topic_created?: object } };
+              const updates = await response.json() as { result?: Update[] };
+              for (const { message } of updates.result ?? []) {
+                if (message?.chat.id !== chat.id || (link?.[2] && message.message_id !== Number(link[2]))) continue;
+                const id = message.message_thread_id ?? (message.forum_topic_created ? message.message_id : undefined);
+                if (id && Number.isSafeInteger(id) && id > 0) threadIds.add(id);
+              }
+            }
+          }
+        } catch {
+          // getChat already verified the destination; the admin can enter a topic manually.
         }
       }
-      const found = chats.get(chatId);
-      if (!found && linkMatch) {
-        const threadId = Number(linkMatch[2]);
-        chats.set(chatId, { id: chatId, title: chatId, type: 'supergroup', threadIds: [threadId] });
-      }
-      return NextResponse.json({ chats: [...chats.values()].map((chat) => ({ ...chat, threadIds: chat.threadIds.sort((a, b) => a - b) })) });
+      return NextResponse.json({ chats: [{
+        id: String(chat.id), title: chat.title ?? String(chat.id), type: chat.type,
+        threadIds: [...threadIds].sort((a, b) => a - b),
+      }] });
     }
     if (body?.action === 'status') {
       const info = await telegramApi('getWebhookInfo', {}) as { url?: string; pending_update_count?: number } | undefined;
@@ -77,6 +82,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'INVALID_ACTION' }, { status: 400 });
   } catch (error) {
     if (error instanceof TelegramDeliveryError) {
+      if (body?.action === 'discover-destination' && [400, 403].includes(error.status)) {
+        return NextResponse.json({ error: 'TELEGRAM_CHAT_NOT_FOUND' }, { status: 400 });
+      }
       console.warn('[ADMIN_TELEGRAM_REQUEST_FAILED]', { status: error.status });
       return NextResponse.json(
         { error: error.status === 401 ? 'TELEGRAM_BOT_TOKEN_INVALID' : 'TELEGRAM_REQUEST_FAILED', status: error.status },

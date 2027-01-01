@@ -198,3 +198,80 @@ test('outbox rolls back with order; 429 honors retry_after and forbidden destina
     } finally { f.client.close(); }
   }
 });
+
+function destinationLookup({ forum = false, webhook = true, type = 'supergroup', status, role = 'admin' } = {}) {
+  const calls = [];
+  const chat = { id: -1001234567890, type, title: 'Demo', is_forum: forum };
+  class TelegramDeliveryError extends Error {}
+  const { POST } = load('../src/app/api/admin/settings/telegram/route.ts', {
+    'next/server': { NextResponse: Response },
+    '@/lib/server/auth': { getAuth: () => ({ api: { getSession: async () => ({ user: { role } }) } }) },
+    '@/lib/server/system-config': { getAuthSettings: () => ({ baseUrl: 'https://store.example' }) },
+    '@/lib/server/integration-settings': { getTelegramConfig: () => ({ botToken: 'test-only' }) },
+    '@/lib/server/telegram': {
+      TelegramDeliveryError,
+      telegramApi: async (method, body) => {
+        calls.push([method, body]);
+        if (status) throw Object.assign(new TelegramDeliveryError(), { status });
+        if (method === 'getChat') return chat;
+        if (method === 'getWebhookInfo') return { url: webhook ? 'https://example.invalid/webhook' : '' };
+        assert.fail('Lookup must not change bot settings or send messages');
+      },
+    },
+  });
+  return { calls, async lookup(chatId) {
+    const response = await POST({ headers: {}, json: async () => ({ action: 'discover-destination', chatId }) });
+    return { status: response.status, ...await response.json() };
+  } };
+}
+
+test('Telegram resolves a public message URL or handle with getChat, never using message 6 as a topic', async (t) => {
+  const { lookup, calls } = destinationLookup({ forum: true });
+  const poll = t.mock.method(globalThis, 'fetch', async () => Response.json({ result: [] }));
+  for (const value of ['https://t.me/aprouniverse/6', '@aprouniverse', 't.me/aprouniverse/6?single']) {
+    const result = await lookup(value);
+    assert.equal(result.status, 200);
+    assert.equal(result.chats[0].id, '-1001234567890');
+    assert.deepEqual(result.chats[0].threadIds, []);
+    assert.deepEqual(calls.splice(0), [['getChat', { chat_id: '@aprouniverse' }], ['getWebhookInfo', {}]]);
+  }
+  assert.equal(poll.mock.callCount(), 0);
+});
+
+test('Telegram private links distinguish a forum topic from a message and support numeric IDs', async () => {
+  const { lookup, calls } = destinationLookup({ forum: true });
+  const result = await lookup('https://t.me/c/1234567890/42/90');
+  assert.deepEqual(result.chats[0].threadIds, [42]);
+  assert.deepEqual(calls[0], ['getChat', { chat_id: '-1001234567890' }]);
+  assert.deepEqual((await lookup('https://t.me/c/1234567890/6')).chats[0].threadIds, []);
+  assert.deepEqual((await lookup('-1001234567890')).chats[0].threadIds, []);
+});
+
+test('Telegram only uses the matching forum message when polling is available', async (t) => {
+  const { lookup } = destinationLookup({ forum: true, webhook: false });
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, result: [
+    { message: { chat: { id: -1001234567890 }, message_id: 7, message_thread_id: 99 } },
+    { message: { chat: { id: -1001234567890 }, message_id: 6, message_thread_id: 3 } },
+  ] }));
+  assert.deepEqual((await lookup('https://t.me/aprouniverse/6')).chats[0].threadIds, [3]);
+});
+
+test('Telegram returns the verified group even when optional topic discovery times out', async (t) => {
+  const { lookup } = destinationLookup({ forum: true, webhook: false });
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('timeout'); });
+  const result = await lookup('@aprouniverse');
+  assert.equal(result.status, 200);
+  assert.equal(result.chats[0].id, '-1001234567890');
+  assert.deepEqual(result.chats[0].threadIds, []);
+});
+
+test('Telegram lookup rejects invite URLs, non-admins, inaccessible chats and private conversations', async () => {
+  const { lookup, calls } = destinationLookup();
+  for (const link of ['https://t.me/+invite', 'https://t.me/joinchat/secret', 'https://example.invalid/aprouniverse/6']) {
+    assert.equal((await lookup(link)).error, 'INVALID_TELEGRAM_CHAT_ID');
+  }
+  assert.equal(calls.length, 0);
+  assert.equal((await destinationLookup({ role: 'user' }).lookup('@aprouniverse')).status, 403);
+  assert.equal((await destinationLookup({ status: 400 }).lookup('@aprouniverse')).error, 'TELEGRAM_CHAT_NOT_FOUND');
+  assert.equal((await destinationLookup({ type: 'private' }).lookup('12345678')).error, 'TELEGRAM_GROUP_REQUIRED');
+});
