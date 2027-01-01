@@ -1,0 +1,2 @@
+ALTER TABLE "promotional_banners" DROP CONSTRAINT IF EXISTS "promotional_banners_placement_check";
+ALTER TABLE "promotional_banners" ADD CONSTRAINT "promotional_banners_placement_check" CHECK ("placement" IN ('slider', 'marquee', 'popup', 'campaign'));

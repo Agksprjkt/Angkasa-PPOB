@@ -72,6 +72,19 @@ test('discount never makes the order free', () => {
   );
 });
 
+test('product-restricted voucher only applies to assigned products and legacy/global vouchers stay unrestricted', () => {
+  const voucher = {
+    code: 'TARGETED', discountType: 'percent', discountValue: 10, maxDiscount: null,
+    minOrder: 0, quotaLimit: null, quantityUsed: 0, perUserLimit: null,
+    startsAt: null, endsAt: null, enabled: true, productIds: ['product-1'],
+  };
+  assert.deepEqual(evaluateVoucher({ voucher, basePrice: 1000, now: new Date(), userUsageCount: 0, productId: 'product-2' }), {
+    ok: false, error: 'VOUCHER_PRODUCT_NOT_ELIGIBLE',
+  });
+  assert.equal(evaluateVoucher({ voucher, basePrice: 1000, now: new Date(), userUsageCount: 0, productId: 'product-1' }).ok, true);
+  assert.equal(evaluateVoucher({ voucher: { ...voucher, productIds: [] }, basePrice: 1000, now: new Date(), userUsageCount: 0, productId: 'product-2' }).ok, true);
+});
+
 test('evaluateVoucher applies a percent discount above the minimum order', () => {
   assert.deepEqual(evaluateVoucher({
     voucher: voucher(),

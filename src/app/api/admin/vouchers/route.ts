@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdministrator } from '@/lib/server/authorization';
 import { getDatabase } from '@/lib/server/db/client';
-import { vouchers } from '@/lib/server/db/schema';
+import { products, voucherProducts, vouchers } from '@/lib/server/db/schema';
 import { isValidVoucherCode, normalizeVoucherCode } from '@/lib/voucher-core';
 
 export const runtime = 'nodejs';
 
-type VoucherInput = Omit<typeof vouchers.$inferInsert, 'id' | 'createdAt' | 'updatedAt'>;
+type VoucherInput = Omit<typeof vouchers.$inferInsert, 'id' | 'createdAt' | 'updatedAt'> & {
+  productIds: string[];
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,6 +34,7 @@ function parseOptionalCount(value: unknown) {
 function parseVoucher(value: unknown): VoucherInput | null {
   if (!isRecord(value)) return null;
   const allowed = new Set([
+    'productIds',
     'code',
     'description',
     'discountType',
@@ -47,6 +50,9 @@ function parseVoucher(value: unknown): VoucherInput | null {
   if (Object.keys(value).some((key) => !allowed.has(key))) return null;
 
   if (typeof value.code !== 'string') return null;
+  const productIds = value.productIds === undefined ? [] : value.productIds;
+  if (!Array.isArray(productIds) || productIds.some((id) => typeof id !== 'string' || !id.trim()) ||
+    new Set(productIds).size !== productIds.length) return null;
   const code = normalizeVoucherCode(value.code);
   if (!isValidVoucherCode(code)) return null;
 
@@ -77,6 +83,7 @@ function parseVoucher(value: unknown): VoucherInput | null {
 
   return {
     code,
+    productIds: productIds as string[],
     description: (value.description as string | undefined)?.trim() ?? '',
     discountType: value.discountType,
     discountValue,
@@ -95,11 +102,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
   }
   try {
-    const rows = await getDatabase()
-      .select()
-      .from(vouchers)
-      .orderBy(desc(vouchers.enabled), asc(vouchers.code));
-    return NextResponse.json({ vouchers: rows }, { headers: { 'Cache-Control': 'no-store' } });
+    const db = getDatabase();
+    const rows = await db.select().from(vouchers).orderBy(desc(vouchers.enabled), asc(vouchers.code));
+    const assignments = rows.length ? await db.select().from(voucherProducts).where(inArray(voucherProducts.voucherId, rows.map((row) => row.id))) : [];
+    const productIdsByVoucher = new Map<string, string[]>();
+    for (const assignment of assignments) productIdsByVoucher.set(assignment.voucherId, [...(productIdsByVoucher.get(assignment.voucherId) ?? []), assignment.productId]);
+    return NextResponse.json({ vouchers: rows.map((row) => ({ ...row, productIds: productIdsByVoucher.get(row.id) ?? [] })) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error(
       '[ADMIN_VOUCHERS_GET_FAILED]',
@@ -123,11 +131,18 @@ export async function POST(request: NextRequest) {
   if (!voucher) return NextResponse.json({ error: 'INVALID_VOUCHER' }, { status: 400 });
 
   try {
-    const [created] = await getDatabase()
-      .insert(vouchers)
-      .values({ ...voucher, id: randomUUID() })
-      .returning();
-    return NextResponse.json({ voucher: created }, { status: 201 });
+    const db = getDatabase();
+    const { productIds, ...voucherFields } = voucher;
+    if (productIds.length) {
+      const matches = await db.select({ id: products.id }).from(products).where(inArray(products.id, productIds));
+      if (matches.length !== productIds.length) return NextResponse.json({ error: 'INVALID_VOUCHER_PRODUCTS' }, { status: 400 });
+    }
+    const [created] = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(vouchers).values({ ...voucherFields, id: randomUUID() }).returning();
+      if (productIds.length) await tx.insert(voucherProducts).values(productIds.map((productId) => ({ voucherId: row.id, productId })));
+      return [row];
+    });
+    return NextResponse.json({ voucher: { ...created, productIds } }, { status: 201 });
   } catch (error) {
     // The unique index on code is the only expected conflict here.
     const message = error instanceof Error ? error.message : '';
@@ -163,8 +178,8 @@ export async function PATCH(request: NextRequest) {
       .then((rows) => rows[0]);
     if (!current) return NextResponse.json({ error: 'VOUCHER_NOT_FOUND' }, { status: 404 });
 
-    // Strip the generated columns: parseVoucher rejects unknown fields, so merging
-    // the raw row would make every update fail.
+    // Strip generated columns and load the relation separately before merging.
+    const currentProductRows = await db.select({ productId: voucherProducts.productId }).from(voucherProducts).where(eq(voucherProducts.voucherId, current.id));
     const {
       id: currentId,
       quantityUsed,
@@ -176,15 +191,23 @@ export async function PATCH(request: NextRequest) {
     void quantityUsed;
     void createdAt;
     void updatedAt;
-    const merged = parseVoucher({ ...editable, ...payload.updates });
+    const merged = parseVoucher({ ...editable, productIds: currentProductRows.map((row) => row.productId), ...payload.updates });
     if (!merged) return NextResponse.json({ error: 'INVALID_VOUCHER_UPDATE' }, { status: 400 });
 
-    const [voucher] = await db
-      .update(vouchers)
-      .set({ ...merged, updatedAt: new Date() })
-      .where(eq(vouchers.id, current.id))
-      .returning();
-    return NextResponse.json({ voucher });
+    const productIds = merged.productIds;
+    if (productIds.length) {
+      const matches = await db.select({ id: products.id }).from(products).where(inArray(products.id, productIds));
+      if (matches.length !== productIds.length) return NextResponse.json({ error: 'INVALID_VOUCHER_PRODUCTS' }, { status: 400 });
+    }
+    const { productIds: _productIds, ...voucherFields } = merged;
+    void _productIds;
+    const [voucher] = await db.transaction(async (tx) => {
+      const [updated] = await tx.update(vouchers).set({ ...voucherFields, updatedAt: new Date() }).where(eq(vouchers.id, current.id)).returning();
+      await tx.delete(voucherProducts).where(eq(voucherProducts.voucherId, current.id));
+      if (productIds.length) await tx.insert(voucherProducts).values(productIds.map((productId) => ({ voucherId: current.id, productId })));
+      return [updated];
+    });
+    return NextResponse.json({ voucher: { ...voucher, productIds } });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (/unique|duplicate/i.test(message)) {

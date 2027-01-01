@@ -1,321 +1,335 @@
 {
-  "version": "7",
-  "dialect": "sqlite",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "6",
-      "when": 1794198237962,
-      "tag": "0000_silly_boomerang",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1794230503469,
-      "tag": "0001_faulty_polaris",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1794318423039,
-      "tag": "0002_steady_lethal_legion",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1794319015803,
-      "tag": "0003_funny_matthew_murdock",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1794322646709,
-      "tag": "0004_hot_joystick",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1794324500000,
-      "tag": "0005_product_provider_settings",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1794456000000,
-      "tag": "0006_store_settings",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "6",
-      "when": 1794458553950,
-      "tag": "0007_confused_riptide",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "6",
-      "when": 1794459830580,
-      "tag": "0008_cooing_randall_flagg",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "6",
-      "when": 1794468859604,
-      "tag": "0009_sad_kang",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "6",
-      "when": 1794474546309,
-      "tag": "0010_brown_loners",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "6",
-      "when": 1794474600000,
-      "tag": "0011_add_transaction_server_zone_id",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "6",
-      "when": 1794718196989,
-      "tag": "0012_fresh_rawhide_kid",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "6",
-      "when": 1794831440783,
-      "tag": "0013_safe_absorbing_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "6",
-      "when": 1795322678357,
-      "tag": "0014_talented_human_robot",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "6",
-      "when": 1795323813473,
-      "tag": "0015_pretty_black_tom",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "6",
-      "when": 1795360457133,
-      "tag": "0016_typical_the_executioner",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "6",
-      "when": 1795448242020,
-      "tag": "0017_organic_spacker_dave",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "6",
-      "when": 1795528124735,
-      "tag": "0018_sparkling_vision",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "6",
-      "when": 1795534570029,
-      "tag": "0019_steady_blizzard",
-      "breakpoints": true
-    },
-    {
-      "idx": 20,
-      "version": "6",
-      "when": 1795605907512,
-      "tag": "0020_kind_logan",
-      "breakpoints": true
-    },
-    {
-      "idx": 21,
-      "version": "6",
-      "when": 1795610347613,
-      "tag": "0021_clever_shiva",
-      "breakpoints": true
-    },
-    {
-      "idx": 22,
-      "version": "6",
-      "when": 1795666467993,
-      "tag": "0022_organic_gambit",
-      "breakpoints": true
-    },
-    {
-      "idx": 23,
-      "version": "6",
-      "when": 1795695839046,
-      "tag": "0023_next_machine_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 24,
-      "version": "6",
-      "when": 1795784268367,
-      "tag": "0024_neat_baron_strucker",
-      "breakpoints": true
-    },
-    {
-      "idx": 25,
-      "version": "6",
-      "when": 1795835684910,
-      "tag": "0025_complete_gargoyle",
-      "breakpoints": true
-    },
-    {
-      "idx": 26,
-      "version": "6",
-      "when": 1795855027188,
-      "tag": "0026_steep_human_robot",
-      "breakpoints": true
-    },
-    {
-      "idx": 27,
-      "version": "6",
-      "when": 1795952839605,
-      "tag": "0027_outstanding_lady_vermin",
-      "breakpoints": true
-    },
-    {
-      "idx": 28,
-      "version": "6",
-      "when": 1796259979410,
-      "tag": "0028_add_promotion_placement",
-      "breakpoints": true
-    },
-    {
-      "idx": 29,
-      "version": "6",
-      "when": 1796268433185,
-      "tag": "0029_quiet_bloodstrike",
-      "breakpoints": true
-    },
-    {
-      "idx": 30,
-      "version": "6",
-      "when": 1796413200000,
-      "tag": "0030_manual_product_pricing",
-      "breakpoints": true
-    },
-    {
-      "idx": 31,
-      "version": "6",
-      "when": 1796477200000,
-      "tag": "0031_listener_payments",
-      "breakpoints": true
-    },
-    {
-      "idx": 32,
-      "version": "6",
-      "when": 1796553600000,
-      "tag": "0032_webhook_logs",
-      "breakpoints": true
-    },
-    {
-      "idx": 33,
-      "version": "6",
-      "when": 1796580000000,
-      "tag": "0033_flash_sale_open_deadline",
-      "breakpoints": true
-    },
-    {
-      "idx": 34,
-      "version": "6",
-      "when": 1797100597462,
-      "tag": "0034_agent_receipt_branding",
-      "breakpoints": true
-    },
-    {
-      "idx": 35,
-      "version": "6",
-      "when": 1797102469984,
-      "tag": "0035_push_subscriptions",
-      "breakpoints": true
-    },
-    {
-      "idx": 36,
-      "version": "6",
-      "when": 1797102469986,
-      "tag": "0036_push_promotion_campaigns",
-      "breakpoints": true
-    },
-    {
-      "idx": 37,
-      "version": "6",
-      "when": 1797376800000,
-      "tag": "0037_custom_categories_postpaid",
-      "breakpoints": true
-    },
-    {
-      "idx": 38,
-      "version": "6",
-      "when": 1797424506057,
-      "tag": "0038_sqlite_product_kind_repair",
-      "breakpoints": true
-    },
-    {
-      "idx": 39,
-      "version": "6",
-      "when": 1797431593438,
-      "tag": "0039_browser_device_identity",
-      "breakpoints": true
-    },
-    {
-      "idx": 40,
-      "version": "6",
-      "when": 1797475007373,
-      "tag": "0040_retire_dropped_vendors",
-      "breakpoints": true
-    },
-    {
-      "idx": 41,
-      "version": "7",
-      "when": 1798050000000,
-      "tag": "0041_blog_posts",
-      "breakpoints": true
-    },
-    {
-      "idx": 42,
-      "version": "7",
-      "when": 1798050000001,
-      "tag": "0042_telegram_operations",
-      "breakpoints": true
-    },
-    {
-      "idx": 43,
-      "version": "7",
-      "when": 1798050000002,
-      "tag": "0043_variant_product_pricing_rules",
-      "breakpoints": true
-    },
-    {
-      "idx": 44,
-      "version": "7",
-      "when": 1798050000003,
-      "tag": "0044_session_last_activity",
-      "breakpoints": true
-    }
-  ]
+    "version":  "7",
+    "dialect":  "sqlite",
+    "entries":  [
+                    {
+                        "idx":  0,
+                        "version":  "6",
+                        "when":  1794198237962,
+                        "tag":  "0000_silly_boomerang",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  1,
+                        "version":  "6",
+                        "when":  1794230503469,
+                        "tag":  "0001_faulty_polaris",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  2,
+                        "version":  "6",
+                        "when":  1794318423039,
+                        "tag":  "0002_steady_lethal_legion",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  3,
+                        "version":  "6",
+                        "when":  1794319015803,
+                        "tag":  "0003_funny_matthew_murdock",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  4,
+                        "version":  "6",
+                        "when":  1794322646709,
+                        "tag":  "0004_hot_joystick",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  5,
+                        "version":  "6",
+                        "when":  1794324500000,
+                        "tag":  "0005_product_provider_settings",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  6,
+                        "version":  "6",
+                        "when":  1794456000000,
+                        "tag":  "0006_store_settings",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  7,
+                        "version":  "6",
+                        "when":  1794458553950,
+                        "tag":  "0007_confused_riptide",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  8,
+                        "version":  "6",
+                        "when":  1794459830580,
+                        "tag":  "0008_cooing_randall_flagg",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  9,
+                        "version":  "6",
+                        "when":  1794468859604,
+                        "tag":  "0009_sad_kang",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  10,
+                        "version":  "6",
+                        "when":  1794474546309,
+                        "tag":  "0010_brown_loners",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  11,
+                        "version":  "6",
+                        "when":  1794474600000,
+                        "tag":  "0011_add_transaction_server_zone_id",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  12,
+                        "version":  "6",
+                        "when":  1794718196989,
+                        "tag":  "0012_fresh_rawhide_kid",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  13,
+                        "version":  "6",
+                        "when":  1794831440783,
+                        "tag":  "0013_safe_absorbing_man",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  14,
+                        "version":  "6",
+                        "when":  1795322678357,
+                        "tag":  "0014_talented_human_robot",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  15,
+                        "version":  "6",
+                        "when":  1795323813473,
+                        "tag":  "0015_pretty_black_tom",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  16,
+                        "version":  "6",
+                        "when":  1795360457133,
+                        "tag":  "0016_typical_the_executioner",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  17,
+                        "version":  "6",
+                        "when":  1795448242020,
+                        "tag":  "0017_organic_spacker_dave",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  18,
+                        "version":  "6",
+                        "when":  1795528124735,
+                        "tag":  "0018_sparkling_vision",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  19,
+                        "version":  "6",
+                        "when":  1795534570029,
+                        "tag":  "0019_steady_blizzard",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  20,
+                        "version":  "6",
+                        "when":  1795605907512,
+                        "tag":  "0020_kind_logan",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  21,
+                        "version":  "6",
+                        "when":  1795610347613,
+                        "tag":  "0021_clever_shiva",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  22,
+                        "version":  "6",
+                        "when":  1795666467993,
+                        "tag":  "0022_organic_gambit",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  23,
+                        "version":  "6",
+                        "when":  1795695839046,
+                        "tag":  "0023_next_machine_man",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  24,
+                        "version":  "6",
+                        "when":  1795784268367,
+                        "tag":  "0024_neat_baron_strucker",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  25,
+                        "version":  "6",
+                        "when":  1795835684910,
+                        "tag":  "0025_complete_gargoyle",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  26,
+                        "version":  "6",
+                        "when":  1795855027188,
+                        "tag":  "0026_steep_human_robot",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  27,
+                        "version":  "6",
+                        "when":  1795952839605,
+                        "tag":  "0027_outstanding_lady_vermin",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  28,
+                        "version":  "6",
+                        "when":  1796259979410,
+                        "tag":  "0028_add_promotion_placement",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  29,
+                        "version":  "6",
+                        "when":  1796268433185,
+                        "tag":  "0029_quiet_bloodstrike",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  30,
+                        "version":  "6",
+                        "when":  1796413200000,
+                        "tag":  "0030_manual_product_pricing",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  31,
+                        "version":  "6",
+                        "when":  1796477200000,
+                        "tag":  "0031_listener_payments",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  32,
+                        "version":  "6",
+                        "when":  1796553600000,
+                        "tag":  "0032_webhook_logs",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  33,
+                        "version":  "6",
+                        "when":  1796580000000,
+                        "tag":  "0033_flash_sale_open_deadline",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  34,
+                        "version":  "6",
+                        "when":  1797100597462,
+                        "tag":  "0034_agent_receipt_branding",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  35,
+                        "version":  "6",
+                        "when":  1797102469984,
+                        "tag":  "0035_push_subscriptions",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  36,
+                        "version":  "6",
+                        "when":  1797102469986,
+                        "tag":  "0036_push_promotion_campaigns",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  37,
+                        "version":  "6",
+                        "when":  1797376800000,
+                        "tag":  "0037_custom_categories_postpaid",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  38,
+                        "version":  "6",
+                        "when":  1797424506057,
+                        "tag":  "0038_sqlite_product_kind_repair",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  39,
+                        "version":  "6",
+                        "when":  1797431593438,
+                        "tag":  "0039_browser_device_identity",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  40,
+                        "version":  "6",
+                        "when":  1797475007373,
+                        "tag":  "0040_retire_dropped_vendors",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  41,
+                        "version":  "7",
+                        "when":  1798050000000,
+                        "tag":  "0041_blog_posts",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  42,
+                        "version":  "7",
+                        "when":  1798050000001,
+                        "tag":  "0042_telegram_operations",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  43,
+                        "version":  "7",
+                        "when":  1798050000002,
+                        "tag":  "0043_variant_product_pricing_rules",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  44,
+                        "version":  "7",
+                        "when":  1798050000003,
+                        "tag":  "0044_session_last_activity",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  45,
+                        "version":  "7",
+                        "when":  1798050000004,
+                        "tag":  "0045_campaign_placement",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  46,
+                        "version":  "7",
+                        "when":  1798787511806,
+                        "tag":  "0046_voucher_products",
+                        "breakpoints":  true
+                    }
+                ]
 }

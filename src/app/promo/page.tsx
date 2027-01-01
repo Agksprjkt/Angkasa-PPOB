@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import BottomNav from '@/components/BottomNav';
+import PromotionSlider from '@/components/PromotionSlider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -71,17 +72,14 @@ export default function PromoPage() {
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-8">
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Promo</h1>
-              <p className="mt-1 text-sm text-slate-600">Produk promo pilihan untukmu.</p>
-            </div>
+            {!authPending && !isGuest && <PromotionSlider />}
             {catalogPending ? (
               <div className="space-y-8" aria-label="Memuat produk promo">
                 {promoCategories.slice(0, 3).map(({ id }) => (
                   <section key={id} className="space-y-3">
                     <Skeleton className="h-6 w-32" />
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                      {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-32 rounded-xl" />)}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                      {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className={`rounded-xl ${index % 5 === 0 ? 'col-span-2 h-36' : 'h-32'}`} />)}
                     </div>
                   </section>
                 ))}
@@ -92,8 +90,8 @@ export default function PromoPage() {
                   const group = promoCategories.find((item) => item.id === category)!;
                   const Icon = group.icon;
                   const page = pages[category] ?? 1;
-                  const pageCount = Math.ceil(items.length / 12);
-                  const pageItems = items.slice((page - 1) * 12, page * 12);
+                  const pageCount = Math.ceil(items.length / 8);
+                  const pageItems = items.slice((page - 1) * 8, page * 8);
                   return (
                     <section key={category} aria-labelledby={`promo-${category}`}>
                       <div className="mb-3 flex items-center gap-2">
@@ -101,15 +99,16 @@ export default function PromoPage() {
                         <h2 id={`promo-${category}`} className="text-lg font-bold text-slate-900">{group.label}</h2>
                         <Badge variant="secondary">{items.length}</Badge>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
-                        {pageItems.map((product) => {
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3 xl:grid-cols-6" data-promo-bento={category}>
+                        {pageItems.map((product, index) => {
+                          const featureCard = index === 0 || (index === 5 && pageItems.length > 5);
                           const price = role === 'agent' ? product.sellPriceAgent ?? product.sellPriceUser : product.sellPriceUser;
                           return (
                             <button
                               key={product.id}
                               type="button"
                               onClick={() => handleSelectPromoProduct(product)}
-                              className="group flex min-h-36 min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:min-h-40 sm:p-3"
+                              className={`group flex min-h-36 min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:min-h-40 sm:p-3 ${featureCard ? 'col-span-2 min-h-40 bg-gradient-to-br from-sky-50 via-white to-white sm:min-h-48 sm:p-4 xl:col-span-2' : ''}`}
                               aria-label={`Beli ${product.name}, ${product.promoBadge}, Rp ${price.toLocaleString('id-ID')}`}
                             >
                               <div className="flex w-full min-w-0 items-start justify-between gap-1.5">

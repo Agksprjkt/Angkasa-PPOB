@@ -98,6 +98,7 @@ export interface Voucher {
   discountValue: number;
   maxDiscount: number | null;
   minOrder: number;
+  productIds?: string[];
   quotaLimit: number | null;
   quantityUsed: number;
   perUserLimit: number | null;

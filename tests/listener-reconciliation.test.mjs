@@ -212,6 +212,7 @@ test('automatic deposit production confirmation credits provider total once; san
       const deposits = loadPaymentModule('../src/lib/server/listener-deposits.ts', {
         ...common, '@/lib/server/wallet': wallet, '@/lib/deposit-validation': validation,
         '@/lib/server/integration-settings': { getListenerConfig: async () => ({ environment }) },
+        '../qris-policy': { QRIS_DEPOSIT_MAX_AMOUNT: Number.MAX_SAFE_INTEGER },
         '@/lib/server/listener-payment': { checkListenerPayment: async () => ({ invoiceId: 'deposit', environment, method: 'qris', amount: 10123, baseAmount: 10000, uniqueCode: 123, status: 'PAID', expiresAt: new Date(Date.now() + 60000).toISOString() }) },
       });
       await deposits.refreshListenerDeposit('deposit', true);
@@ -229,7 +230,7 @@ test('automatic create endpoint rejects guests and Member before gateway or invo
       '@/lib/account-verification': {}, '@/lib/server/auth': { getAuth: () => ({ api: { getSession: async () => role ? { user: { id: 'buyer', role } } : null } }) },
       '@/lib/server/db/client': { getDatabase: () => { throw new Error('must not reach database'); } },
       '@/lib/server/integration-settings': {}, '@/lib/server/listener-payment': {},
-      '@/lib/listener-order-options': policy, '@/lib/phone': {}, '@/lib/server/db/schema': schema,
+      '@/lib/listener-order-options': policy, '@/lib/qris-policy': { QRIS_ORDER_MAX_AMOUNT: Number.MAX_SAFE_INTEGER }, '@/lib/phone': {}, '@/lib/server/db/schema': schema,
       '@/lib/order-codes': {}, '@/lib/order-input-validation': {}, '@/lib/vendor-registry': {},
       '@/lib/server/operational-hours-config': {}, '@/lib/server/flash-sales': {},
       '@/lib/server/rate-limit': { consumeRateLimit: async () => true, clientAddress: () => 'test' },

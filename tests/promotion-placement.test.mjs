@@ -9,8 +9,9 @@ import {
   promotionPlacements,
 } from '../src/lib/promotion-placement.ts';
 
-test('only the three storefront surfaces are placements', () => {
-  assert.deepEqual([...promotionPlacements], ['slider', 'marquee', 'popup']);
+test('campaign is a storefront placement alongside the existing surfaces', () => {
+  assert.deepEqual([...promotionPlacements], ['slider', 'marquee', 'popup', 'campaign']);
+  assert.equal(isPromotionPlacement('campaign'), true);
   assert.equal(isPromotionPlacement('popup'), true);
   assert.equal(isPromotionPlacement('header'), false);
   assert.equal(isPromotionPlacement(null), false);
@@ -27,6 +28,11 @@ test('a popup needs an image', () => {
     null,
   );
   assert.equal(promotionPlacementProblem('popup', { title: 'Promo', imageUrl: '' }), 'POPUP_NEEDS_IMAGE');
+});
+
+test('a campaign needs a title or image and a destination', () => {
+  assert.equal(promotionPlacementProblem('campaign', { title: 'Token hingga 20%', imageUrl: '' }), null);
+  assert.equal(promotionPlacementProblem('campaign', { title: '', imageUrl: '' }), 'CAMPAIGN_NEEDS_CONTENT');
 });
 
 test('a slider keeps the old rules', () => {

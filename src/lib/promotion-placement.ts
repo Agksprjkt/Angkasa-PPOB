@@ -1,6 +1,6 @@
 // One promotions table feeds three storefront surfaces, so the rules for each
 // surface live here and are shared by the admin API and the panel form.
-export const promotionPlacements = ['slider', 'marquee', 'popup'] as const;
+export const promotionPlacements = ['slider', 'marquee', 'popup', 'campaign'] as const;
 
 export type PromotionPlacement = (typeof promotionPlacements)[number];
 
@@ -12,6 +12,7 @@ export type PlacementProblem =
   | 'INVALID_PLACEMENT'
   | 'MARQUEE_NEEDS_TEXT'
   | 'POPUP_NEEDS_IMAGE'
+  | 'CAMPAIGN_NEEDS_CONTENT'
   | null;
 
 type PlacementInput = {
@@ -19,8 +20,7 @@ type PlacementInput = {
   imageUrl: string;
 };
 
-// A marquee is text only, and a popup with no image has nothing to show, so the
-// form is rejected with the reason instead of saving a row that never renders.
+// Each placement's minimum content is validated before a row can be saved.
 export function promotionPlacementProblem(
   placement: unknown,
   { title, imageUrl }: PlacementInput,
@@ -28,6 +28,8 @@ export function promotionPlacementProblem(
   if (!isPromotionPlacement(placement)) return 'INVALID_PLACEMENT';
   if (placement === 'marquee') return title.trim() ? null : 'MARQUEE_NEEDS_TEXT';
   if (placement === 'popup') return imageUrl.trim() ? null : 'POPUP_NEEDS_IMAGE';
+  if (placement === 'campaign' && !title.trim() && !imageUrl.trim()) return 'CAMPAIGN_NEEDS_CONTENT';
+  if (placement === 'campaign' && !title.trim() && !imageUrl.trim()) return 'CAMPAIGN_NEEDS_CONTENT';
   return null;
 }
 

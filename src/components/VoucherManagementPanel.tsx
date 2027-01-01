@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Copy, Pencil, Plus, RefreshCw, Ticket, Trash2 } from 'lucide-react';
 import type { Voucher, VoucherDiscountType } from '@/types/ppob';
+import { usePPOB } from '@/context/PPOBContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +13,7 @@ import { LoadingState } from '@/components/ui/crystal-loader';
 import { useConfirmDialog } from '@/components/ui/use-confirm-dialog';
 
 type VoucherFormState = {
+  productIds: string[];
   code: string;
   description: string;
   discountType: VoucherDiscountType;
@@ -27,6 +29,7 @@ type VoucherFormState = {
 
 function emptyForm(): VoucherFormState {
   return {
+    productIds: [],
     code: '',
     description: '',
     discountType: 'percent',
@@ -60,6 +63,7 @@ function isVoucher(value: unknown): value is Voucher {
     typeof voucher.discountValue === 'number' &&
     (voucher.maxDiscount === null || typeof voucher.maxDiscount === 'number') &&
     typeof voucher.minOrder === 'number' &&
+    (voucher.productIds === undefined || (Array.isArray(voucher.productIds) && voucher.productIds.every((id) => typeof id === 'string'))) &&
     (voucher.quotaLimit === null || typeof voucher.quotaLimit === 'number') &&
     typeof voucher.quantityUsed === 'number' &&
     (voucher.perUserLimit === null || typeof voucher.perUserLimit === 'number') &&
@@ -80,6 +84,8 @@ function getErrorMessage(error: unknown) {
       return 'Voucher sudah tidak tersedia. Muat ulang daftar.';
     case 'VOUCHER_HAS_REDEMPTIONS':
       return 'Voucher sudah pernah dipakai, jadi tidak bisa dihapus. Nonaktifkan saja.';
+    case 'INVALID_VOUCHER_PRODUCTS':
+      return 'Satu atau beberapa produk pilihan sudah tidak tersedia. Muat ulang dan pilih lagi.';
     default:
       return message || 'Permintaan voucher gagal. Coba lagi.';
   }
@@ -116,6 +122,7 @@ async function fetchVouchers(signal?: AbortSignal) {
 
 export default function VoucherManagementPanel() {
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
+  const { products } = usePPOB();
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [form, setForm] = useState<VoucherFormState>(() => emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -167,6 +174,7 @@ export default function VoucherManagementPanel() {
   const openEditForm = (voucher: Voucher) => {
     setEditingId(voucher.id);
     setForm({
+      productIds: voucher.productIds ?? [],
       code: voucher.code,
       description: voucher.description,
       discountType: voucher.discountType,
@@ -209,6 +217,7 @@ export default function VoucherManagementPanel() {
     setIsSaving(true);
     try {
       const payload = {
+        productIds: form.productIds,
         code: form.code.trim(),
         description: form.description.trim(),
         discountType: form.discountType,
@@ -469,6 +478,24 @@ export default function VoucherManagementPanel() {
                   </p>
                 </div>
                 <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="voucher-products">Produk yang memenuhi syarat</Label>
+                  <select
+                    id="voucher-products"
+                    multiple
+                    value={form.productIds}
+                    onChange={(event) => setForm((current) => ({
+                      ...current,
+                      productIds: Array.from(event.target.selectedOptions, (option) => option.value),
+                    }))}
+                    className="min-h-40 w-full rounded-md border border-slate-200 bg-white p-2 text-sm text-slate-900 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    {products.filter((product) => product.status === 'active').map((product) => (
+                      <option key={product.id} value={product.id}>{product.name} · {product.operator}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-slate-500">Pilih satu atau beberapa produk. Kosongkan agar voucher berlaku untuk semua produk.</p>
+                </div>
+                <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="voucher-description">Keterangan (opsional)</Label>
                   <Input
                     id="voucher-description"
@@ -575,6 +602,9 @@ export default function VoucherManagementPanel() {
                 <div className="space-y-1 text-xs text-slate-500">
                   <p>Diskon: {describeDiscount(voucher)}</p>
                   <p>Min. order: Rp {voucher.minOrder.toLocaleString('id-ID')}</p>
+                  <p>{voucher.productIds?.length
+                    ? `Produk: ${voucher.productIds.map((id) => products.find((product) => product.id === id)?.name ?? id).join(', ')}`
+                    : 'Berlaku untuk semua produk'}</p>
                   <p>{describeQuota(voucher)}</p>
                   {(voucher.startsAt || voucher.endsAt) && (
                     <p>

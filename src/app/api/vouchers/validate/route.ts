@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
       code,
       basePrice,
       userId: session?.user.id ?? null,
+      productId,
     });
     if (!result.ok) {
       return NextResponse.json(

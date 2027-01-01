@@ -51,6 +51,7 @@ function requestError(code: string) {
   if (code === 'LISTENER_ACCOUNT_REQUIRED') return 'Pilih satu rekening tujuan transfer di pengaturan AutoMutasi.';
   if (code === 'LISTENER_ACCOUNT_UNAVAILABLE') return 'Rekening tujuan tidak tersedia. Muat ulang pilihan metode pembayaran.';
   if (code === 'LISTENER_UNIQUE_AMOUNT_UNAVAILABLE') return 'Kode unik transfer sedang bertabrakan. Deposit tetap tersimpan; coba periksa kembali sebentar lagi.';
+  if (code === 'QRIS_DEPOSIT_LIMIT_EXCEEDED') return 'Deposit QRIS maksimal Rp 500.000.';
   if (code === 'DEPOSIT_NOT_PENDING') return 'Deposit sudah diproses dan tidak dapat dibatalkan.';
   if (code === 'LISTENER_CANCEL_UNSUPPORTED') return 'AutoMutasi belum mendukung pembatalan order ini. Pembayaran lama tetap aktif; jangan buat pembayaran baru sebelum order lama kedaluwarsa.';
   if (code === 'LISTENER_PAYMENT_ALREADY_PROCESSED') return 'Pembayaran sudah diterima. Periksa status saldo sebelum membuat pembayaran baru.';
@@ -208,6 +209,10 @@ export default function DepositModal({ open, onOpenChange }: {
     const numericAmount = Number(amount);
     if (!Number.isSafeInteger(numericAmount) || numericAmount < 1_000 || numericAmount > 100_000_000) {
       setError('Nominal harus antara Rp 1.000 dan Rp 100.000.000.');
+      return;
+    }
+    if (listenerMethod === 'qris' && numericAmount > 500_000) {
+      setError('Deposit QRIS maksimal Rp 500.000.');
       return;
     }
     setIsSubmitting(true);
@@ -476,7 +481,7 @@ export default function DepositModal({ open, onOpenChange }: {
                 id="deposit-amount"
                 type="number"
                 min={1000}
-                max={100000000}
+                max={listenerMethod === 'qris' ? 500000 : 100000000}
                 step={1000}
                 value={amount}
                 onChange={(event) => {
@@ -485,7 +490,7 @@ export default function DepositModal({ open, onOpenChange }: {
                 }}
                 disabled={isSubmitting || isCancelling || activeDeposit?.status === 'cancelling'}
               />
-              <p className="text-xs text-slate-500">Minimal Rp 1.000, maksimal Rp 100.000.000.</p>
+              <p className="text-xs text-slate-500">Minimal Rp 1.000. {listenerMethod === 'qris' ? 'Deposit QRIS maksimal Rp 500.000.' : 'Metode ini maksimal Rp 100.000.000.'}</p>
             </div>
 
             {(methods.length > 0 || listenerAvailable) && !activeDepositBlocksNew && (

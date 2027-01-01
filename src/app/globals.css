@@ -1623,15 +1623,16 @@ body {
  .storefront-promo-section {
   width: 100%;
   min-width: 0;
+  margin-top: -8px;
 }
 
 .storefront-promo-rail {
   display: flex;
   width: 100%;
-  gap: 12px;
+  gap: 8px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  padding: 2px 2px 4px;
+  padding: 0 0 4px;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -1642,13 +1643,13 @@ body {
 .storefront-promo-card {
   position: relative;
   display: flex;
-  min-height: 116px;
+  min-height: 96px;
   min-width: min(82vw, 300px);
   max-width: 360px;
   flex: 0 0 min(82vw, 320px);
   align-items: flex-start;
   gap: 12px;
-  padding: 16px;
+  padding: 12px 14px;
   overflow: hidden;
   border: 1px solid #dbeafe;
   border-radius: 18px;
@@ -1667,11 +1668,11 @@ body {
 }
 
 .storefront-promo-card-voucher {
-  min-height: 122px;
+  min-height: 96px;
   align-items: center;
   border: 0;
   border-radius: 18px;
-  padding: 16px 18px;
+  padding: 12px 14px;
   background: linear-gradient(112deg, #f4513b 0%, #ff6846 68%, #ff8060 100%);
   color: #fff;
   box-shadow: 0 10px 24px -18px rgba(220, 66, 46, 0.65);
@@ -1701,6 +1702,7 @@ body {
 
 .storefront-promo-voucher-code {
   display: inline-flex;
+  min-height: 32px;
   width: fit-content;
   align-items: center;
   gap: 5px;
@@ -1710,9 +1712,52 @@ body {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.96);
   color: #d83e2e;
+  font: inherit;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.storefront-promo-campaign-action {
+  display: inline-flex;
+  min-height: 32px;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.storefront-promo-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.storefront-promo-card-campaign .storefront-promo-card-copy {
+  position: relative;
+  z-index: 1;
+  max-width: calc(100% - 82px);
+}
+
+.storefront-promo-card-campaign .storefront-promo-voucher-kicker,
+.storefront-promo-card-campaign .storefront-promo-card-title,
+.storefront-promo-card-campaign .storefront-promo-card-description {
+  color: #fff;
+}
+
+.storefront-promo-card-campaign .storefront-promo-card-title {
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.15;
 }
 
 .storefront-promo-art {
@@ -2361,299 +2406,248 @@ body {
 /* Flash sale rail. The track holds the offer list twice, so translating exactly
    half its width loops without a visible jump. */
 .fsz {
-  margin: 2px 0 22px;
+  margin: 2px 0 8px;
+  background: transparent;
 }
 
 .fsz-kepala {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  min-width: 0;
-}
-
-.fsz-api {
-  flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  filter: drop-shadow(0 3px 5px rgba(239, 27, 45, 0.35));
-  animation: fsz-api 1.8s ease-in-out infinite;
-  transform-origin: 50% 90%;
-}
-
-.fsz-judul {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1.2;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--foreground);
-}
-
-.fsz-judul span {
-  color: var(--primary-text);
-}
-
-.fsz-waktu {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.fsz-waktu-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--foreground) 68%, transparent);
-}
-
-@keyframes fsz-api {
-  0%,
-  100% {
-    transform: scale(1) rotate(-2deg);
-  }
-  50% {
-    transform: scale(1.08, 1.12) rotate(2deg);
-  }
-}
-
-.fsz-hitung {
-  display: flex;
-  gap: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
-.fsz-hitung i {
-  font-style: normal;
-  font-size: 13px;
-  font-weight: 800;
-  color: #e53935;
-}
-
-.fsz-unit {
-  display: flex;
-  gap: 2px;
-}
-
-.fsz-unit > span {
-  width: 19px;
-  height: 25px;
-  border-radius: 5px;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 25px;
-  text-align: center;
-  color: #fff;
-  background: linear-gradient(#e53935 50%, #b71c1c 50%);
-  box-shadow: 0 0 8px rgba(229, 57, 53, 0.35);
+  display: none;
 }
 
 .fsz-wadah {
-  position: relative;
-  overflow: hidden;
-  padding: 12px;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
-  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 2px 1px 8px;
+  background: transparent;
+}
+
+.fsz-wadah::-webkit-scrollbar {
+  display: none;
 }
 
 .fsz-jalur {
   display: flex;
   width: max-content;
-  animation: fsz-geser var(--fsz-durasi, 28s) linear infinite;
-}
-
-.fsz-wadah:hover .fsz-jalur,
-.fsz-wadah:focus-within .fsz-jalur,
-.fsz-wadah:active .fsz-jalur {
-  animation-play-state: paused;
-}
-
-@keyframes fsz-geser {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-.fsz-set {
-  display: flex;
-  gap: 12px;
-  padding-right: 12px;
+  gap: 10px;
 }
 
 .fsz-kartu {
+  position: relative;
   display: flex;
+  width: 252px;
+  min-height: 88px;
   flex: 0 0 auto;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px 10px 10px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent);
-  background: color-mix(in srgb, var(--primary) 14%, var(--card));
-  transition: border-color 0.2s, background-color 0.2s;
+  padding: 13px 34px 13px 13px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .fsz-kartu:hover,
 .fsz-kartu:focus-visible {
-  border-color: color-mix(in srgb, var(--primary) 26%, transparent);
-  background: color-mix(in srgb, var(--primary) 26%, var(--card));
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
 }
 
 .fsz-gbr {
-  width: 44px;
-  height: 44px;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
   overflow: hidden;
-  border-radius: 8px;
-  background: #0b0b12;
-  border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent);
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--foreground) 5%, var(--card));
 }
 
 .fsz-gbr img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.3s;
+  transition: transform 0.25s ease;
 }
 
 .fsz-kartu:hover .fsz-gbr img {
-  transform: scale(1.1);
+  transform: scale(1.04);
+}
+
+.fsz-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--primary-text);
+}
+
+.fsz-fallback svg {
+  width: 21px;
+  height: 21px;
 }
 
 .fsz-teks {
   display: flex;
-  flex-direction: column;
   min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .fsz-nama {
-  max-width: 150px;
+  display: -webkit-box;
+  max-width: 100%;
   overflow: hidden;
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1.35;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.fsz-kartu:hover .fsz-nama {
-  color: var(--primary-text);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .fsz-baris {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 3px;
 }
 
 .fsz-harga {
-  font-size: 11px;
-  font-weight: 700;
   color: var(--primary-text);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .fsz-coret {
-  font-size: 9px;
-  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+  font-size: 10px;
   text-decoration: line-through;
 }
 
 .fsz-lencana {
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 8px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: #fff;
-  background: var(--primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  color: color-mix(in srgb, var(--foreground) 66%, transparent);
+  font-size: 9px;
+  font-weight: 600;
 }
 
-.fsz-l-hampir {
-  background: #ea3a1b;
+.fsz-lencana > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #35c98a;
 }
 
-.fsz-l-habis {
-  background: #6b7280;
+.fsz-l-hampir > span {
+  background: #f5a623;
+}
+
+.fsz-l-habis > span {
+  background: #9299a8;
 }
 
 .fsz-habis {
   opacity: 0.62;
-  filter: grayscale(0.8);
 }
 
-.liquid-theme[data-theme="dark"] .fsz-harga {
+.fsz-panah {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  color: color-mix(in srgb, var(--foreground) 42%, transparent);
+  font-size: 13px;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.fsz-kartu:hover .fsz-panah {
+  transform: translate(1px, -1px);
   color: var(--primary-text);
 }
 
 @media (max-width: 575px) {
   .fsz-kepala {
-    gap: 6px;
-    margin-bottom: 8px;
+    gap: 8px;
+    margin-bottom: 11px;
   }
 
-  .fsz-api {
-    width: 20px;
-    height: 20px;
+  .fsz-identitas {
+    gap: 9px;
+  }
+
+  .fsz-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+  }
+
+  .fsz-mark svg {
+    width: 17px;
+    height: 17px;
   }
 
   .fsz-judul {
     font-size: 15px;
   }
 
+  .fsz-subjudul {
+    font-size: 9px;
+  }
+
+  .fsz-waktu {
+    gap: 5px;
+    padding: 6px;
+    border-radius: 10px;
+  }
+
   .fsz-waktu-label {
     display: none;
   }
 
-  .fsz-hitung i {
+  .fsz-hitung {
+    gap: 2px;
+  }
+
+  .fsz-unit strong {
     font-size: 11px;
   }
 
-  .fsz-unit > span {
-    width: 16px;
-    height: 21px;
-    border-radius: 4px;
-    font-size: 11px;
-    line-height: 21px;
-  }
-
-  .fsz-wadah {
-    padding: 8px;
-    border-radius: 12px;
-  }
-
-  .fsz-set {
-    gap: 8px;
-    padding-right: 8px;
+  .fsz-unit small {
+    font-size: 7px;
   }
 
   .fsz-kartu {
+    width: 238px;
+    min-height: 84px;
     gap: 10px;
-    padding: 8px 12px 8px 8px;
-    border-radius: 9px;
+    padding: 11px 30px 11px 11px;
+    border-radius: 14px;
   }
 
   .fsz-gbr {
-    width: 36px;
-    height: 36px;
-  }
-
-  .fsz-nama {
-    max-width: 120px;
-    font-size: 11px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
   }
 
   .fsz-harga {
-    font-size: 10px;
+    font-size: 13px;
   }
+}
 
-  .fsz-lencana {
-    font-size: 7px;
+@media (prefers-reduced-motion: reduce) {
+  .fsz-kartu,
+  .fsz-panah,
+  .fsz-gbr img {
+    transition: none;
   }
 }
 

@@ -327,7 +327,7 @@ export default function AdminPanel() {
     | 'blog-editor'
   >('metrics');
   const [productView, setProductView] = useState<ProductAdminView>('all');
-  const [promotionView, setPromotionView] = useState<'banners' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers' | 'push-campaigns'>('banners');
+  const [promotionView, setPromotionView] = useState<'banners' | 'campaigns' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers' | 'push-campaigns'>('banners');
   const [isPromotionMenuOpen, setIsPromotionMenuOpen] = useState(false);
   const [settingsView, setSettingsView] = useState<'profile' | 'seo' | 'payments' | 'legal'>('profile');
   const [isProductMenuOpen, setIsProductMenuOpen] = useState(false);
@@ -754,6 +754,7 @@ export default function AdminPanel() {
   const promotionViewLabels = {
     banners: 'Banner Promosi',
     announcements: 'Pengumuman & Popup',
+    campaigns: 'Campaign Promo',
     'flash-sales': 'Flash Sale',
     featured: 'Produk Unggulan',
     vouchers: 'Kode Voucher',
@@ -1014,6 +1015,7 @@ export default function AdminPanel() {
               >
                 {([
                   { id: 'banners', label: 'Banner', icon: Megaphone },
+                  { id: 'campaigns', label: 'Campaign Promo', icon: Ticket },
                   { id: 'announcements', label: 'Pengumuman & Popup', icon: BellRing },
                   { id: 'flash-sales', label: 'Flash Sale', icon: Zap },
                   { id: 'featured', label: 'Produk Unggulan', icon: Flame },
@@ -2081,7 +2083,9 @@ export default function AdminPanel() {
       {activeAdminTab === 'promotions' && promotionView === 'push-campaigns' && <PushPromotionCampaignPanel />}
 
       {activeAdminTab === 'promotions' && promotionView !== 'push-campaigns' && (
-        promotionView === 'announcements' ? (
+        promotionView === 'campaigns' ? (
+          <PromotionManagementPanel placement="campaign" />
+        ) : promotionView === 'announcements' ? (
           <AnnouncementPopupPanel />
         ) : promotionView === 'flash-sales' ? (
           <FlashSalePanel />

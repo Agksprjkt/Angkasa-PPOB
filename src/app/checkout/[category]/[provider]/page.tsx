@@ -122,6 +122,14 @@ export default function ProviderCheckoutPage() {
     : null;
   const providerName = decodeRouteSegment(params.provider);
   const initialSearch = searchParams.get('search')?.trim() ?? '';
+  const directProductId = searchParams.get('productId');
+  const directDestination = searchParams.get('destination');
+  const isDirectFlashSale = searchParams.get('directFlashSale') === '1';
+  const flashSaleOfferId = searchParams.get('flashSaleOfferId');
+  const flashSalePriceExpectedValue = Number(searchParams.get('flashSalePriceExpected'));
+  const directFlashSale = flashSaleOfferId && Number.isSafeInteger(flashSalePriceExpectedValue) && flashSalePriceExpectedValue > 0
+    ? { offerId: flashSaleOfferId, expectedPrice: flashSalePriceExpectedValue }
+    : undefined;
   const origin = searchParams.get('from');
   const returnTo = origin === 'home' ? '/' : origin === 'all' ? '/produk' : undefined;
   const providerProducts = useMemo(
@@ -145,7 +153,7 @@ export default function ProviderCheckoutPage() {
   const phonePurchaseKey = `${category ?? ''}:${providerName}`;
   const [verifiedPhonePurchase, setVerifiedPhonePurchase] = useState<{ key: string; number: string } | null>(null);
   useEffect(() => {
-    if (!phoneCategory || !category) return;
+    if (!phoneCategory || !category || directDestination || isDirectFlashSale) return;
     let savedNumber = '';
     try {
       savedNumber = readPurchasePhone(
@@ -161,8 +169,8 @@ export default function ProviderCheckoutPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDestination(savedNumber);
     setVerifiedPhonePurchase({ key: phonePurchaseKey, number: savedNumber });
-  }, [category, phoneCategory, phonePurchaseKey, providerName]);
-  const phonePurchaseReady = !phoneCategory ||
+  }, [category, directDestination, isDirectFlashSale, phoneCategory, phonePurchaseKey, providerName]);
+  const phonePurchaseReady = !phoneCategory || isDirectFlashSale || Boolean(directDestination) ||
     (verifiedPhonePurchase?.key === phonePurchaseKey && Boolean(verifiedPhonePurchase.number));
   const [customerName, setCustomerName] = useState<string | undefined>();
   const [serverZoneId, setServerZoneId] = useState<string | undefined>();
@@ -214,6 +222,7 @@ export default function ProviderCheckoutPage() {
     setDestination(target);
     setCustomerName(customer);
     setServerZoneId(zone);
+    if (directFlashSale && product.id === directProductId) setOrderOpen(true);
   };
 
   if (!category) {
@@ -227,7 +236,7 @@ export default function ProviderCheckoutPage() {
     );
   }
 
-  if (phoneCategory && !phonePurchaseReady) {
+  if (phoneCategory && !phonePurchaseReady && !isDirectFlashSale) {
     return (
       <div className="min-h-screen bg-slate-50/60 font-sans text-slate-900">
         <Header
@@ -258,8 +267,8 @@ export default function ProviderCheckoutPage() {
         onOpenOrders={() => router.push('/cek-pesanan')}
         onOpenDeposit={() => setIsDepositOpen(true)}
         mobileBack
-        onBack={returnTo ? () => router.push(returnTo) : undefined}
-        backFallback={returnTo ?? (category ? `/produk/${encodeURIComponent(category)}` : '/produk')}
+        onBack={isDirectFlashSale ? () => router.push('/') : returnTo ? () => router.push(returnTo) : undefined}
+        backFallback={isDirectFlashSale ? '/' : returnTo ?? (category ? `/produk/${encodeURIComponent(category)}` : '/produk')}
       />
 
       <div className="relative flex flex-1 flex-col">
@@ -415,6 +424,13 @@ export default function ProviderCheckoutPage() {
                 initialCategory={category}
                 initialOperator={providerName}
                 initialSearch={initialSearch}
+                directProductId={directProductId ?? undefined}
+                directDestination={phoneCategory
+                  ? directDestination ?? verifiedPhonePurchase?.number
+                  : directDestination ?? undefined}
+                onDestinationChange={setDestination}
+                directFlashSalePriceExpected={directFlashSale?.expectedPrice}
+                directFlashSaleActive={Boolean(directFlashSale)}
                 onRequireAuth={() => setIsAuthOpen(true)}
                 onSelectProduct={handleSelectProduct}
                 selectedProductId={selectedProduct?.id}
@@ -502,12 +518,17 @@ export default function ProviderCheckoutPage() {
       {orderVisited && (
         <DirectOrderModal
           open={orderOpen}
-          onOpenChange={setOrderOpen}
+          onOpenChange={(nextOpen) => {
+            setOrderOpen(nextOpen);
+            if (!nextOpen && directFlashSale) router.replace('/');
+          }}
           onRequireAuth={() => setIsAuthOpen(true)}
           product={selectedProduct}
           destination={destination}
+          destinationEditable={Boolean(directFlashSale)}
           customerName={customerName}
           serverZoneId={serverZoneId}
+          flashSale={directFlashSale}
         />
       )}
       {authVisited && <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />}

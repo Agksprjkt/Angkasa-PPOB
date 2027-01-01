@@ -14,6 +14,7 @@ export type VoucherRuleFields = {
   startsAt: Date | null;
   endsAt: Date | null;
   enabled: boolean;
+  productIds?: string[];
 };
 
 export type VoucherErrorCode =
@@ -23,7 +24,8 @@ export type VoucherErrorCode =
   | 'VOUCHER_EXPIRED'
   | 'VOUCHER_QUOTA_EXHAUSTED'
   | 'VOUCHER_MIN_ORDER_NOT_MET'
-  | 'VOUCHER_USER_LIMIT_REACHED';
+  | 'VOUCHER_USER_LIMIT_REACHED'
+  | 'VOUCHER_PRODUCT_NOT_ELIGIBLE';
 
 export type VoucherEvaluation =
   | { ok: true; discountAmount: number; finalPrice: number }
@@ -65,10 +67,14 @@ export function evaluateVoucher(input: {
   basePrice: number;
   now: Date;
   userUsageCount: number;
+  productId?: string;
 }): VoucherEvaluation {
   const { voucher, basePrice, now, userUsageCount } = input;
   if (!voucher) return { ok: false, error: 'VOUCHER_NOT_FOUND' };
   if (!voucher.enabled) return { ok: false, error: 'VOUCHER_INACTIVE' };
+  if (voucher.productIds?.length && (!input.productId || !voucher.productIds.includes(input.productId))) {
+    return { ok: false, error: 'VOUCHER_PRODUCT_NOT_ELIGIBLE' };
+  }
   if (voucher.startsAt && voucher.startsAt > now) {
     return { ok: false, error: 'VOUCHER_NOT_STARTED' };
   }
@@ -106,6 +112,8 @@ export function voucherErrorMessage(code: VoucherErrorCode, minOrder?: number) {
       return 'Kuota kode voucher sudah habis.';
     case 'VOUCHER_USER_LIMIT_REACHED':
       return 'Kamu sudah memakai kode ini sampai batasnya.';
+    case 'VOUCHER_PRODUCT_NOT_ELIGIBLE':
+      return 'Kode voucher tidak berlaku untuk produk ini.';
     case 'VOUCHER_MIN_ORDER_NOT_MET':
       return minOrder
         ? `Minimal transaksi Rp ${minOrder.toLocaleString('id-ID')} untuk kode ini.`

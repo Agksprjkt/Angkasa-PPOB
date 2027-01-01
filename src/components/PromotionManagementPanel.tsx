@@ -69,6 +69,15 @@ const placementCopy: Record<PromotionPlacement, {
     emptyText: 'Belum ada popup. Tambahkan gambar promo agar popup tampil di beranda.',
     needsImage: true,
   },
+  campaign: {
+    panelTitle: 'Campaign Promo',
+    panelDescription: 'Buat kartu campaign seperti promo token listrik, lalu arahkan ke halaman internal atau URL tujuan.',
+    titleLabel: 'Judul campaign',
+    titlePlaceholder: 'Promo Token Listrik hingga 20%',
+    addLabel: 'Tambah campaign',
+    emptyText: 'Belum ada campaign promo. Tambahkan campaign agar tampil di rail promo beranda.',
+    needsImage: false,
+  },
 };
 
 function emptyForm(placement: PromotionPlacement, sortOrder = 0): PromotionFormState {
@@ -114,7 +123,7 @@ function isPromotionalBanner(value: unknown): value is PromotionalBanner {
 function getErrorMessage(error: unknown) {
   const message = error instanceof Error ? error.message : '';
   if (message === 'INVALID_PROMOTION') {
-    return 'Periksa tautan, urutan, dan waktu promosi. Banner harus punya judul atau gambar.';
+    return 'Periksa tautan, urutan, dan waktu promosi. Campaign perlu judul atau gambar.';
   }
   if (message === 'INVALID_PROMOTION_UPDATE') {
     return 'Perubahan ditolak. Banner harus tetap punya judul atau gambar.';
@@ -300,8 +309,14 @@ export default function PromotionManagementPanel({
       setActionError('Unggah gambar popup terlebih dahulu.');
       return;
     }
+    if (placement === 'campaign' && !form.title.trim() && !form.imageUrl.trim()) {
+      setActionError('Isi judul campaign atau unggah gambar terlebih dahulu.');
+      return;
+    }
     if (placement !== 'marquee' && !form.title.trim() && !form.imageUrl.trim()) {
-      setActionError('Isi judul atau unggah gambar banner terlebih dahulu.');
+      setActionError(placement === 'campaign'
+        ? 'Isi judul campaign atau unggah gambar terlebih dahulu.'
+        : 'Isi judul atau unggah gambar banner terlebih dahulu.');
       return;
     }
 
@@ -485,7 +500,9 @@ export default function PromotionManagementPanel({
               ? 'Satu baris teks per pengumuman. Isi beberapa pengumuman untuk memutar pesan bergantian; tautan boleh dikosongkan.'
               : placement === 'popup'
                 ? 'Gunakan gambar vertikal (mis. 1080 × 1350 px). Popup muncul sekali per sesi pengunjung.'
-                : 'Gambar boleh dikosongkan. Tautan tujuan gunakan path internal seperti /checkout/game/FREE%20FIRE atau anchor #product-catalog.'}
+                : placement === 'campaign'
+                  ? 'Tulis judul dan deskripsi promo, lalu tentukan URL tujuan internal atau https:// eksternal.'
+                  : 'Gambar boleh dikosongkan. Tautan tujuan gunakan path internal seperti /checkout/game/FREE%20FIRE atau anchor #product-catalog.'}
           </p>
           {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
           {actionError && <p role="alert" className="text-sm text-rose-700">{actionError}</p>}
@@ -544,7 +561,7 @@ export default function PromotionManagementPanel({
                 )}
                 {placement !== 'marquee' && (
                   <div className="space-y-2 md:col-span-2">
-                    <Label>Gambar banner</Label>
+                    <Label>{placement === 'campaign' ? 'Gambar campaign (opsional)' : 'Gambar banner'}</Label>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                       <div
                         className={`relative flex ${
@@ -631,7 +648,7 @@ export default function PromotionManagementPanel({
                     placeholder={
                       placement === 'marquee'
                         ? 'Kosongkan bila teks tidak perlu diklik'
-                        : '/checkout/game/FREE%20FIRE atau https://...'
+                        : '/produk/pln atau https://...'
                     }
                     onChange={(event) => setForm((current) => ({ ...current, targetPath: event.target.value }))}
                   />

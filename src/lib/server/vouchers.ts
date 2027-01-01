@@ -3,7 +3,7 @@ import 'server-only';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from '@/lib/server/db/client';
-import { voucherRedemptions, vouchers } from '@/lib/server/db/schema';
+import { voucherProducts, voucherRedemptions, vouchers } from '@/lib/server/db/schema';
 import {
   evaluateVoucher,
   normalizeVoucherCode,
@@ -35,6 +35,7 @@ function toRuleFields(row: typeof vouchers.$inferSelect): VoucherRuleFields {
     startsAt: row.startsAt ?? null,
     endsAt: row.endsAt ?? null,
     enabled: row.enabled,
+    productIds: [],
   };
 }
 
@@ -67,6 +68,7 @@ export async function validateVoucherCode(input: {
   code: string;
   basePrice: number;
   userId: string | null;
+  productId: string;
   now?: Date;
 }): Promise<VoucherValidation> {
   const code = normalizeVoucherCode(input.code);
@@ -78,11 +80,13 @@ export async function validateVoucherCode(input: {
     .limit(1)
     .then((rows) => rows[0]);
 
+  const assignedProducts = row ? await db.select({ productId: voucherProducts.productId }).from(voucherProducts).where(eq(voucherProducts.voucherId, row.id)) : [];
   const evaluation = evaluateVoucher({
-    voucher: row ? toRuleFields(row) : null,
+    voucher: row ? { ...toRuleFields(row), productIds: assignedProducts.map((item) => item.productId) } : null,
     basePrice: input.basePrice,
     now: input.now ?? new Date(),
     userUsageCount: row ? await countUserRedemptions(db, row.id, input.userId) : 0,
+    productId: input.productId,
   });
 
   if (!evaluation.ok) return evaluation;
@@ -104,6 +108,7 @@ export async function previewVoucherForOrder(
     code: string;
     basePrice: number;
     userId: string | null;
+    productId: string;
     now: Date;
   },
 ): Promise<VoucherValidation> {
@@ -115,11 +120,13 @@ export async function previewVoucherForOrder(
     .limit(1)
     .then((rows) => rows[0]);
 
+  const assignedProducts = row ? await tx.select({ productId: voucherProducts.productId }).from(voucherProducts).where(eq(voucherProducts.voucherId, row.id)) : [];
   const evaluation = evaluateVoucher({
-    voucher: row ? toRuleFields(row) : null,
+    voucher: row ? { ...toRuleFields(row), productIds: assignedProducts.map((item) => item.productId) } : null,
     basePrice: input.basePrice,
     now: input.now,
     userUsageCount: row ? await countUserRedemptions(tx, row.id, input.userId) : 0,
+    productId: input.productId,
   });
   if (!evaluation.ok) return evaluation;
   return {

@@ -12,6 +12,7 @@ import {
   type ListenerMethod,
 } from '@/lib/listener-protocol';
 import type { ListenerConfig } from './integration-settings';
+import { UNIQUE_CODE_MAX, UNIQUE_CODE_MIN } from '../qris-policy';
 
 export type ListenerPaymentInput = {
   invoiceId: string;
@@ -114,7 +115,7 @@ export async function createListenerPayment(config: ListenerCredentials & Pick<L
   const { invoiceId, amount, uniqueCode, method } = input;
   let { accountId } = input;
   if (!isListenerInvoiceId(invoiceId) || !isListenerPaymentAmount(amount) ||
-    !Number.isInteger(uniqueCode) || uniqueCode < 1 || uniqueCode > 999 ||
+    !Number.isInteger(uniqueCode) || uniqueCode < UNIQUE_CODE_MIN || uniqueCode > UNIQUE_CODE_MAX ||
     (method !== 'qris' && method !== 'account') ||
     (accountId !== undefined && (method !== 'account' || !isListenerAccountId(accountId)))) {
     throw new ListenerPaymentError('LISTENER_INVALID_REQUEST');

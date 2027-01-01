@@ -585,7 +585,7 @@ export default function Header({
               className={desktopNavButtonClass(activeTab === 'orders')}
             >
               <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-              Pesanan
+              Riwayat
             </button>
             <button
               type="button"

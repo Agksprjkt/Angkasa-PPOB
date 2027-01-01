@@ -10,6 +10,7 @@ import { getActivePaymentGateway, getListenerConfig } from '@/lib/server/integra
 import { initiateListenerDeposit, publicListenerDeposit } from '@/lib/server/listener-deposits';
 import { ListenerPaymentError, listListenerAccounts } from '@/lib/server/listener-payment';
 import { consumeRateLimit } from '@/lib/server/rate-limit';
+import { QRIS_DEPOSIT_MAX_AMOUNT } from '@/lib/qris-policy';
 
 export const runtime = 'nodejs';
 
@@ -73,6 +74,9 @@ export async function POST(request: NextRequest) {
     (accountId !== undefined && (paymentMethod !== 'account' || typeof accountId !== 'string' ||
       !accountId.length || accountId.length > 128 || accountId.trim() !== accountId))) {
     return NextResponse.json({ error: 'INVALID_DEPOSIT_REQUEST' }, { status: 400, headers });
+  }
+  if (paymentMethod === 'qris' && amount > QRIS_DEPOSIT_MAX_AMOUNT) {
+    return NextResponse.json({ error: 'QRIS_DEPOSIT_LIMIT_EXCEEDED' }, { status: 400, headers });
   }
   const idempotencyKey = `listener:${userId}:${requestKey.toLowerCase()}`;
   const readExisting = async () => {

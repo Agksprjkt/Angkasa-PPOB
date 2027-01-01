@@ -31,6 +31,7 @@ interface DirectOrderModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRequireAuth: () => void;
+  flashSale?: { offerId: string; expectedPrice: number };
 }
 
 function requestError(code?: string) {
@@ -43,6 +44,7 @@ function requestError(code?: string) {
     PAYMENT_GATEWAY_NOT_ACTIVE: 'Pembayaran otomatis sedang tidak aktif.',
     INVALID_PAYMENT_METHOD: 'Pilih metode pembayaran terlebih dahulu.',
     QRIS_NOT_AVAILABLE: 'Pembayaran QRIS otomatis belum tersedia.',
+    QRIS_ORDER_LIMIT_EXCEEDED: 'Transaksi QRIS maksimal Rp 200.000.',
     INVALID_PAYMENT_ACCOUNT: 'Rekening tujuan tidak valid.',
     LISTENER_UNIQUE_AMOUNT_UNAVAILABLE: 'Nominal pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.',
     ORDER_RATE_LIMITED: 'Terlalu banyak percobaan pesanan. Coba lagi beberapa menit lagi.',
@@ -64,6 +66,7 @@ function requestError(code?: string) {
     VOUCHER_QUOTA_EXHAUSTED: 'Kuota kode voucher sudah habis.',
     VOUCHER_MIN_ORDER_NOT_MET: 'Total transaksi belum memenuhi syarat kode voucher.',
     VOUCHER_USER_LIMIT_REACHED: 'Kamu sudah memakai kode ini sampai batasnya.',
+    VOUCHER_PRODUCT_NOT_ELIGIBLE: 'Kode voucher tidak berlaku untuk produk ini.',
     TRANSACTION_PIN_NOT_SET: 'Atur PIN transaksi 6 digit terlebih dahulu.',
     TRANSACTION_PIN_LOCKED: 'Terlalu banyak percobaan PIN. Coba lagi dalam 15 menit.',
     TRANSACTION_PIN_STATUS_UNAVAILABLE: 'Status PIN transaksi gagal dimuat.',
@@ -91,6 +94,7 @@ export default function DirectOrderModal({
   open,
   onOpenChange,
   onRequireAuth,
+  flashSale,
 }: DirectOrderModalProps) {
   const router = useRouter();
   const { currentUser, role, balance, buyProductWithBalance, addToast } = usePPOB();
@@ -154,9 +158,9 @@ export default function DirectOrderModal({
     }
   }, [idempotencyStorageKey]);
 
-  const displayedPrice = role === 'agent'
+  const displayedPrice = flashSale?.expectedPrice ?? (role === 'agent'
     ? product?.sellPriceAgent ?? product?.sellPriceUser ?? 0
-    : product?.sellPriceUser ?? 0;
+    : product?.sellPriceUser ?? 0);
   // The voucher prices the order; everything the buyer sees and pays uses it.
   const payablePrice = appliedVoucher ? appliedVoucher.finalPrice : displayedPrice;
   const canPayWithBalance = Boolean(currentUser) && balance >= payablePrice;
@@ -166,6 +170,7 @@ export default function DirectOrderModal({
     currentUser && !hasVerifiedAccountContact(currentUser),
   );
   const qrisEnabled = listenerEnabled && listener.qrisAvailable;
+  const qrisOrderLimit = 200_000;
   const listenerAccounts = listenerEnabled ? listener.accounts : [];
   const listenerAccount = listenerAccounts.find((account) => account.id === listenerAccountId) ?? listenerAccounts[0];
   const hasAutomaticMethod = qrisEnabled || Boolean(listenerAccount);
@@ -187,6 +192,7 @@ export default function DirectOrderModal({
   );
   const canSubmit = Boolean(
     product &&
+    (activePaymentMethod !== 'qris' || displayedPrice <= qrisOrderLimit) &&
     !destinationError &&
     !requiresContactVerification &&
     activePaymentMethod !== null &&
@@ -320,6 +326,9 @@ export default function DirectOrderModal({
         serverZoneId,
         requiresTransactionPin ? pinToUse : undefined,
         appliedVoucher?.code,
+        undefined,
+        flashSale?.offerId,
+        flashSale?.expectedPrice,
       );
       router.push(`/invoice/${encodeURIComponent(result.transaction.id)}`);
       setPinPadOpen(false);
@@ -396,6 +405,10 @@ export default function DirectOrderModal({
 
   const handleExternalPurchase = async () => {
     if (!product || !canSubmit || activePaymentMethod === null || activePaymentMethod === 'balance') return;
+    if (activePaymentMethod === 'qris' && displayedPrice > qrisOrderLimit) {
+      setStatusError(requestError('QRIS_ORDER_LIMIT_EXCEEDED'));
+      return;
+    }
     if (!currentUser && (contactName.trim().length < 2 || !isValidPhone(customerPhone))) {
       setStatusError('Nama dan nomor WhatsApp wajib diisi dengan benar.');
       return;
@@ -425,6 +438,7 @@ export default function DirectOrderModal({
           customerName,
           serverZoneId,
           ...(appliedVoucher ? { voucherCode: appliedVoucher.code } : {}),
+          ...(flashSale ? { flashSaleOfferId: flashSale.offerId, flashSalePriceExpected: flashSale.expectedPrice } : {}),
           ...(currentUser
             ? {}
             : {

@@ -67,6 +67,11 @@ interface ProductCatalogProps {
     serverZoneId?: string
   ) => void;
   selectedProductId?: string;
+  directProductId?: string;
+  directDestination?: string;
+  onDestinationChange?: (destination: string) => void;
+  directFlashSalePriceExpected?: number;
+  directFlashSaleActive?: boolean;
 }
 
 const categoryLabels: Record<string, string> = {
@@ -141,6 +146,11 @@ export default function ProductCatalog({
   onRequireAuth,
   onSelectProduct,
   selectedProductId,
+  directProductId,
+  directDestination,
+  onDestinationChange,
+  directFlashSalePriceExpected,
+  directFlashSaleActive = false,
 }: ProductCatalogProps) {
   const { products, role, catalogPending } = usePPOB();
   const router = useRouter();
@@ -188,6 +198,31 @@ export default function ProductCatalog({
   const [plnValidationError, setPlnValidationError] = useState('');
 
   const [productSearch, setProductSearch] = useState(initialSearch);
+  const directSelectionApplied = React.useRef(false);
+  const updateDestination = (value: string) => {
+    setDestinationNumber(value);
+    onDestinationChange?.(value);
+  };
+
+  useEffect(() => {
+    if (!directProductId || directSelectionApplied.current || catalogPending || !onSelectProduct ||
+      (!directFlashSaleActive && ['pulsa', 'data'].includes(initialCategory) && !directDestination && !destinationNumber)) return;
+    const product = products.find((item) => item.id === directProductId && item.status === 'active');
+    if (!product) return;
+    directSelectionApplied.current = true;
+    onSelectProduct(
+      {
+        ...product,
+        sellPriceUser: directFlashSaleActive && directFlashSalePriceExpected !== undefined
+          ? directFlashSalePriceExpected
+          : product.sellPriceUser,
+        sellPriceAgent: directFlashSaleActive && directFlashSalePriceExpected !== undefined
+          ? directFlashSalePriceExpected
+          : product.sellPriceAgent ?? product.sellPriceUser,
+      },
+      directDestination || destinationNumber,
+    );
+  }, [catalogPending, directDestination, directFlashSaleActive, directFlashSalePriceExpected, directProductId, initialCategory, onSelectProduct, products, destinationNumber]);
   const [selectedGameProductGroup, setSelectedGameProductGroup] = useState('Semua');
   const [selectedVariant, setSelectedVariant] = useState('Semua');
 
@@ -733,7 +768,7 @@ export default function ProductCatalog({
                   placeholder={hasGenericDestination(activeCategory) ? 'Masukkan ID / nomor tujuan' : 'Contoh: 081234567890'}
                   value={destinationNumber}
                   onChange={(e) => {
-                    setDestinationNumber(e.target.value);
+                    updateDestination(e.target.value);
                   }}
                   className={`text-base font-medium tracking-wide h-11 ${isPhoneDestinationCategory(activeCategory) ? 'pr-32' : ''}`}
                 />
@@ -867,7 +902,7 @@ export default function ProductCatalog({
                 type="tel"
                 placeholder="081234567890"
                 value={destinationNumber}
-                onChange={(e) => setDestinationNumber(e.target.value)}
+                onChange={(e) => updateDestination(e.target.value)}
                 className="h-11"
               />
             </div>

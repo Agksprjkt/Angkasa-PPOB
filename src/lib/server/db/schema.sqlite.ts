@@ -221,7 +221,7 @@ export const promotionalBanners = sqliteTable(
     imageUrl: text('imageUrl').notNull(),
     targetPath: text('targetPath').notNull(),
     buttonLabel: text('buttonLabel').notNull().default('Lihat Promo'),
-    // Where the row is rendered: the carousel, the running text bar, or the popup.
+    // Where the row is rendered: carousel, running text, popup, or promo rail.
     placement: text('placement').notNull().default('slider'),
     sortOrder: integer('sortOrder').notNull().default(0),
     startsAt: integer('startsAt', { mode: 'timestamp_ms' }),
@@ -239,6 +239,9 @@ export const promotionalBanners = sqliteTable(
     ),
     check('promotional_banners_valid_schedule', sql`
       ${table.startsAt} IS NULL OR ${table.endsAt} IS NULL OR ${table.startsAt} < ${table.endsAt}
+    `),
+    check('promotional_banners_placement_check', sql`
+      ${table.placement} IN ('slider', 'marquee', 'popup', 'campaign')
     `),
   ],
 );
@@ -552,6 +555,20 @@ export const vouchers = sqliteTable(
     check('vouchers_valid_schedule', sql`
       ${table.startsAt} IS NULL OR ${table.endsAt} IS NULL OR ${table.startsAt} < ${table.endsAt}
     `),
+  ],
+);
+
+export const voucherProducts = sqliteTable(
+  'voucher_products',
+  {
+    voucherId: text('voucherId').notNull().references(() => vouchers.id, { onDelete: 'cascade' }),
+    productId: text('productId').notNull().references(() => products.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('voucher_products_pair_unique').on(table.voucherId, table.productId),
+    index('voucher_products_voucher_idx').on(table.voucherId),
+    index('voucher_products_product_idx').on(table.productId),
   ],
 );
 

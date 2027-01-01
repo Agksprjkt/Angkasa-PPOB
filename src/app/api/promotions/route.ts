@@ -14,9 +14,12 @@ export const runtime = 'nodejs';
 export async function GET() {
   const now = new Date();
   try {
-    const cached = await readCachedCatalog<{ banners: unknown[] }>(catalogCacheKeys.promotions);
+    const cached = await readCachedCatalog<{ banners: unknown[]; campaigns?: unknown[] }>(catalogCacheKeys.promotions);
     if (cached) {
-      return NextResponse.json(cached, {
+      const cachedCampaigns = cached.campaigns ?? cached.banners.filter((item) =>
+        typeof item === 'object' && item !== null && (item as { placement?: unknown }).placement === 'campaign',
+      );
+      return NextResponse.json({ ...cached, campaigns: cachedCampaigns }, {
         headers: {
           'Cache-Control': `public, max-age=30, stale-while-revalidate=${catalogCacheTtlSeconds}`,
           'X-Catalog-Cache': 'hit',
@@ -65,7 +68,8 @@ export async function GET() {
         or(isNull(vouchers.quotaLimit), gt(vouchers.quotaLimit, sql`${vouchers.quantityUsed}`)),
       ))
       .orderBy(asc(vouchers.endsAt), asc(vouchers.code));
-    const payload = { banners, vouchers: activeVouchers };
+    const campaigns = banners.filter((banner) => banner.placement === 'campaign');
+    const payload = { banners, campaigns, vouchers: activeVouchers };
     await cacheCatalog(catalogCacheKeys.promotions, payload);
     return NextResponse.json(
       payload,

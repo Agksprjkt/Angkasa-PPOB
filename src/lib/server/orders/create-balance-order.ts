@@ -311,6 +311,7 @@ export async function createBalanceOrder(
           code: input.voucherCode,
           basePrice: orderPrice,
           userId: input.user.id,
+          productId: product.id,
           now,
         });
         if (!voucherResult.ok) {

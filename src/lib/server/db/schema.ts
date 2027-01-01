@@ -30,6 +30,7 @@ export const {
   flashSaleOffers,
   flashSaleReservations,
   vouchers,
+  voucherProducts,
   voucherRedemptions,
   productProviderSettings,
   invoices,

@@ -232,6 +232,13 @@
       "when": 1798050000004,
       "tag": "0032_session_last_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798787526848,
+      "tag": "0034_voucher_products",
+      "breakpoints": true
     }
   ]
 }

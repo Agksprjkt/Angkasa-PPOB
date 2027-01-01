@@ -29,6 +29,7 @@ import {
   reserveFlashSaleCapacity,
 } from '@/lib/server/flash-sales';
 import { clientAddress, consumeRateLimit } from '@/lib/server/rate-limit';
+import { QRIS_ORDER_MAX_AMOUNT } from '@/lib/qris-policy';
 import { readRedisJson, writeRedisJson } from '@/lib/server/redis';
 import { claimVoucherSlot, previewVoucherForOrder } from '@/lib/server/vouchers';
 
@@ -581,6 +582,7 @@ export async function POST(request: NextRequest) {
           code: voucherCode,
           basePrice: price,
           userId: session?.user.id ?? null,
+          productId: product.id,
           now,
         });
         if (!voucherResult.ok) {
@@ -600,6 +602,10 @@ export async function POST(request: NextRequest) {
       if (price <= 0) {
         if (saleOfferId) await releaseFlashSaleCapacity(tx, saleOfferId, now);
         return { error: 'INVALID_PRODUCT_PRICE' as const };
+      }
+      if (method === 'qris' && price > QRIS_ORDER_MAX_AMOUNT) {
+        if (saleOfferId) await releaseFlashSaleCapacity(tx, saleOfferId, now);
+        return { error: 'QRIS_ORDER_LIMIT_EXCEEDED' as const };
       }
 
       const [invoice] = await tx

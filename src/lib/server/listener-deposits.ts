@@ -8,6 +8,7 @@ import { getListenerConfig } from '@/lib/server/integration-settings';
 import { checkListenerPayment, createListenerPayment, ListenerPaymentError } from '@/lib/server/listener-payment';
 import { applyBalanceDelta } from '@/lib/server/wallet';
 import { matchesListenerDepositPayment } from '@/lib/deposit-validation';
+import { QRIS_DEPOSIT_MAX_AMOUNT } from '../qris-policy';
 
 export type ListenerDeposit = typeof deposits.$inferSelect;
 type ListenerPayment = NonNullable<Awaited<ReturnType<typeof checkListenerPayment>>>;
@@ -105,6 +106,9 @@ export async function initiateListenerDeposit(
     )).returning({ id: deposits.id });
     if (!claimed) return await readDeposit(deposit.id) ?? deposit;
     current = await readDeposit(deposit.id) ?? deposit;
+  }
+  if (current.listenerMethod === 'qris' && current.amount > QRIS_DEPOSIT_MAX_AMOUNT) {
+    throw new Error('QRIS_DEPOSIT_LIMIT_EXCEEDED');
   }
   if (current.payableAmount === null) {
     const [reserved] = await getDatabase().update(deposits).set({

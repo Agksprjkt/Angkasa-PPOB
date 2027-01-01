@@ -100,13 +100,13 @@ export default function BottomNav({
         <button
           type="button"
           aria-current={activeTab === 'orders' ? 'page' : undefined}
-          aria-label="Cek pesanan"
-          title="Cek pesanan"
+          aria-label="Riwayat"
+          title="Riwayat"
           onClick={() => onOpenOrders?.()}
           className={itemClass}
         >
           <ClipboardCheck className="h-[19px] w-[19px]" aria-hidden="true" />
-          <span>Pesanan</span>
+          <span>Riwayat</span>
         </button>
 
         <button

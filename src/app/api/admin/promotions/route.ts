@@ -47,7 +47,8 @@ function isSafePath(value: string) {
 function isSafeTarget(value: string) {
   if (isSafePath(value)) return true;
   try {
-    return new URL(value).protocol === 'https:';
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
   } catch {
     return false;
   }
