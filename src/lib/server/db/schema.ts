@@ -15,6 +15,7 @@ export const {
   telegramJobs,
   telegramActions,
   telegramRuntime,
+  accountIdCounter,
   users,
   pushSubscriptions,
   pushCampaigns,

@@ -50,10 +50,17 @@ const updatedAt = () =>
     .notNull()
     .defaultNow();
 
+
+export const accountIdCounter = pgTable('account_id_counter', {
+  id: pgInteger('id').primaryKey(),
+  nextValue: pgInteger('next_value').notNull(),
+});
+
 export const users = pgTable(
   'user',
   {
     id: text('id').primaryKey(),
+    publicId: text('publicId').unique(),
     name: text('name').notNull(),
     email: text('email').notNull().unique(),
     emailVerified: integer('emailVerified', { mode: 'boolean' })
@@ -511,6 +518,7 @@ export const transactions = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    index('transactions_created_idx').on(table.createdAt),
     index('transactions_user_created_idx').on(table.userId, table.createdAt),
     index('transactions_status_created_idx').on(table.status, table.createdAt),
     // One bill, one paid order. Partial so the many null rows stay allowed.
@@ -645,6 +653,7 @@ export const balanceLedger = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    index('balance_ledger_created_idx').on(table.createdAt),
     index('balance_ledger_user_created_idx').on(table.userId, table.createdAt),
     index('balance_ledger_reference_idx').on(table.reference),
     check('balance_ledger_amount_positive', sql`${table.amount} > 0`),

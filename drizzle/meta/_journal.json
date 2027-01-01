@@ -330,6 +330,20 @@
                         "when":  1798787511806,
                         "tag":  "0046_voucher_products",
                         "breakpoints":  true
+                    },
+                    {
+                        "idx":  47,
+                        "version":  "7",
+                        "when":  1798803600000,
+                        "tag":  "0047_structured_account_ids",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  48,
+                        "version":  "7",
+                        "when":  1798807200000,
+                        "tag":  "0048_admin_overview",
+                        "breakpoints":  true
                     }
                 ]
 }

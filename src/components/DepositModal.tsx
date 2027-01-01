@@ -188,7 +188,7 @@ export default function DepositModal({ open, onOpenChange }: {
         const deposit = body.deposit as DepositItem;
         updateActiveDeposit(deposit.status === 'pending' ? deposit : null);
         if (deposit.status === 'approved') {
-          await refreshBalance();
+          await refreshBalance(true);
         }
         if (deposit.status !== 'pending') {
           updateActiveDeposit(deposit);

@@ -4,6 +4,7 @@ import { cache } from 'react';
 import './globals.css';
 import { PPOBProvider } from '@/context/PPOBContext';
 import ToastContainer from '@/components/ToastContainer';
+import MobileRefreshIndicator from '@/components/MobileRefreshIndicator';
 import AccountSecurityReminder from '@/components/AccountSecurityReminder';
 import CookieConsent from '@/components/CookieConsent';
 import ChatSupportButton from '@/components/ChatSupportButton';
@@ -169,6 +170,7 @@ export default async function RootLayout({
           contactEmail: settings.contactEmail,
           businessAddress: settings.businessAddress,
         }}>
+          <MobileRefreshIndicator />
           <ProfileOverlayProvider>{children}</ProfileOverlayProvider>
           <DeviceLimitRedirect />
           <AccountSecurityReminder />

@@ -126,6 +126,7 @@ export interface FlashSaleOffer {
 
 export interface UserAccount {
   id: string;
+  publicId?: string;
   name: string;
   email: string;
   emailVerified?: boolean;

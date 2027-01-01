@@ -31,6 +31,7 @@ const settingNames = [
   'telegramAdminMappings',
   'telegramSuccessEnabled',
   'telegramSuccessChatId',
+  'telegramSuccessMessageThreadId',
   'telegramWebhookSecret',
   'digiflazzUsername',
   'digiflazzApiKey',
@@ -96,6 +97,7 @@ export const integrationSettingEnvironmentNames: Record<
   telegramAdminMappings: null,
   telegramSuccessEnabled: null,
   telegramSuccessChatId: null,
+  telegramSuccessMessageThreadId: null,
   telegramWebhookSecret: null,
   digiflazzUsername: 'DIGIFLAZZ_USERNAME',
   digiflazzApiKey: 'DIGIFLAZZ_API_KEY',
@@ -171,7 +173,11 @@ export async function saveIntegrationSettings(
   }
   const db = getDatabase();
   await db.transaction(async (tx) => {
-    if ('telegramSuccessEnabled' in updates || 'telegramSuccessChatId' in updates || clear.some((name) => name === 'telegramSuccessEnabled' || name === 'telegramSuccessChatId')) {
+    if (
+      'telegramSuccessEnabled' in updates ||
+      'telegramSuccessChatId' in updates ||
+      clear.some((name) => name === 'telegramSuccessEnabled' || name === 'telegramSuccessChatId')
+    ) {
       const rows = await tx.select().from(integrationSettings);
       const value = (name: IntegrationSettingName) => { const row = rows.find((entry) => entry.name === name); return row ? decryptIntegrationSetting(name, row.encryptedValue) : undefined; };
       const current = { successEnabled: value('telegramSuccessEnabled') === 'true', successChatId: value('telegramSuccessChatId') };
@@ -418,6 +424,7 @@ export async function getTelegramConfig() {
     adminMappings: values.telegramAdminMappings ?? '{}',
     successEnabled: values.telegramSuccessEnabled === 'true',
     successChatId: values.telegramSuccessChatId,
+    successMessageThreadId: values.telegramSuccessMessageThreadId,
     webhookSecret: values.telegramWebhookSecret,
   };
 }

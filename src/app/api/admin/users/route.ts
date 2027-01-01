@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { count, desc, eq, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/server/auth';
 import { getDatabase } from '@/lib/server/db/client';
@@ -22,10 +22,32 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });
   }
 
+  const params = request.nextUrl.searchParams;
+  const page = Number(params.get('page') ?? '1');
+  const search = params.get('q')?.trim() ?? '';
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000 || search.length > 254) {
+    return NextResponse.json({ error: 'INVALID_USER_QUERY' }, { status: 400 });
+  }
+
   try {
-    const rows = await getDatabase()
+    const db = getDatabase();
+    const pageSize = 50;
+    const pattern = `%${search.replace(/[!%_]/g, '!$&')}%`;
+    const filter = search ? or(
+      ...[users.name, users.email, users.phoneNumber, users.publicId, users.id].map(
+        (column) => sql`lower(${column}) like lower(${pattern}) escape '!'`,
+      ),
+    ) : undefined;
+    const [{ total }] = await db.select({ total: count() }).from(users);
+    const matched = filter
+      ? (await db.select({ total: count() }).from(users).where(filter))[0].total
+      : total;
+    const totalPages = Math.max(1, Math.ceil(matched / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const rows = await db
       .select({
         id: users.id,
+        publicId: users.publicId,
         name: users.name,
         email: users.email,
         emailVerified: users.emailVerified,
@@ -33,19 +55,16 @@ export async function GET(request: NextRequest) {
         phoneNumberVerified: users.phoneNumberVerified,
         role: users.role,
         balance: users.balance,
-        commissionBalance: users.commissionBalance,
-        createdAt: users.createdAt,
       })
       .from(users)
-      .orderBy(desc(users.createdAt))
-      .limit(500);
+      .where(filter)
+      .orderBy(desc(users.createdAt), desc(users.id))
+      .limit(pageSize)
+      .offset((currentPage - 1) * pageSize);
     return NextResponse.json({
-      users: rows.map((user) => ({
-        ...user,
-        phone: user.phone ?? '',
-        createdAt: user.createdAt.toISOString(),
-      })),
-    });
+      users: rows.map((user) => ({ ...user, phone: user.phone ?? '' })),
+      total, matched, page: currentPage, pageSize, totalPages,
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error(
       '[ADMIN_USERS_GET_FAILED]',

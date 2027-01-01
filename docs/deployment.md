@@ -53,6 +53,15 @@ the existing PWA registration; cookies and authentication storage are untouched.
   horizontally until their file storage, scheduling, and deployment behavior
   have been designed and tested for that setup.
 
+The admin overview migration adds a `createdAt` index to `transactions` and
+`balance_ledger`. Schedule `npm run db:migrate` during low traffic on large
+installations: creating these indexes can temporarily block writes. To compare
+read and insert times before and after this migration, run
+`node scripts/benchmark-admin-overview.mjs` locally with dev dependencies.
+It uses only synthetic data in memory (SQLite and PGlite), checks the three
+periods for equivalent results, and reports median times over seven samples.
+These timings exclude network, authentication and durable commit costs.
+
 The database mode is selected at process startup. A mode file, when configured,
 overrides `DATABASE_PROVIDER`; changing either setting does not copy data,
 create a backup, or safely switch a running deployment. The admin Sistem tab can
@@ -995,6 +1004,6 @@ delivery authority. DB outages fail closed. Replicas need identical provider
 environment settings. GOWA runs separately: pin v10.8.0, pair device, use TLS and
 restrict API access to trusted backend hosts. OpenWA API keys need sessions:read
 for connection checks in addition to message-send permissions.
-Run npm run test:integrations before deployment. Device pairing, live provider
+Run `npm test` before deployment. CI discovers all `tests/**/*.test.mjs` files and requires them to pass before publishing the image. Device pairing, live provider
 contract compatibility, and handset delivery require separate authorized staging
 checks; automated tests do not contact live WhatsApp providers.

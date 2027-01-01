@@ -1,11 +1,13 @@
 import 'server-only';
 
 import { randomInt, randomUUID } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
+import { formatAccountId } from './account-id';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { captcha, phoneNumber } from 'better-auth/plugins';
 import { bearer } from 'better-auth/plugins/bearer';
-import { accounts, sessions, users, verifications } from './db/schema';
+import { accountIdCounter, accounts, sessions, users, verifications } from './db/schema';
 import { getDatabase } from './db/client';
 import { databaseMode } from './db/database-mode';
 import {
@@ -119,9 +121,15 @@ const createAuth = (secret: string) => {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => user.image
-            ? undefined
-            : { data: { ...user, image: `icon:${randomInt(23)}` } },
+          before: async (user) => {
+            const [counter] = await getDatabase()
+              .update(accountIdCounter)
+              .set({ nextValue: sql`${accountIdCounter.nextValue} + 1` })
+              .where(eq(accountIdCounter.id, 1))
+              .returning({ allocated: sql<number>`${accountIdCounter.nextValue} - 1` });
+            const publicId = formatAccountId(counter?.allocated);
+            return { data: { ...user, publicId, image: user.image ?? `icon:${randomInt(23)}` } };
+          },
         },
       },
       session: {
@@ -206,6 +214,7 @@ const createAuth = (secret: string) => {
         updateEmailWithoutVerification: true,
       },
       additionalFields: {
+        publicId: { type: 'string', required: false, input: false },
         role: {
           type: 'string',
           required: false,

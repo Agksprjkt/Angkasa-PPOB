@@ -34,7 +34,7 @@ export default function BalanceCard({ userName, greeting, compact = false, onOpe
   const [showBalance, setShowBalance] = useState(true);
   const [copied, setCopied] = useState(false);
   const dashboardBase = role === 'agent' ? '/agent' : '/dashboard';
-  const accountNumber = currentUser?.phone || '';
+  const accountNumber = currentUser?.publicId || currentUser?.phone || '';
 
   const copyAccountNumber = async () => {
     if (!accountNumber) return;

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createWalletRefresh, watchWallet } from '../src/lib/wallet-refresh.ts';
+
+test('wallet refresh shares polls but does not let a stale poll replace a confirmed deposit', async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', () => new Promise((resolve) => requests.push(resolve)));
+  const balances = [];
+  const wallet = createWalletRefresh((value) => balances.push(value));
+  const first = wallet.refresh();
+  assert.equal(wallet.refresh(), first);
+  assert.equal(requests.length, 1);
+  const approved = wallet.refresh(true);
+  requests[1](Response.json({ balance: 12000 }));
+  await approved;
+  requests[0](Response.json({ balance: 5000 }));
+  await first;
+  const beforePurchase = wallet.refresh();
+  wallet.invalidate();
+  requests[2](Response.json({ balance: 12000 }));
+  await beforePurchase;
+  assert.deepEqual(balances, [12000]);
+});
+
+test('wallet polling pauses in the background and merges focus with visibility changes', (t) => {
+  const browser = new EventTarget();
+  const tab = new EventTarget();
+  let tick;
+  browser.setInterval = (callback) => { tick = callback; return 1; };
+  browser.clearInterval = () => { tick = undefined; };
+  globalThis.window = browser;
+  globalThis.document = tab;
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  tab.visibilityState = 'hidden';
+  let calls = 0;
+  const stop = watchWallet(() => { calls++; });
+  assert.equal(tick, undefined);
+  tab.visibilityState = 'visible';
+  tab.dispatchEvent(new Event('visibilitychange'));
+  browser.dispatchEvent(new Event('focus'));
+  assert.equal(calls, 1);
+  now += 60000;
+  tick();
+  assert.equal(calls, 2);
+  tab.visibilityState = 'hidden';
+  tab.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(tick, undefined);
+  stop();
+  now += 60000;
+  tab.visibilityState = 'visible';
+  tab.dispatchEvent(new Event('visibilitychange'));
+  browser.dispatchEvent(new Event('focus'));
+  assert.equal(calls, 2);
+});

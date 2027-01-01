@@ -127,7 +127,10 @@ export default function StorefrontSections() {
             <div className="fsz-jalur">
               {offers.map((offer) => {
                 const product = offer.product;
-                const discount = offer.discountPercent ?? 0;
+                const compareAtPrice = offer.compareAtPrice;
+                const discount = compareAtPrice && compareAtPrice > offer.salePrice
+                  ? Math.round((1 - offer.salePrice / compareAtPrice) * 100)
+                  : 0;
                 const imageUrl = product.providerIconUrl;
                 const Icon = categoryIcons[product.category];
                 const remaining = offer.quotaLimit === null
@@ -155,7 +158,7 @@ export default function StorefrontSections() {
                       <strong className="fsz-nama">{product.name}</strong>
                       <span className="fsz-baris">
                         <span className="fsz-harga">{formatCurrency(offer.salePrice)}</span>
-                        {discount > 0 && <span className="fsz-coret">{formatCurrency(product.sellPriceUser)}</span>}
+                        {discount > 0 && compareAtPrice && <span className="fsz-coret">{formatCurrency(compareAtPrice)}</span>}
                       </span>
                       <span className={`fsz-lencana ${remaining === 0 ? 'fsz-l-habis' : remaining !== null && remaining <= 5 ? 'fsz-l-hampir' : ''}`}>
                         <span aria-hidden="true" />{offer.endsAt

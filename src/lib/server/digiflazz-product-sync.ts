@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, ne, or, sql } from 'drizzle-orm';
 import { calculateDigiflazzSellPrices } from '@/lib/digiflazz-product-pricing';
 import {
   getNextDigiflazzProductSyncAt,
@@ -60,6 +60,13 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     ? value as Record<string, unknown>
     : null;
 }
+
+// Only compare non-null columns owned by both syncs, never the generated timestamp.
+const productDetailsChanged = or(
+  ne(productTable.name, sql`excluded."name"`),
+  ne(productTable.productKind, sql`excluded."productKind"`),
+  ne(productTable.operator, sql`excluded."operator"`),
+);
 
 export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> {
   const config = await getDigiflazzConfig();
@@ -223,11 +230,14 @@ export async function syncDigiflazzProducts(): Promise<DigiflazzAutoSyncResult> 
             status: sql`excluded."status"`,
             updatedAt: sql`excluded."updatedAt"`,
           },
-          // Scoped to this vendor so equal SKU codes from different sources
-          // cannot collide.
-          setWhere: and(
-            eq(productTable.vendor, 'Digiflazz'),
-            eq(productTable.vendorCode, sql`excluded."vendorCode"`),
+          setWhere: or(
+            productDetailsChanged,
+            ne(productTable.category, sql`excluded."category"`),
+            ne(productTable.description, sql`excluded."description"`),
+            ne(productTable.basePrice, sql`excluded."basePrice"`),
+            ne(productTable.sellPriceUser, sql`excluded."sellPriceUser"`),
+            ne(productTable.sellPriceAgent, sql`excluded."sellPriceAgent"`),
+            ne(productTable.status, sql`excluded."status"`),
           ),
         });
     }
@@ -347,10 +357,7 @@ export async function syncDigiflazzPostpaidProducts(): Promise<DigiflazzAutoSync
             operator: sql`excluded."operator"`,
             updatedAt: sql`excluded."updatedAt"`,
           },
-          setWhere: and(
-            eq(productTable.vendor, 'Digiflazz'),
-            eq(productTable.vendorCode, sql`excluded."vendorCode"`),
-          ),
+          setWhere: productDetailsChanged,
         });
     }
   });

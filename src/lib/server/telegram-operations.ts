@@ -162,7 +162,12 @@ export async function processTelegramJobs(limit = 15) {
         const [order] = await db.select().from(transactions).where(and(eq(transactions.id, payload.transactionId), eq(transactions.referenceId, payload.referenceId), eq(transactions.status, 'success'))).limit(1);
         if (order && config.successEnabled && config.successChatId === payload.channelId) {
           const store = await getStoreSettings();
-          messageId = (await telegramApi('sendMessage', { chat_id: payload.channelId, text: formatTelegramSuccess(order, store.storeName), disable_web_page_preview: true }))?.message_id;
+          messageId = (await telegramApi('sendMessage', {
+            chat_id: payload.channelId,
+            ...(config.successMessageThreadId ? { message_thread_id: Number(config.successMessageThreadId) } : {}),
+            text: formatTelegramSuccess(order, store.storeName),
+            disable_web_page_preview: true,
+          }))?.message_id;
         }
       }
       await db.update(telegramJobs).set({ status: 'done', messageId: messageId ? String(messageId) : null, leaseUntil: null, lastError: null }).where(owned);

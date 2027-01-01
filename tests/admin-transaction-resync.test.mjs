@@ -11,6 +11,10 @@ const syncRoute = await readFile(
   new URL('../src/app/api/admin/transactions/[transactionId]/sync-status/route.ts', import.meta.url),
   'utf8',
 );
+const syncHandler = await readFile(
+  new URL('../src/lib/server/orders/admin-sync.ts', import.meta.url),
+  'utf8',
+);
 const panelSource = await readFile(
   new URL('../src/components/AdminTransactionsPanel.tsx', import.meta.url),
   'utf8',
@@ -29,10 +33,11 @@ test('status query is refused after the provider safety window', () => {
 });
 
 test('admin resync only accepts pending or success and requires confirmation', () => {
-  assert.match(syncRoute, /confirmProviderSync/);
-  assert.match(syncRoute, /current\.status !== 'pending' && current\.status !== 'success'/);
-  assert.match(syncRoute, /DIGIFLAZZ_STATUS_CHECK_TOO_OLD/);
-  assert.match(syncRoute, /allowSettledCorrection/);
+  assert.match(syncRoute, /syncAdminTransaction\(.*body\?\.confirmProviderSync === true/);
+  assert.match(syncHandler, /if \(!confirmProviderSync\)/);
+  assert.match(syncHandler, /current\.status !== 'pending' && current\.status !== 'success'/);
+  assert.match(syncHandler, /DIGIFLAZZ_STATUS_CHECK_TOO_OLD/);
+  assert.match(syncHandler, /allowSettledCorrection/);
 });
 
 test('settled correction refunds once through the ledger idempotency key', () => {

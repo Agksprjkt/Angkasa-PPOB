@@ -73,7 +73,7 @@ function snapshotResponse(
       gowaPassword: status('gowaPassword'), gowaDeviceApiKey: status('gowaDeviceApiKey'), gowaDeviceId: values.gowaDeviceId ?? '',
       gowaDeviceIdSource: sources.gowaDeviceId, gowaDeviceIdEditable: sources.gowaDeviceId !== 'environment',
     },
-    telegram: { commandsEnabled: values.telegramCommandsEnabled === 'true', adminMappings: values.telegramAdminMappings ?? '{}', successEnabled: values.telegramSuccessEnabled === 'true', successChatId: values.telegramSuccessChatId ?? '', webhookSecret: status('telegramWebhookSecret'), botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
+    telegram: { commandsEnabled: values.telegramCommandsEnabled === 'true', adminMappings: values.telegramAdminMappings ?? '{}', successEnabled: values.telegramSuccessEnabled === 'true', successChatId: values.telegramSuccessChatId ?? '', successMessageThreadId: values.telegramSuccessMessageThreadId ?? '', webhookSecret: status('telegramWebhookSecret'), botToken: status('telegramBotToken'), chatId: values.telegramChatId ?? '', chatIdSource: sources.telegramChatId, chatIdEditable: sources.telegramChatId !== 'environment' },
     digiflazz: {
       username: values.digiflazzUsername ?? '', usernameSource: sources.digiflazzUsername,
       usernameEditable: sources.digiflazzUsername !== 'environment', apiKey: status('digiflazzApiKey'),
@@ -189,6 +189,7 @@ export async function PUT(request: NextRequest) {
     const value = rawValue.trim();
     if (!value) {
       if (['whatsappProvider', 'whatsappBackupProvider'].includes(name)) clearInput.push(name);
+      if (name === 'telegramSuccessMessageThreadId') updates[name] = '';
       continue;
     }
     if (/^(fonnte|openwa|gowa)/.test(name)) {
@@ -276,6 +277,7 @@ export async function PUT(request: NextRequest) {
     if (['telegramCommandsEnabled', 'telegramSuccessEnabled'].includes(name) && !['true', 'false'].includes(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_FLAG' }, { status: 400 });
     if (name === 'telegramWebhookSecret' && !/^[A-Za-z0-9_-]{32,256}$/.test(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_SECRET' }, { status: 400 });
     if (name === 'telegramSuccessChatId' && !/^(?:-100\d{5,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_CHANNEL' }, { status: 400 });
+    if (name === 'telegramSuccessMessageThreadId' && value !== '' && !/^[1-9]\d{0,18}$/.test(value)) return NextResponse.json({ error: 'INVALID_TELEGRAM_TOPIC_ID' }, { status: 400 });
     if (name === 'telegramAdminMappings') {
       try {
         const mappings = parseTelegramMappings(value);

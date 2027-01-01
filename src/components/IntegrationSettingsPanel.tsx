@@ -92,6 +92,7 @@ type SettingsSnapshot = {
     adminMappings: string;
     successEnabled: boolean;
     successChatId: string;
+    successMessageThreadId: string;
     webhookSecret: SettingStatus;
     botToken: SettingStatus;
     chatId: string;
@@ -204,7 +205,7 @@ const sectionSettings: Record<IntegrationSection, string[]> = {
     'gowaDeviceApiKey',
     'gowaDeviceId',
   ],
-  telegram: ['telegramBotToken', 'telegramChatId', 'telegramCommandsEnabled', 'telegramAdminMappings', 'telegramSuccessEnabled', 'telegramSuccessChatId', 'telegramWebhookSecret'],
+  telegram: ['telegramBotToken', 'telegramChatId', 'telegramCommandsEnabled', 'telegramAdminMappings', 'telegramSuccessEnabled', 'telegramSuccessChatId', 'telegramSuccessMessageThreadId', 'telegramWebhookSecret'],
   digiflazz: [
     'digiflazzUsername',
     'digiflazzApiKey',
@@ -490,10 +491,35 @@ export default function IntegrationSettingsPanel({
   const [telegramAdminMappings, setTelegramAdminMappings] = useState('{}');
   const [telegramSuccessEnabled, setTelegramSuccessEnabled] = useState(false);
   const [telegramSuccessChatId, setTelegramSuccessChatId] = useState('');
+  const [telegramSuccessMessageThreadId, setTelegramSuccessMessageThreadId] = useState('');
+  const [telegramDestinationLookup, setTelegramDestinationLookup] = useState('');
+  const [telegramLookupResult, setTelegramLookupResult] = useState('');
   const [telegramWebhookSecret, setTelegramWebhookSecret] = useState('');
   const [telegramWebhookUrl, setTelegramWebhookUrl] = useState('');
   const [telegramActionResult, setTelegramActionResult] = useState('');
   const [telegramActionBusy, setTelegramActionBusy] = useState(false);
+  async function lookupTelegramDestination() {
+    setTelegramActionBusy(true);
+    setTelegramLookupResult('');
+    try {
+      const response = await fetch('/api/admin/settings/telegram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'discover-destination', chatId: telegramDestinationLookup.trim() }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Pencarian tujuan Telegram gagal.');
+      const chats = result.chats as Array<{ id: string; title: string; type: string; threadIds: number[] }>;
+      if (!chats.length) {
+        setTelegramLookupResult('Belum ditemukan. Kirim pesan baru di grup/topik setelah bot ditambahkan, lalu coba lagi. Jika webhook aktif, hentikan webhook sementara agar update dapat dibaca.');
+      } else {
+        const found = chats[0];
+        setTelegramSuccessChatId(found.id);
+        if (found.threadIds.length === 1) setTelegramSuccessMessageThreadId(String(found.threadIds[0]));
+        setTelegramLookupResult(`Ditemukan ${found.title} (${found.type}), ID grup ${found.id}${found.threadIds.length ? `, ID topik yang terlihat: ${found.threadIds.join(', ')}` : ', belum ada ID topik yang terlihat'}.`);
+      }
+    } catch (error) {
+      setTelegramLookupResult(error instanceof Error ? error.message : 'Pencarian tujuan Telegram gagal.');
+    } finally {
+      setTelegramActionBusy(false);
+    }
+  }
   async function telegramAction(action: string) {
     setTelegramActionBusy(true);
     try {
@@ -571,6 +597,7 @@ export default function IntegrationSettingsPanel({
         setTelegramAdminMappings(body.telegram.adminMappings);
         setTelegramSuccessEnabled(body.telegram.successEnabled);
         setTelegramSuccessChatId(body.telegram.successChatId);
+        setTelegramSuccessMessageThreadId(body.telegram.successMessageThreadId);
         setDigiflazzUsername(body.digiflazz.username);
         setDigiflazzMode(body.digiflazz.mode || 'sandbox');
         setEnableRealTransactions(body.digiflazz.enableRealTransactions);
@@ -745,6 +772,7 @@ export default function IntegrationSettingsPanel({
       values.telegramAdminMappings = telegramAdminMappings;
       values.telegramSuccessEnabled = String(telegramSuccessEnabled);
       values.telegramSuccessChatId = telegramSuccessChatId;
+      values.telegramSuccessMessageThreadId = telegramSuccessMessageThreadId;
       if (telegramWebhookSecret) values.telegramWebhookSecret = telegramWebhookSecret;
     } else if (section === 'digiflazz') {
       if (snapshot.digiflazz.usernameEditable) {
@@ -1179,7 +1207,14 @@ export default function IntegrationSettingsPanel({
               </div>
             )}
             <div className="flex items-center justify-between gap-3"><Label htmlFor="telegram-success">Publikasikan sukses baru</Label><Switch id="telegram-success" checked={telegramSuccessEnabled} onCheckedChange={setTelegramSuccessEnabled} /></div>
-            <div className="space-y-1.5"><Label htmlFor="telegram-success-channel">Channel sukses terpisah (-100... atau @channel)</Label><Input id="telegram-success-channel" value={telegramSuccessChatId} onChange={(event) => setTelegramSuccessChatId(event.target.value)} maxLength={100} /><p className="text-xs text-slate-500">Kode pesanan ditampilkan penuh. Tujuan dan SN disamarkan. Tidak mengirim riwayat lama.</p></div>
+            <div className="space-y-1.5"><Label htmlFor="telegram-success-channel">Grup tujuan notifikasi sukses (-100...)</Label><Input id="telegram-success-channel" value={telegramSuccessChatId} onChange={(event) => setTelegramSuccessChatId(event.target.value)} maxLength={100} /><p className="text-xs text-slate-500">Masukkan ID grup seperti -1001234567890. Bot harus sudah menjadi anggota grup.</p></div>
+            <div className="space-y-1.5"><Label htmlFor="telegram-success-topic">ID topik (opsional)</Label><Input id="telegram-success-topic" type="number" min="1" step="1" value={telegramSuccessMessageThreadId} onChange={(event) => setTelegramSuccessMessageThreadId(event.target.value)} maxLength={20} placeholder="Contoh: 42" /><p className="text-xs text-slate-500">Isi ID message_thread_id topik agar notifikasi dikirim ke topik itu. Kosongkan untuk grup umum. Kode pesanan ditampilkan penuh, tujuan dan SN disamarkan.</p></div>
+            <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+              <Label htmlFor="telegram-destination-lookup">Cari ID grup dari update bot</Label>
+              <div className="flex flex-wrap gap-2"><Input id="telegram-destination-lookup" value={telegramDestinationLookup} onChange={(event) => setTelegramDestinationLookup(event.target.value)} placeholder="ID grup -100... atau tautan t.me/c/..." className="min-w-56 flex-1" /><Button type="button" variant="outline" disabled={telegramActionBusy || !telegramDestinationLookup.trim()} onClick={() => void lookupTelegramDestination()}>Lihat ID grup/topik</Button></div>
+              <p role="status" className="text-xs text-slate-500">Bot harus sudah ditambahkan ke grup. Kirim pesan baru di grup/topik setelah itu, lalu cari berdasarkan ID sementara dari tautan grup.</p>
+              {telegramLookupResult && <p role="status" className="text-sm text-slate-600">{telegramLookupResult}</p>}
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={telegramActionBusy} onClick={() => telegramAction('status')}>Cek webhook</Button>
               <Button type="button" variant="outline" disabled={telegramActionBusy} onClick={() => telegramAction('register')}>Daftarkan webhook tersimpan</Button>

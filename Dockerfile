@@ -32,6 +32,7 @@ COPY --from=build --chown=app:app /app/scripts ./scripts
 # (no bundler step runs for them), so they must ship in the runtime image too.
 COPY --from=build --chown=app:app /app/src/lib/system-config-core.ts ./src/lib/system-config-core.ts
 COPY --from=build --chown=app:app /app/src/lib/operational-hours.ts ./src/lib/operational-hours.ts
+COPY --from=build --chown=app:app /app/src/lib/server/account-id.ts ./src/lib/server/account-id.ts
 
 RUN mkdir -p /app/.data && chown app:app /app/.data
 USER app

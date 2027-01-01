@@ -6,9 +6,11 @@ import React, {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from 'react';
+import { createWalletRefresh, watchWallet } from '@/lib/wallet-refresh';
 import { authClient } from '@/lib/auth-client';
 import {
   CatalogProduct,
@@ -54,7 +56,7 @@ interface PPOBContextType {
   refreshStoreIdentity: () => Promise<void>;
   // Auth & Roles
   currentUser: UserAccount | null;
-  users: UserAccount[];
+  adminUsersVersion: number;
   role: UserRole; // 'user' | 'agent' | 'admin' or guest if currentUser is null
   isGuest: boolean;
   authPending: boolean;
@@ -65,12 +67,12 @@ interface PPOBContextType {
   // Wallet Balance
   balance: number;
   commissionBalance: number;
-  refreshBalance: () => Promise<void>;
+  refreshBalance: (force?: boolean) => Promise<void>;
 
   // Products & CRUD
   products: CatalogProduct[];
   catalogPending: boolean;
-  refreshProducts: () => Promise<void>;  refreshAdminUsers: () => Promise<void>;
+  refreshProducts: () => Promise<void>;
   addProduct: (product: Omit<Product, 'id'>) => void;
   updateProduct: (id: string, updates: Partial<Product>) => Promise<boolean>;
   bulkUpdateProductStatus: (ids: string[], status: Product['status']) => Promise<boolean>;
@@ -148,10 +150,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
     total: number;
     nextPage: number;
   } | null>(null);
-  const [userDirectory, setUserDirectory] = useState<{
-    adminId: string;
-    users: UserAccount[];
-  } | null>(null);
+  const [adminUsersVersion, invalidateAdminUsers] = React.useReducer((value: number) => value + 1, 0);
   const [pgSettings] = useState<PaymentGatewaySettings>(INITIAL_PG_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [storeIdentity, setStoreIdentity] = useState(initialStoreIdentity);
@@ -195,6 +194,10 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
 
   const sessionUser = authSession?.user;
   const sessionUserId = sessionUser?.id ?? null;
+  const wallet = useMemo(() => createWalletRefresh((balance) => {
+    if (sessionUserId) setWalletOverride({ userId: sessionUserId, balance });
+  }), [sessionUserId]);
+  const refreshBalance = wallet.refresh;
   const sessionRole = sessionUser?.role ?? 'guest';
   const lastActivitySentAt = useRef(0);
 
@@ -254,15 +257,12 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
       ? depositReview.total
       : 0;
   const hasMoreAdminDeposits = deposits.length < depositReviewTotal;
-  const users =
-    sessionRole === 'admin' && userDirectory?.adminId === sessionUserId
-      ? userDirectory.users
-      : [];
   const mutations: BalanceMutation[] = [];
 
   const currentUser: UserAccount | null = sessionUser
     ? {
       id: sessionUser.id,
+      publicId: sessionUser.publicId ?? undefined,
       name: sessionUser.name,
       email: sessionUser.email,
       emailVerified: sessionUser.emailVerified,
@@ -305,20 +305,6 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
     setToasts((prev) => prev.map((toast) => toast.id === id ? { ...toast, title, message, type } : toast));
     window.setTimeout(() => removeToast(id), 4500);
   }, [removeToast]);
-
-  const refreshAdminUsers = useCallback(async () => {
-    const response = await fetch('/api/admin/users');
-    const result = (await response.json()) as {
-      users?: UserAccount[];
-      error?: string;
-    };
-    if (!response.ok || !result.users) {
-      throw new Error(result.error ?? 'Daftar pengguna gagal dimuat.');
-    }
-    if (sessionUserId) {
-      setUserDirectory({ adminId: sessionUserId, users: result.users });
-    }
-  }, [sessionUserId]);
 
   const refreshProducts = useCallback(async () => {
     const endpoint = sessionRole === 'admin'
@@ -440,40 +426,6 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
     };
   }, [addToast, authPending, sessionRole, sessionUserId]);
 
-  useEffect(() => {
-    if (authPending || sessionRole !== 'admin' || !sessionUserId) return;
-
-    let active = true;
-    void fetch('/api/admin/users')
-      .then(async (response) => {
-        const result = (await response.json()) as {
-          users?: UserAccount[];
-          error?: string;
-        };
-        if (!response.ok || !result.users) {
-          throw new Error(result.error ?? 'Daftar pengguna gagal dimuat.');
-        }
-        return result.users;
-      })
-      .then((result) => {
-        if (active) {
-          setUserDirectory({ adminId: sessionUserId, users: result });
-        }
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        addToast(
-          'Pengguna Tidak Tersedia',
-          error instanceof Error ? error.message : 'Daftar pengguna gagal dimuat.',
-          'warning',
-        );
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [addToast, authPending, sessionRole, sessionUserId]);
-
   const role: UserRole = currentUser ? currentUser.role : 'user';
   const isGuest = currentUser === null;
   const balance = currentUser ? currentUser.balance : 0;
@@ -510,6 +462,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
           throw new Error(result.error ?? 'Penyesuaian saldo gagal disimpan.');
         }
         if (userId === sessionUserId) {
+          wallet.invalidate();
           setWalletOverride({ userId, balance: result.balance });
         }
         addToast('Saldo Diperbarui', 'Penyesuaian dicatat di ledger.', 'success');
@@ -522,15 +475,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
         return;
       }
 
-      try {
-        await refreshAdminUsers();
-      } catch (error) {
-        addToast(
-          'Daftar Pengguna Gagal Diperbarui',
-          error instanceof Error ? error.message : 'Muat ulang panel untuk data terbaru.',
-          'warning',
-        );
-      }
+      invalidateAdminUsers();
     })();
   };
 
@@ -559,15 +504,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
         return;
       }
 
-      try {
-        await refreshAdminUsers();
-      } catch (error) {
-        addToast(
-          'Daftar Pengguna Gagal Diperbarui',
-          error instanceof Error ? error.message : 'Muat ulang panel untuk data terbaru.',
-          'warning',
-        );
-      }
+      invalidateAdminUsers();
     })();
   };
 
@@ -645,6 +582,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
     };
 
     if (result.balance !== undefined) {
+      wallet.invalidate();
       setWalletOverride({ userId: currentUser.id, balance: result.balance });
     }
     if (!result.transaction) {
@@ -686,40 +624,16 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
     };
   };
 
-  const refreshBalance = useCallback(async () => {
-    const response = await fetch('/api/user/wallet', { cache: 'no-store' });
-    const result = await response.json() as { balance?: number; error?: string };
-    if (!response.ok || !Number.isSafeInteger(result.balance)) {
-      throw new Error(result.error ?? 'Saldo gagal diperbarui.');
-    }
-    if (sessionUserId && typeof result.balance === 'number') {
-      setWalletOverride({ userId: sessionUserId, balance: result.balance });
-    }
-  }, [sessionUserId]);
-
   useEffect(() => {
     if (authPending || !sessionUserId) return;
-    let active = true;
-    const refresh = () => {
-      void refreshBalance().catch((error: unknown) => {
-        if (active) console.error('[WALLET_REFRESH_FAILED]', error);
-      });
-    };
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') refresh();
-    };
-
-    refresh();
-    const intervalId = window.setInterval(refresh, 60_000);
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const stop = watchWallet(() => {
+      void wallet.refresh().catch((error: unknown) => console.error('[WALLET_REFRESH_FAILED]', error));
+    });
     return () => {
-      active = false;
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      stop();
+      wallet.invalidate();
     };
-  }, [authPending, refreshBalance, sessionUserId]);
+  }, [authPending, sessionUserId, wallet]);
 
   const refreshAdminDeposits = async () => {
     const response = await fetch('/api/admin/deposits');
@@ -1045,7 +959,7 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
         refreshStoreIdentity,
         currentUser,
         refreshBalance,
-        users,
+        adminUsersVersion,
         role,
         isGuest,
         logout,
@@ -1057,7 +971,6 @@ export function PPOBProvider({ children, initialStoreIdentity }: {
         products,
         catalogPending,
         refreshProducts,
-    refreshAdminUsers,
         addProduct,
         updateProduct,
         bulkUpdateProductStatus,

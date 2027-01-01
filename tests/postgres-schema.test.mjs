@@ -6,6 +6,44 @@ import { migrate as migrateLibSql } from 'drizzle-orm/libsql/migrator';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { formatAccountId } from '../src/lib/server/account-id.ts';
+
+test('account IDs leave existing users untouched and start at AP001 on both databases', async () => {
+  const sqlite = createClient({ url: 'file::memory:' });
+  const postgres = new PGlite();
+  try {
+    for (const [folder, query] of [
+      ['drizzle', async (sql) => (await sqlite.execute(sql)).rows],
+      ['drizzle/postgres-runtime', async (sql) => (await postgres.query(sql)).rows],
+    ]) {
+      const directory = new URL(`../${folder}/`, import.meta.url);
+      const journal = JSON.parse(await readFile(new URL('meta/_journal.json', directory), 'utf8'));
+      const migration = journal.entries.find(({ tag }) => tag.endsWith('_structured_account_ids'));
+      const sql = await readFile(new URL(`${migration.tag}.sql`, directory), 'utf8');
+      await query('CREATE TABLE "user" (id text PRIMARY KEY, "phoneNumber" text)');
+      await query(`INSERT INTO "user" VALUES ('old-a', '081'), ('old-b', '082')`);
+      for (const statement of sql.split('--> statement-breakpoint')) {
+        if (statement.trim()) await query(statement);
+      }
+      const users = await query('SELECT * FROM "user" ORDER BY id');
+      assert.deepEqual(users.map((row) => [row.id, row.phoneNumber, row.publicId]), [
+        ['old-a', '081', null], ['old-b', '082', null],
+      ]);
+      const allocate = async () => {
+        const [row] = await query('UPDATE account_id_counter SET next_value = next_value + 1 WHERE id = 1 RETURNING next_value - 1 AS allocated');
+        return formatAccountId(row?.allocated);
+      };
+      assert.deepEqual((await Promise.all([allocate(), allocate()])).sort(), ['AP001', 'AP002']);
+      await query('UPDATE account_id_counter SET next_value = 1000');
+      assert.equal(await allocate(), 'AP1000');
+      await query('DELETE FROM account_id_counter');
+      await assert.rejects(allocate(), /counter is missing/);
+    }
+  } finally {
+    sqlite.close();
+    await postgres.close();
+  }
+});
 
 async function getPostgresColumns(database) {
   const result = await database.query(`

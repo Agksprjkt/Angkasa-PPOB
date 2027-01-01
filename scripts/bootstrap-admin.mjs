@@ -6,6 +6,7 @@ import { createClient } from '@libsql/client';
 import { hashPassword } from 'better-auth/crypto';
 import nextEnv from '@next/env';
 import postgres from 'postgres';
+import { formatAccountId } from '../src/lib/server/account-id.ts';
 
 import { parseSystemConfig, resolveDatabaseUrls } from '../src/lib/system-config-core.ts';
 
@@ -119,12 +120,17 @@ async function createPostgresAdmin() {
     const now = new Date();
     const passwordHash = await hashPassword(password);
     await client.begin(async (transaction) => {
+      const [counter] = await transaction`
+        UPDATE account_id_counter SET next_value = next_value + 1 WHERE id = 1
+        RETURNING next_value - 1 AS allocated
+      `;
+      const publicId = formatAccountId(counter?.allocated);
       await transaction`
         INSERT INTO "user" (
-          id, name, email, "emailVerified", "phoneNumber",
+          id, "publicId", name, email, "emailVerified", "phoneNumber",
           "phoneNumberVerified", role, balance, "commissionBalance",
           "createdAt", "updatedAt"
-        ) VALUES (${userId}, ${name}, ${email}, false, ${phone},
+        ) VALUES (${userId}, ${publicId}, ${name}, ${email}, false, ${phone},
           true, 'admin', 0, 0, ${now}, ${now})
       `;
       await transaction`
@@ -163,13 +169,17 @@ async function createSqliteAdmin() {
         const userId = randomUUID();
         const now = Date.now();
         const passwordHash = await hashPassword(password);
+        const counter = await transaction.execute(
+          'UPDATE account_id_counter SET next_value = next_value + 1 WHERE id = 1 RETURNING next_value - 1 AS allocated',
+        );
+        const publicId = formatAccountId(counter.rows[0]?.allocated);
         await transaction.execute({
           sql: `INSERT INTO "user" (
-            "id", "name", "email", "emailVerified", "phoneNumber",
+            "id", "publicId", "name", "email", "emailVerified", "phoneNumber",
             "phoneNumberVerified", "role", "balance", "commissionBalance",
             "createdAt", "updatedAt"
-          ) VALUES (?, ?, ?, 0, ?, 1, 'admin', 0, 0, ?, ?)`,
-          args: [userId, name, email, phone, now, now],
+          ) VALUES (?, ?, ?, ?, 0, ?, 1, 'admin', 0, 0, ?, ?)`,
+          args: [userId, publicId, name, email, phone, now, now],
         });
         await transaction.execute({
           sql: `INSERT INTO "account" (

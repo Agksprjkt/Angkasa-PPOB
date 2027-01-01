@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useAdminUsers } from './useAdminUsers';
 import { usePPOB } from '@/context/PPOBContext';
 import { Product, ProductCategory } from '@/types/ppob';
 import {
@@ -292,7 +293,7 @@ export default function AdminPanel() {
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const {
     currentUser,
-    users,
+    adminUsersVersion,
     products,
     transactions,
     deposits,
@@ -306,7 +307,6 @@ export default function AdminPanel() {
     rejectDeposit,
     addProduct,
     updateProduct,
-    refreshAdminUsers,
     addToast,
   } = usePPOB();
 
@@ -326,6 +326,14 @@ export default function AdminPanel() {
     | 'blog-list'
     | 'blog-editor'
   >('metrics');
+  const directory = useAdminUsers(
+    activeAdminTab === 'users' && currentUser?.role === 'admin' ? currentUser.id : null,
+    adminUsersVersion,
+  );
+  const { data: userPage } = directory;
+  const users = userPage?.users ?? [];
+  const directoryMessage = directory.loading ? 'Memuat pengguna...'
+    : directory.error ?? (directory.search.trim() ? 'Pengguna tidak ditemukan.' : 'Belum ada akun terdaftar.');
   const [productView, setProductView] = useState<ProductAdminView>('all');
   const [promotionView, setPromotionView] = useState<'banners' | 'campaigns' | 'announcements' | 'flash-sales' | 'featured' | 'vouchers' | 'push-campaigns'>('banners');
   const [isPromotionMenuOpen, setIsPromotionMenuOpen] = useState(false);
@@ -670,10 +678,9 @@ export default function AdminPanel() {
           : oldest, null),
       pendingDepositsCount: pendingDeposits.length,
       pendingDepositsAmount,
-      userCount: users.length,
       activeProductCount: products.filter((product) => product.status === 'active').length,
     };
-  }, [transactions, deposits, users, products]);
+  }, [transactions, deposits, products]);
   const displayedMetrics = serverMetrics ?? metrics;
   const metricsUpdatedDate = metricsUpdatedAt ? new Date(metricsUpdatedAt) : null;
   const dashboardNow = freshnessNow || metricsUpdatedDate?.getTime() || 0;
@@ -780,7 +787,7 @@ export default function AdminPanel() {
       const body = await response.json() as { error?: string };
       if (!response.ok) throw new Error(body.error ?? 'Status verifikasi gagal diperbarui.');
       addToast('Verifikasi Diperbarui', `${channel === 'email' ? 'Email' : 'WhatsApp'} ${verified ? 'diverifikasi' : 'dibatalkan'} untuk ${user.name}.`, 'success');
-      await refreshAdminUsers();
+      directory.refresh();
     } catch (error) {
       addToast('Verifikasi Gagal', error instanceof Error ? error.message : 'Silakan coba kembali.', 'error');
     }
@@ -806,7 +813,7 @@ export default function AdminPanel() {
         );
       }
       addToast('Akun dihapus', `${user.name} telah dihapus.`, 'success');
-      await refreshAdminUsers();
+      directory.refresh();
     } catch (error) {
       addToast(
         'Akun gagal dihapus',
@@ -1444,7 +1451,7 @@ export default function AdminPanel() {
                   <Users className="h-4 w-4 text-blue-600" />
                 </CardDescription>
                 <CardTitle className="font-sans text-2xl font-bold text-slate-900">
-                  {displayedMetrics.userCount.toLocaleString('id-ID')}
+                  {(serverMetrics?.userCount ?? userPage?.total)?.toLocaleString('id-ID') ?? '-'}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -1857,15 +1864,34 @@ export default function AdminPanel() {
                   Pengguna mendaftar mandiri melalui verifikasi OTP. Perubahan saldo dicatat di ledger.
                 </CardDescription>
               </div>
-              <Badge variant="blue">{users.length} Akun Terdaftar</Badge>
+              {userPage && <Badge variant="blue">{userPage.total.toLocaleString('id-ID')} Akun Terdaftar</Badge>}
             </div>
           </CardHeader>
 
           <CardContent>
+            <div className="mb-4 space-y-2">
+              <Input type="search" aria-label="Cari pengguna" maxLength={254}
+                placeholder="Cari nama, ID akun, email, atau nomor HP"
+                value={directory.search} onChange={(event) => directory.changeSearch(event.target.value)} />
+              {directory.error && <Button variant="outline" size="sm" onClick={directory.refresh}>Coba lagi</Button>}
+              {userPage && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span aria-live="polite">{userPage.matched.toLocaleString('id-ID')} hasil | Halaman {userPage.page} dari {userPage.totalPages}</span>
+                  {userPage.totalPages > 1 && (
+                    <nav aria-label="Halaman pengguna" className="flex gap-2">
+                      <Button size="sm" variant="outline" disabled={userPage.page === 1}
+                        onClick={() => directory.setPage(userPage.page - 1)}>Sebelumnya</Button>
+                      <Button size="sm" variant="outline" disabled={userPage.page === userPage.totalPages}
+                        onClick={() => directory.setPage(userPage.page + 1)}>Berikutnya</Button>
+                    </nav>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="space-y-3 xl:hidden">
               {users.length === 0 && (
                 <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
-                  Belum ada akun terdaftar.
+                  {directoryMessage}
                 </p>
               )}
               {users.map((u) => (
@@ -1874,7 +1900,7 @@ export default function AdminPanel() {
                     <h3 className="font-semibold text-slate-900">{u.name}</h3>
                     <div className="mt-1 flex items-center gap-1.5">
                       <span className="text-[11px] font-medium text-slate-500">ID Akun:</span>
-                      <code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{u.id}</code>
+                      <code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{u.publicId || u.id}</code>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span className="break-all text-xs text-slate-600">{u.email}</span>
@@ -1987,7 +2013,7 @@ export default function AdminPanel() {
                   {users.length === 0 && (
                     <tr>
                       <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
-                        Belum ada akun terdaftar.
+                        {directoryMessage}
                       </td>
                     </tr>
                   )}
@@ -1995,7 +2021,7 @@ export default function AdminPanel() {
                     <tr key={u.id} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{u.name}</td>
                       <td className="max-w-48 py-2.5 px-3">
-                        <code className="break-all font-mono text-[11px] text-slate-500">{u.id}</code>
+                        <code className="break-all font-mono text-[11px] text-slate-500">{u.publicId || u.id}</code>
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="flex flex-wrap items-center gap-1.5">{u.email} <Badge variant={u.emailVerified ? 'success' : 'secondary'} className="text-[11px]">{u.emailVerified ? 'Email terverifikasi' : 'Email belum terverifikasi'}</Badge></div>
