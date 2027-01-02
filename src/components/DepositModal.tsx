@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
-import { Download, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { usePPOB } from '@/context/PPOBContext';
 import type { ManualPaymentMethod } from '@/types/ppob';
 import { Badge } from '@/components/ui/badge';
@@ -21,25 +20,9 @@ import { LoadingState } from '@/components/ui/crystal-loader';
 import { Label } from '@/components/ui/label';
 import { normalizePhone } from '@/lib/phone';
 import { hasVerifiedAccountContact } from '@/lib/account-verification';
-import { downloadQrImage, qrImageFileName } from '@/lib/qris-image';
+import DepositSummary, { type DepositItem } from './DepositSummary';
+import { formatRupiah } from '@/lib/utils';
 import { useOrderCutoff } from '@/components/ui/use-order-cutoff';
-
-type DepositItem = {
-  id: string;
-  amount: number;
-  paymentMethodId?: string | null;
-  type: 'bank_transfer' | 'ewallet' | 'static_qris' | 'listener';
-  listenerMethod?: 'qris' | 'account' | null;
-  listenerAccount?: { name: string; bank: string; accountNumber: string } | null;
-  qrCodeUrl?: string | null;
-  payableAmount?: number | null;
-  paymentMethodLabel: string | null;
-  status: 'pending' | 'cancelling' | 'approved' | 'rejected';
-  adminNote?: string | null;
-  providerReference?: string | null;
-  expiresAt?: string | null;
-  createdAt?: string;
-};
 
 function requestError(code: string) {
   if (code === 'ACCOUNT_VERIFICATION_REQUIRED') {
@@ -309,10 +292,9 @@ export default function DepositModal({ open, onOpenChange }: {
     }
   };
 
-  const selectedMethodId = selectedPaymentOption.startsWith('manual:')
-    ? selectedPaymentOption.slice('manual:'.length)
-    : '';
-  const selectedMethod = methods.find((method) => method.id === selectedMethodId);
+  const depositMethod = activeDeposit && activeDeposit.type !== 'listener'
+    ? methods.find((method) => method.id === activeDeposit.paymentMethodId)
+    : undefined;
   const activeDepositBlocksNew = activeDeposit?.status === 'pending' || activeDeposit?.status === 'cancelling';
   const cancelTargetIsActive = activeDeposit?.id === cancelDepositId && activeDepositBlocksNew;
   const adminWhatsappDigits = normalizePhone(supportPhone)?.replace(/\D/g, '');
@@ -321,7 +303,7 @@ export default function DepositModal({ open, onOpenChange }: {
     activeDeposit.type !== 'listener' &&
     adminWhatsappDigits
     ? `https://wa.me/${adminWhatsappDigits}?text=${encodeURIComponent(
-        `Halo Admin, saya ingin konfirmasi deposit.\nID Deposit: ${activeDeposit.id}\nNominal: Rp ${activeDeposit.amount.toLocaleString('id-ID')}\nMetode: ${activeDeposit.paymentMethodLabel ?? 'Transfer / QRIS Statis'}\nSaya akan melampirkan bukti pembayaran di chat ini.`,
+        `Halo Admin, saya ingin konfirmasi deposit.\nID Deposit: ${activeDeposit.id}\nTotal pembayaran: ${formatRupiah(activeDeposit.payableAmount ?? activeDeposit.amount)}\nMetode: ${activeDeposit.paymentMethodLabel ?? 'Transfer / QRIS Statis'}\nSaya akan melampirkan bukti pembayaran di chat ini.`,
       )}`
     : null;
 
@@ -331,13 +313,17 @@ export default function DepositModal({ open, onOpenChange }: {
       <DialogContent
         onClose={() => onOpenChange(false)}
         drawer
-        className="max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] rounded-t-3xl rounded-b-none bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:rounded-2xl sm:p-6"
+        className="max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] rounded-t-3xl rounded-b-none bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:rounded-2xl sm:p-6
+          [&>button:last-child]:inline-flex [&>button:last-child]:size-11 [&>button:last-child]:items-center [&>button:last-child]:justify-center
+          [&>button:last-child:focus-visible]:ring-2 [&>button:last-child:focus-visible]:ring-blue-600 [&>button:last-child:focus-visible]:bg-blue-50"
       >
-        <DialogHeader className="mb-4">
-          <DialogTitle>Isi saldo</DialogTitle>
-          <DialogDescription>
-            Pilih metode pembayaran manual atau otomatis, lalu buat deposit untuk melihat instruksi pembayaran.
-          </DialogDescription>
+        <DialogHeader className="mb-4 pr-8">
+          <DialogTitle>{activeDeposit?.status === 'pending' ? 'Ringkasan deposit' : 'Isi saldo'}</DialogTitle>
+          {!activeDepositBlocksNew && (
+            <DialogDescription>
+              Pilih metode pembayaran manual atau otomatis, lalu buat deposit untuk melihat instruksi pembayaran.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         {!currentUser ? (
@@ -352,151 +338,74 @@ export default function DepositModal({ open, onOpenChange }: {
             </Link>
           </div>
         ) : (
-          <div data-drawer-scroll className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
-            {isLoading ? <LoadingState message="Memuat metode pembayaran…" /> : null}
-            {activeDeposit && (
-              <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <div data-drawer-scroll className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-0.5">
+            {isLoading && !activeDeposit ? <LoadingState message="Memuat metode pembayaran…" /> : null}
+            {activeDeposit?.status === 'pending' && (
+              <DepositSummary
+                key={activeDeposit.id}
+                deposit={activeDeposit}
+                method={depositMethod}
+                whatsappLink={activeDepositWhatsappLink}
+                onError={setError}
+              />
+            )}
+            {activeDeposit && activeDeposit.status !== 'pending' && (
+              <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold">{activeDeposit.status === 'pending' ? 'Deposit menunggu' : activeDeposit.status === 'cancelling' ? 'Pembatalan deposit' : 'Deposit'} · {activeDeposit.paymentMethodLabel}</p>
+                  <p className="font-semibold">{activeDeposit.paymentMethodLabel}</p>
                   <Badge variant={activeDeposit.status === 'approved' ? 'success' : activeDeposit.status === 'rejected' ? 'destructive' : 'warning'}>
-                    {activeDeposit.status === 'pending' ? 'Menunggu' : activeDeposit.status === 'cancelling' ? 'Membatalkan' : activeDeposit.status === 'approved' ? 'Disetujui' : 'Ditolak'}
+                    {activeDeposit.status === 'cancelling' ? 'Membatalkan' : activeDeposit.status === 'approved' ? 'Disetujui' : 'Ditolak'}
                   </Badge>
                 </div>
-                <p className="text-sm">Nominal deposit Rp {activeDeposit.amount.toLocaleString('id-ID')}</p>
-                {activeDeposit.payableAmount !== null && activeDeposit.payableAmount !== undefined &&
-                  activeDeposit.payableAmount !== activeDeposit.amount && (
-                  <p className="text-sm font-semibold">Total pembayaran Rp {activeDeposit.payableAmount.toLocaleString('id-ID')} termasuk kode unik. Total ini masuk saldo setelah pembayaran diverifikasi; sandbox tidak menambah saldo.</p>
+                {activeDeposit.status === 'cancelling' ? (
+                  <p className="text-amber-800">Pembatalan sedang diproses. Jangan bayar tagihan ini.</p>
+                ) : (
+                  <p>{formatRupiah(activeDeposit.payableAmount ?? activeDeposit.amount)}</p>
                 )}
-                {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' &&
-                  activeDeposit.payableAmount == null && (
-                  <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                    Menyiapkan total pembayaran. Jangan transfer sebelum nominal final ditampilkan.
-                  </p>
-                )}
-                {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' && activeDeposit.qrCodeUrl && (
-                  <div className="space-y-3">
-                    <Image src={activeDeposit.qrCodeUrl} alt="QR pembayaran AutoMutasi" width={280} height={280} unoptimized className="mx-auto h-64 w-64 max-w-full object-contain" />
-                    {activeDeposit.listenerMethod === 'qris' && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => {
-                          try {
-                            downloadQrImage(
-                              activeDeposit.qrCodeUrl,
-                              qrImageFileName('deposit', activeDeposit.id),
-                            );
-                          } catch (error) {
-                            setError(error instanceof Error ? error.message : 'QRIS gagal diunduh.');
-                          }
-                        }}
-                      >
-                        <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                        Unduh QRIS
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' && activeDeposit.listenerMethod === 'qris' && !activeDeposit.qrCodeUrl && (
-                  <p className="text-center text-sm text-slate-600">Menyiapkan QRIS…</p>
-                )}
-                {activeDeposit.type === 'listener' && activeDeposit.status === 'pending' && activeDeposit.listenerAccount && (
-                  <div className="rounded-lg bg-slate-50 p-3 text-sm">
-                    <p className="font-semibold">{activeDeposit.listenerAccount.bank} {activeDeposit.listenerAccount.name} · {activeDeposit.listenerAccount.accountNumber}</p>
-                    {activeDeposit.payableAmount != null && (
-                      <p className="text-slate-600">Transfer tepat Rp {activeDeposit.payableAmount.toLocaleString('id-ID')}</p>
-                    )}
-                  </div>
-                )}
-                {activeDeposit.status === 'cancelling' && (
-                  <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                    Pembatalan sedang diproses. Jangan bayar tagihan ini.
-                  </p>
-                )}
-                {activeDeposit.expiresAt && activeDeposit.status === 'pending' && (
-                  <p className="text-center text-xs text-slate-500">Kedaluwarsa {new Date(activeDeposit.expiresAt).toLocaleString('id-ID')}</p>
-                )}
-                {activeDeposit.adminNote && <p className="text-sm text-amber-800">{activeDeposit.adminNote}</p>}
-                {activeDeposit.status === 'pending' && activeDeposit.type !== 'listener' && (
-                  <div className="space-y-2">
-                    {selectedMethod && activeDeposit.paymentMethodId === selectedMethod.id && (
-                      <>
-                        {(selectedMethod.type === 'bank_transfer' || selectedMethod.type === 'ewallet') && (
-                          <div className="rounded-lg bg-slate-50 p-3 text-sm">
-                            <p className="font-semibold">{selectedMethod.bankName} · {selectedMethod.accountNumber}</p>
-                            <p className="text-slate-600">a.n. {selectedMethod.accountHolder}</p>
-                          </div>
-                        )}
-                        {selectedMethod.type === 'static_qris' && selectedMethod.qrImageUrl && (
-                          <img src={selectedMethod.qrImageUrl} alt={`QRIS ${selectedMethod.label}`} className="mx-auto h-56 w-56 rounded border object-contain" />
-                        )}
-                        {selectedMethod.instructions && <p className="text-sm text-slate-600">{selectedMethod.instructions}</p>}
-                      </>
-                    )}
-                    <p className="text-xs text-slate-600">
-                      Bayar tepat Rp {(activeDeposit.payableAmount ?? activeDeposit.amount).toLocaleString('id-ID')}. Saldo belum bertambah sampai admin memverifikasi pembayaran.
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Kirim bukti pembayaran melalui WhatsApp admin dengan ID deposit ini.
-                    </p>
-                    {activeDepositWhatsappLink ? (
-                      <a
-                        href={activeDepositWhatsappLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
-                      >
-                        Konfirmasi via WhatsApp
-                      </a>
-                    ) : (
-                      <p role="alert" className="text-xs text-rose-700">
-                        Nomor WhatsApp admin belum tersedia. Hubungi admin sebelum melakukan pembayaran.
-                      </p>
-                    )}
-                  </div>
-                )}
-                {activeDeposit.status === 'approved' && <p className="text-xs text-emerald-700">Saldo sudah diperbarui.</p>}
-                {activeDepositBlocksNew && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full border-rose-300 text-rose-700 hover:bg-rose-50"
-                    onClick={() => setCancelDepositId(activeDeposit.id)}
-                    disabled={isCancelling}
-                  >
-                    {isCancelling
-                      ? 'Membatalkan deposit…'
-                      : activeDeposit.status === 'cancelling'
-                        ? 'Coba batalkan lagi'
-                        : 'Batalkan deposit'}
-                  </Button>
+                {activeDeposit.adminNote && <p className="break-words text-slate-600">{activeDeposit.adminNote}</p>}
+                {activeDeposit.status === 'approved' && activeDeposit.listenerEnvironment !== 'sandbox' && (
+                  <p className="text-xs text-emerald-700">Saldo sudah diperbarui.</p>
                 )}
               </section>
             )}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="deposit-amount">Nominal deposit (Rp)</Label>
-              <Input
-                id="deposit-amount"
-                type="number"
-                min={1000}
-                max={listenerMethod === 'qris' ? 500000 : 100000000}
-                step={1000}
-                value={amount}
-                onChange={(event) => {
-                  setAmount(event.target.value);
-                  setNotice('');
-                }}
-                disabled={isSubmitting || isCancelling || activeDeposit?.status === 'cancelling'}
-              />
-              <p className="text-xs text-slate-500">Minimal Rp 1.000. {listenerMethod === 'qris' ? 'Deposit QRIS maksimal Rp 500.000.' : 'Metode ini maksimal Rp 100.000.000.'}</p>
-            </div>
+            {activeDeposit && activeDepositBlocksNew ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full border-transparent bg-transparent text-rose-700 shadow-none hover:bg-rose-50 hover:text-rose-800 focus-visible:ring-2 focus-visible:ring-rose-600"
+                onClick={() => setCancelDepositId(activeDeposit.id)}
+                disabled={isCancelling}
+              >
+                {isCancelling
+                  ? 'Membatalkan deposit…'
+                  : activeDeposit.status === 'cancelling'
+                    ? 'Coba batalkan lagi'
+                    : 'Batalkan deposit'}
+              </Button>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="deposit-amount">Nominal deposit (Rp)</Label>
+                <Input
+                  id="deposit-amount"
+                  type="number"
+                  min={1000}
+                  max={listenerMethod === 'qris' ? 500000 : 100000000}
+                  step={1000}
+                  value={amount}
+                  onChange={(event) => {
+                    setAmount(event.target.value);
+                    setNotice('');
+                  }}
+                  disabled={isSubmitting || isCancelling}
+                />
+                <p className="text-xs text-slate-500">Minimal Rp 1.000. {listenerMethod === 'qris' ? 'Deposit QRIS maksimal Rp 500.000.' : 'Metode ini maksimal Rp 100.000.000.'}</p>
+              </div>
+            )}
 
             {(methods.length > 0 || listenerAvailable) && !activeDepositBlocksNew && (
               <fieldset className="space-y-3">
                 <legend className="mb-2 text-sm font-medium">Pilih metode pembayaran</legend>
-                <div className="space-y-2">
+                <div className="motion-stagger space-y-2">
                   {methods.map((method) => (
                     <label key={method.id} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
                       <span className="flex items-center gap-3">
@@ -557,14 +466,14 @@ export default function DepositModal({ open, onOpenChange }: {
               </fieldset>
             )}
 
-            {!methods.length && !listenerAvailable && !isLoading ? (
+            {!activeDepositBlocksNew && !methods.length && !listenerAvailable && !isLoading ? (
               <p className="rounded-lg border border-dashed p-4 text-sm text-slate-500">
                 Belum ada metode pembayaran aktif. Hubungi admin.
               </p>
             ) : null}
           </div>
         )}
-        {cutoff.active && (
+        {cutoff.active && !activeDepositBlocksNew && (
           <div className="mb-3 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
             <TriangleAlert className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
             <div className="text-xs">

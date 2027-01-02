@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
 import AgentReceiptSettings from '@/components/AgentReceiptSettings';
 import CustomerAccountSettings from '@/components/CustomerAccountSettings';
 import DashboardWorkspace from '@/components/DashboardWorkspace';
@@ -15,7 +15,7 @@ export default async function AgentSettingsPage() {
   });
 
   if (!session) redirect('/');
-  if (session.user.role !== 'agent') redirect('/');
+  if (session.user.role !== 'agent') forbidden();
 
   return (
     <DashboardWorkspace

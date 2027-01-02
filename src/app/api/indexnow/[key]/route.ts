@@ -5,12 +5,12 @@ export const runtime = 'nodejs';
 
 export async function GET(
   _request: NextRequest,
-  { params }: { params: Promise<{ indexNowFile: string[] }> },
+  { params }: { params: Promise<{ key: string }> },
 ) {
-  const { indexNowFile } = await params;
+  const { key } = await params;
   try {
     const settings = await getStoreSettings();
-    if (!settings.indexNowKey || indexNowFile.join('/') !== `${settings.indexNowKey}.txt`) {
+    if (!settings.indexNowKey || key !== settings.indexNowKey) {
       return new NextResponse('Not Found', { status: 404 });
     }
     return new NextResponse(settings.indexNowKey, {

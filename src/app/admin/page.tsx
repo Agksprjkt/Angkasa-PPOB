@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
 import AdminPanel from '@/components/AdminPanel';
 import DashboardWorkspace from '@/components/DashboardWorkspace';
 import { getAuth } from '@/lib/server/auth';
@@ -12,9 +12,8 @@ export default async function AdminPage() {
     headers: await headers(),
   });
 
-  if (!session || session.user.role !== 'admin') {
-    redirect('/admin/login');
-  }
+  if (!session) redirect('/admin/login');
+  if (session.user.role !== 'admin') forbidden();
 
   return (
     <DashboardWorkspace label="Dashboard Admin" userName={session.user.name}>

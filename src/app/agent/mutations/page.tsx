@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
 import CustomerHistoryPage from '@/components/CustomerHistoryPage';
 import DashboardWorkspace from '@/components/DashboardWorkspace';
 import { agentDashboardNavigation } from '@/lib/agent-dashboard-navigation';
@@ -14,7 +14,7 @@ export default async function AgentMutationsPage() {
   });
 
   if (!session) redirect('/');
-  if (session.user.role !== 'agent') redirect('/');
+  if (session.user.role !== 'agent') forbidden();
 
   return (
     <DashboardWorkspace

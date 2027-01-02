@@ -1,14 +1,6 @@
 import type { Metadata } from 'next';
-
-const categoryLabels: Record<string, string> = {
-  pulsa: 'Pulsa',
-  data: 'Paket Data',
-  voucher: 'Voucher',
-  pln: 'Token Listrik',
-  tagihan: 'Tagihan',
-  ewallet: 'E-Wallet',
-  game: 'Game',
-};
+import { decodeRouteCategory } from '@/lib/product-categories';
+import { requireCategoryLabel } from '@/lib/server/route-category';
 
 function decode(value: string) {
   try {
@@ -26,7 +18,7 @@ export async function generateMetadata({
   params: Promise<{ category: string; provider: string }>;
 }): Promise<Metadata> {
   const { category, provider } = await params;
-  const categoryLabel = categoryLabels[category] ?? 'Produk';
+  const categoryLabel = await requireCategoryLabel(decodeRouteCategory(category));
   const providerName = decode(provider);
   const title = `${categoryLabel} ${providerName}`;
   return {
@@ -37,6 +29,10 @@ export async function generateMetadata({
   };
 }
 
-export default function CheckoutProviderLayout({ children }: { children: React.ReactNode }) {
+export default async function CheckoutProviderLayout({ children, params }: {
+  children: React.ReactNode;
+  params: Promise<{ category: string; provider: string }>;
+}) {
+  await requireCategoryLabel(decodeRouteCategory((await params).category));
   return children;
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/Header';
 import BottomNav from '@/components/BottomNav';
@@ -11,11 +10,7 @@ import {
   useDeferredModal,
 } from '@/components/DeferredStorefrontModals';
 import { usePPOB } from '@/context/PPOBContext';
-import {
-  PRODUCT_CATEGORY_ORDER,
-  decodeRouteCategory,
-  productCategoryItem,
-} from '@/lib/product-categories';
+import { decodeRouteCategory, productCategoryItem } from '@/lib/product-categories';
 import type { ProductCategory } from '@/types/ppob';
 
 export default function ProductCategoryPage() {
@@ -26,11 +21,7 @@ export default function ProductCategoryPage() {
   const [isAuthOpen, setIsAuthOpen] = useDeferredModal();
   const [isDepositOpen, setIsDepositOpen] = useDeferredModal();
 
-  const routeCategory = decodeRouteCategory(params.category);
-  const category = PRODUCT_CATEGORY_ORDER.includes(routeCategory as ProductCategory) ||
-    products.some((product) => product.category === routeCategory || product.customCategorySlug === routeCategory)
-    ? routeCategory
-    : null;
+  const category = decodeRouteCategory(params.category) as ProductCategory;
   const search = searchParams.get('search')?.trim() ?? '';
   const provider = searchParams.get('provider')?.trim() ?? '';
   const returnTo = searchParams.get('from') === 'all' ? '/produk' : '/';
@@ -39,17 +30,6 @@ export default function ProductCategoryPage() {
     if (isGuest || authPending) setIsAuthOpen(true);
     else setIsDepositOpen(true);
   };
-
-  if (!category) {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-xl font-bold text-slate-900">Kategori tidak ditemukan</h1>
-        <Link href="/produk" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700">
-          Lihat semua layanan
-        </Link>
-      </main>
-    );
-  }
 
   const customCategoryName = products.find((product) => product.customCategorySlug === category)?.customCategoryName;
   const { label: builtInLabel, icon: Icon, iconClass, tileClass } = productCategoryItem(category);

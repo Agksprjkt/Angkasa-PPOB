@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
 import CustomerAccountSettings from '@/components/CustomerAccountSettings';
 import DashboardWorkspace from '@/components/DashboardWorkspace';
 import { customerDashboardNavigation } from '@/lib/customer-dashboard-navigation';
@@ -16,7 +16,7 @@ export default async function CustomerSettingsPage() {
   if (!session) redirect('/');
   if (session.user.role === 'admin') redirect('/admin');
   if (session.user.role === 'agent') redirect('/agent');
-  if (session.user.role !== 'user') redirect('/');
+  if (session.user.role !== 'user') forbidden();
 
   return (
     <DashboardWorkspace

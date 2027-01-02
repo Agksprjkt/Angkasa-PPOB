@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
@@ -25,16 +24,6 @@ import { resolveProviderName, sameProviderName } from '@/lib/provider-alias';
 import { decodeRouteCategory, categoryLabel as dynamicCategoryLabel } from '@/lib/product-categories';
 import type { Product, ProductCategory } from '@/types/ppob';
 import { PHONE_PURCHASE_KEY, readPurchasePhone } from '@/lib/phone-purchase';
-
-const categories = new Set<ProductCategory>([
-  'pulsa',
-  'data',
-  'voucher',
-  'pln',
-  'tagihan',
-  'ewallet',
-  'game',
-]);
 
 const categoryLabels: Record<ProductCategory, string> = {
   pulsa: 'Pulsa',
@@ -115,11 +104,7 @@ export default function ProviderCheckoutPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { products, role, catalogPending } = usePPOB();
-  const routeCategory = decodeRouteCategory(params.category);
-  const category = categories.has(routeCategory as ProductCategory) ||
-    products.some((product) => product.customCategorySlug === routeCategory || product.category === routeCategory)
-    ? routeCategory as ProductCategory
-    : null;
+  const category = decodeRouteCategory(params.category) as ProductCategory;
   const providerName = decodeRouteSegment(params.provider);
   const initialSearch = searchParams.get('search')?.trim() ?? '';
   const directProductId = searchParams.get('productId');
@@ -135,25 +120,25 @@ export default function ProviderCheckoutPage() {
   const providerProducts = useMemo(
     () => products.filter((product) =>
       product.status === 'active' &&
-      ((product.customCategorySlug === routeCategory) ||
+      ((product.customCategorySlug === category) ||
         (product.category === category && !product.customCategorySlug)) &&
       sameProviderName(
         resolveProviderName(product.operator, product.providerAlias, product.storefrontGroup),
         providerName,
       ),
     ),
-    [category, products, providerName, routeCategory],
+    [category, products, providerName],
   );
   const provider = providerProducts[0];
   const providerLoading = catalogPending && !provider;
-  const categoryName = category ? categoryLabels[category] ?? dynamicCategoryLabel(category) : '';
+  const categoryName = categoryLabels[category] ?? dynamicCategoryLabel(category);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [destination, setDestination] = useState('');
   const phoneCategory = category === 'pulsa' || category === 'data';
-  const phonePurchaseKey = `${category ?? ''}:${providerName}`;
+  const phonePurchaseKey = `${category}:${providerName}`;
   const [verifiedPhonePurchase, setVerifiedPhonePurchase] = useState<{ key: string; number: string } | null>(null);
   useEffect(() => {
-    if (!phoneCategory || !category || directDestination || isDirectFlashSale) return;
+    if (!phoneCategory || directDestination || isDirectFlashSale) return;
     let savedNumber = '';
     try {
       savedNumber = readPurchasePhone(
@@ -187,7 +172,7 @@ export default function ProviderCheckoutPage() {
 
   const shareProvider = async () => {
     const shareData = {
-      title: `${category ? categoryName : 'Game'} ${providerName}`,
+      title: `${categoryName} ${providerName}`,
       text: `Lihat produk ${providerName}`,
       url: window.location.href,
     };
@@ -225,17 +210,6 @@ export default function ProviderCheckoutPage() {
     if (directFlashSale && product.id === directProductId) setOrderOpen(true);
   };
 
-  if (!category) {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-xl font-bold text-slate-900">Kategori tidak ditemukan</h1>
-        <Link href="/" className="mt-4 inline-flex text-sm font-semibold text-sky-700">
-          Kembali ke katalog
-        </Link>
-      </main>
-    );
-  }
-
   if (phoneCategory && !phonePurchaseReady && !isDirectFlashSale) {
     return (
       <div className="min-h-screen bg-slate-50/60 font-sans text-slate-900">
@@ -268,7 +242,7 @@ export default function ProviderCheckoutPage() {
         onOpenDeposit={() => setIsDepositOpen(true)}
         mobileBack
         onBack={isDirectFlashSale ? () => router.push('/') : returnTo ? () => router.push(returnTo) : undefined}
-        backFallback={isDirectFlashSale ? '/' : returnTo ?? (category ? `/produk/${encodeURIComponent(category)}` : '/produk')}
+        backFallback={isDirectFlashSale ? '/' : returnTo ?? `/produk/${encodeURIComponent(category)}`}
       />
 
       <div className="relative flex flex-1 flex-col">

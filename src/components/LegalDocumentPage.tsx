@@ -31,7 +31,7 @@ type LegalDocumentPayload = {
   content: string;
 };
 
-export default function LegalDocumentPage({ documentId }: { documentId: string }) {
+export default function LegalDocumentPage({ documentId: selectedId }: { documentId: LegalDocumentId }) {
   const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [store, setStore] = useState<StoreInfo | null>(null);
@@ -39,7 +39,6 @@ export default function LegalDocumentPage({ documentId }: { documentId: string }
   const [loadError, setLoadError] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isDepositOpen, setIsDepositOpen] = useState(false);
-  const selectedId = isLegalDocumentId(documentId) ? documentId : null;
   const brandName = store?.storeName ?? 'Toko ini';
 
   useEffect(() => {
@@ -102,7 +101,6 @@ export default function LegalDocumentPage({ documentId }: { documentId: string }
   }, [isSidebarOpen]);
 
   const selectedDocument = useMemo(() => {
-    if (!selectedId) return null;
     const saved = documents.find((document) => document.id === selectedId);
     return {
       id: selectedId,
@@ -112,7 +110,7 @@ export default function LegalDocumentPage({ documentId }: { documentId: string }
   }, [brandName, documents, selectedId]);
 
   const blocks = useMemo(
-    () => (selectedDocument ? parseLegalContent(selectedDocument.content) : []),
+    () => parseLegalContent(selectedDocument.content),
     [selectedDocument],
   );
 
@@ -135,39 +133,6 @@ export default function LegalDocumentPage({ documentId }: { documentId: string }
       ))}
     </nav>
   );
-
-  if (!selectedDocument) {
-    return (
-      <div className="flex min-h-screen flex-col bg-white pb-[calc(4.75rem+env(safe-area-inset-bottom))]">
-        <Header
-          onOpenAuth={() => setIsAuthOpen(true)}
-          onOpenOrders={() => router.push('/cek-pesanan')}
-          onOpenDeposit={() => setIsDepositOpen(true)}
-          mobileBack
-        />
-        <main className="mx-auto flex w-full max-w-7xl flex-1 items-start px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
-          <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-            <h1 className="text-xl font-bold text-slate-900">Dokumen tidak ditemukan</h1>
-            <Link href="/legal/tentang" className="mt-4 inline-flex text-sm font-semibold text-sky-700">
-              Buka dokumen legal
-            </Link>
-          </div>
-        </main>
-        <BottomNav
-          activeTab="home"
-          setActiveTab={() => {}}
-          className="lg:hidden"
-          onOpenHome={() => router.push('/')}
-          onOpenPromo={() => router.push('/promo')}
-          onOpenOrders={() => router.push('/cek-pesanan')}
-          onOpenAuth={() => setIsAuthOpen(true)}
-          onOpenDeposit={() => setIsDepositOpen(true)}
-        />
-        <AuthModal open={isAuthOpen} onOpenChange={setIsAuthOpen} />
-        <DepositModal open={isDepositOpen} onOpenChange={setIsDepositOpen} />
-      </div>
-    );
-  }
 
   return (
     <div className="flex min-h-screen flex-col bg-white pb-[calc(4.75rem+env(safe-area-inset-bottom))]">

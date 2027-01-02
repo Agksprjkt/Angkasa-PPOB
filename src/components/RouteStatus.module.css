@@ -1,0 +1,139 @@
+.page {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 3rem max(1.5rem, 5vw) 6rem;
+  color: var(--foreground);
+  text-align: center;
+}
+
+/* Keep the existing consent dialog in flow here, away from recovery links. */
+:global(body):has(.page) :global(aside[aria-labelledby="cookie-consent-title"]) {
+  position: static;
+  margin-block: 0 calc(4rem + env(safe-area-inset-bottom));
+  box-shadow: none;
+}
+
+:global(body):has(.page) :global(aside[aria-labelledby="cookie-consent-title"] button) {
+  min-height: 44px;
+}
+
+:global(body):has(.page) :global(#cookie-consent-description) {
+  color: color-mix(in srgb, var(--foreground) 84%, var(--background));
+}
+
+:global(body):has(.page) :global(#cookie-consent-description a:focus-visible) {
+  outline: 3px solid var(--primary-text);
+  outline-offset: 2px;
+}
+
+.content {
+  width: min(100%, 38rem);
+  min-width: 0;
+  animation: arrive 380ms ease-out both;
+}
+
+.brand {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+}
+
+.code {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .045em;
+  margin: clamp(1.75rem, 6vh, 4rem) 0 2rem;
+  font-size: clamp(5rem, 26vw, 10rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.045em;
+  color: var(--primary-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.orbit {
+  display: grid;
+  place-items: center;
+  width: .79em;
+  height: .79em;
+  margin-inline: .035em;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 0 .055em color-mix(in srgb, var(--primary) 13%, transparent);
+  animation: settle 580ms ease-out both;
+}
+
+.orbit svg { width: 56%; height: 56%; }
+
+.content h1 {
+  font-size: clamp(1.65rem, 4vw, 2.65rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+
+.content p {
+  max-width: 27rem;
+  margin: .9rem auto 0;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--foreground) 74%, var(--background));
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1.85rem;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-height: 48px;
+  padding: .75rem 1.25rem;
+  border-radius: .9rem;
+  font-size: .925rem;
+  font-weight: 600;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+.home { background: var(--primary); color: var(--primary-foreground); }
+.alternative { color: var(--primary-text); }
+.home:hover { background: #1d4ed8; }
+.alternative:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.actions a:hover { transform: translateY(-2px); }
+.actions a:active { transform: translateY(1px); }
+.page a:focus-visible { outline: 3px solid var(--ring); outline-offset: 4px; }
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes settle {
+  from { transform: scale(.84); }
+  to { transform: scale(1); }
+}
+
+@media (max-width: 32rem) {
+  .page { padding-inline: 1.5rem; }
+  .actions { flex-direction: column; gap: .5rem; }
+  .actions a { width: min(100%, 19rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content, .orbit { animation: none; }
+  .actions a { transition: none; }
+  .actions a:hover, .actions a:active { transform: none; }
+}

@@ -195,7 +195,7 @@ const DialogContent = React.forwardRef<
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       className={cn(
-        "relative isolate w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl duration-200 overflow-hidden max-h-[90vh] flex flex-col",
+        "motion-enter relative isolate w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl duration-200 overflow-hidden max-h-[90vh] flex flex-col",
         drawer && "max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)]",
         className
       )}
@@ -214,7 +214,7 @@ const DialogContent = React.forwardRef<
       {onClose && showCloseButton && (
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors focus:outline-none"
+          className="absolute right-4 top-4 inline-flex size-11 items-center justify-center rounded-lg text-slate-400 transition-[transform,background-color,color] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-px hover:bg-slate-100 hover:text-slate-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           <X className="h-4 w-4" />
           <span className="sr-only">Tutup</span>
